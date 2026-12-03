@@ -1,0 +1,44 @@
+# Build outputs
+target/
+dist/
+build/
+out/
+*.log
+
+# Node / Frontend
+node_modules/
+.vite/
+coverage/
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+infra/.env
+!infra/.env.example
+infra/secrets/*
+!infra/secrets/.gitkeep
+!infra/secrets/README.md
+!infra/secrets/.gitignore
+*.pem
+*.key
+*.jks
+*.keystore
+
+# Android / Capacitor build outputs
+frontend/android/build/
+frontend/android/app/build/
+frontend/android/.gradle/
+frontend/android/local.properties
+*.apk
+*.aab
+
+# IDE & OS files
+.idea/
+*.iml
+.vscode/
+.project
+.classpath
+.settings/
+.DS_Store
+Thumbs.db
