@@ -2,3 +2,18 @@ spring:
   flyway:
     locations:
       - classpath:db/migration/common
+
+cinepulse:
+  security:
+    cookie-secure: true
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+management:
+  endpoint:
+    health:
+      show-details: when_authorized

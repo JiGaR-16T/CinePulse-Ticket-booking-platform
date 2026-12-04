@@ -85,6 +85,10 @@ public abstract class AbstractPostgresIT {
         return APP_PASSWORD;
     }
 
+    protected static String roleManagerPassword() {
+        return ROLE_MANAGER_PASSWORD;
+    }
+
     protected static Flyway createFlyway() {
         return Flyway.configure()
                 .dataSource(MIGRATOR_DS)

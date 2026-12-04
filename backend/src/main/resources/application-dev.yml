@@ -3,3 +3,18 @@ spring:
     locations:
       - classpath:db/migration/common
       - classpath:db/migration/dev
+
+cinepulse:
+  security:
+    cookie-secure: false
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+
+management:
+  endpoint:
+    health:
+      show-details: always

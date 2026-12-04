@@ -1,0 +1,147 @@
+package com.cinepulse.config;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.ConstructorBinding;
+import org.springframework.boot.context.properties.bind.DefaultValue;
+import org.springframework.validation.annotation.Validated;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Immutable, startup-validated configuration properties bound to {@code cinepulse.*}.
+ * Sensitive secrets override empty defaults via environment variables and never appear in {@code toString()}.
+ */
+@Validated
+@ConfigurationProperties(prefix = "cinepulse")
+public record AppProperties(
+        @Valid @NotNull Booking booking,
+        @Valid @NotNull Payment payment,
+        @Valid @NotNull Whatsapp whatsapp,
+        @Valid @NotNull Security security
+) {
+
+    public record Booking(
+            @DefaultValue("10") @Min(1) @Max(60) int holdMinutes,
+            @DefaultValue("10") @Min(1) @Max(20) int maxSeatsPerBooking,
+            @DefaultValue("2") @Min(0) @Max(48) int cancelCutoffHours,
+            @DefaultValue("0.10") @NotNull @DecimalMin("0.00") @DecimalMax("1.00") BigDecimal convenienceFeeRate,
+            @DefaultValue("150.00") @NotNull @DecimalMin("0.00") BigDecimal convenienceFeeMaxInr,
+            @DefaultValue("7") @Min(1) @Max(30) int dateStripDays
+    ) {
+    }
+
+    public record Payment(
+            @DefaultValue("MOCK") @NotNull String mode
+    ) {
+    }
+
+    public record Whatsapp(
+            @DefaultValue("MOCK") @NotBlank String mode,
+            @DefaultValue("false") boolean testEnabled,
+            @DefaultValue("false") boolean liveEnabled,
+            @DefaultValue("") String graphApiVersion,
+            @DefaultValue("") String phoneNumberId,
+            @DefaultValue("") String accessToken,
+            @DefaultValue("") String verifyToken,
+            @DefaultValue("") String appSecret,
+            @DefaultValue("false") boolean useTemplate,
+            @DefaultValue("cinepulse_booking_confirmed_v1") @NotBlank String templateName,
+            @DefaultValue("5000") @Min(500) @Max(60000) int connectTimeoutMs,
+            @DefaultValue("20000") @Min(1000) @Max(120000) int readTimeoutMs,
+            @DefaultValue("120") @Min(10) @Max(600) int outboxLeaseSeconds
+    ) {
+        @Override
+        public String toString() {
+            return "Whatsapp[mode=" + mode
+                    + ", testEnabled=" + testEnabled
+                    + ", liveEnabled=" + liveEnabled
+                    + ", graphApiVersion=" + graphApiVersion
+                    + ", useTemplate=" + useTemplate
+                    + ", templateName=" + templateName
+                    + ", connectTimeoutMs=" + connectTimeoutMs
+                    + ", readTimeoutMs=" + readTimeoutMs
+                    + ", outboxLeaseSeconds=" + outboxLeaseSeconds
+                    + ", credentials=[REDACTED]]";
+        }
+    }
+
+    public record Security(
+            @DefaultValue("") String jwtSecret,
+            @DefaultValue("") String refreshTokenPepper,
+            @NotNull Map<Integer, String> ticketHmacKeys,
+            @DefaultValue("1") @Min(1) int ticketActiveKeyVersion,
+            @DefaultValue({"http://localhost:5173", "https://localhost", "http://localhost"})
+            @NotNull List<String> corsAllowedOrigins,
+            @DefaultValue({"https://localhost"})
+            @NotNull List<String> mobileAllowedOrigins,
+            @DefaultValue("true") boolean cookieSecure,
+            @DefaultValue("15") @Min(1) @Max(1440) int accessTokenMinutes,
+            @DefaultValue("7") @Min(1) @Max(90) int refreshTokenDays,
+            @DefaultValue("60") @Min(1) @Max(3600) int authzCacheSeconds,
+            @DefaultValue("10") @Min(1) @Max(1000) int loginRateLimitPerMinute,
+            @DefaultValue("5") @Min(1) @Max(1000) int forgotPasswordRateLimitPerMinute,
+            @DefaultValue("900") @Min(1) @Max(86400) long passwordResetTtlSeconds
+    ) {
+        @ConstructorBinding
+        public Security {
+            ticketHmacKeys = ticketHmacKeys == null ? Map.of() : Map.copyOf(ticketHmacKeys);
+            corsAllowedOrigins = corsAllowedOrigins == null ? List.of() : List.copyOf(corsAllowedOrigins);
+            mobileAllowedOrigins = mobileAllowedOrigins == null ? List.of() : List.copyOf(mobileAllowedOrigins);
+        }
+
+        public Security(
+                String jwtSecret,
+                String refreshTokenPepper,
+                Map<Integer, String> ticketHmacKeys,
+                int ticketActiveKeyVersion,
+                List<String> corsAllowedOrigins,
+                List<String> mobileAllowedOrigins,
+                boolean cookieSecure,
+                int accessTokenMinutes,
+                int refreshTokenDays,
+                int authzCacheSeconds,
+                int loginRateLimitPerMinute,
+                int forgotPasswordRateLimitPerMinute
+        ) {
+            this(
+                    jwtSecret,
+                    refreshTokenPepper,
+                    ticketHmacKeys,
+                    ticketActiveKeyVersion,
+                    corsAllowedOrigins,
+                    mobileAllowedOrigins,
+                    cookieSecure,
+                    accessTokenMinutes,
+                    refreshTokenDays,
+                    authzCacheSeconds,
+                    loginRateLimitPerMinute,
+                    forgotPasswordRateLimitPerMinute,
+                    900L
+            );
+        }
+
+        @Override
+        public String toString() {
+            return "Security[ticketKeyVersions=" + ticketHmacKeys.keySet()
+                    + ", ticketActiveKeyVersion=" + ticketActiveKeyVersion
+                    + ", corsAllowedOrigins=" + corsAllowedOrigins
+                    + ", mobileAllowedOrigins=" + mobileAllowedOrigins
+                    + ", cookieSecure=" + cookieSecure
+                    + ", accessTokenMinutes=" + accessTokenMinutes
+                    + ", refreshTokenDays=" + refreshTokenDays
+                    + ", authzCacheSeconds=" + authzCacheSeconds
+                    + ", loginRateLimitPerMinute=" + loginRateLimitPerMinute
+                    + ", forgotPasswordRateLimitPerMinute=" + forgotPasswordRateLimitPerMinute
+                    + ", secrets=[REDACTED]]";
+        }
+    }
+}
