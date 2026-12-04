@@ -18,6 +18,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.sql.Types;
 import java.time.Duration;
@@ -223,11 +225,10 @@ public class AuthService {
                         "UPDATE public.users SET authz_version = authz_version + 1, updated_at = NOW() WHERE id = ?",
                         userId
                 );
-                authzCacheService.evict(userId);
-                refreshTokenService.revokeAllRefreshTokens(userId);
                 auditService.record(
                         userId, "LOGOUT_ALL_SESSIONS", "USER", userId, Map.of("channel", channel)
                 );
+                invalidateSessionsAfterCommit(userId);
             } else {
                 auditService.record(userId, "LOGOUT", "USER", userId, Map.of("channel", channel));
             }
@@ -305,9 +306,23 @@ public class AuthService {
         }
 
         auditService.record(userId, "PASSWORD_RESET_COMPLETED", "USER", userId, Map.of());
-        authzCacheService.evict(userId);
-        refreshTokenService.revokeAllRefreshTokens(userId);
+        invalidateSessionsAfterCommit(userId);
         return new AuthDtos.ResetPasswordResponse("Password has been reset successfully");
+    }
+
+    private void invalidateSessionsAfterCommit(long userId) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    authzCacheService.evict(userId);
+                    refreshTokenService.revokeAllRefreshTokens(userId);
+                }
+            });
+        } else {
+            authzCacheService.evict(userId);
+            refreshTokenService.revokeAllRefreshTokens(userId);
+        }
     }
 
     private StringRedisTemplate requireRedis() {

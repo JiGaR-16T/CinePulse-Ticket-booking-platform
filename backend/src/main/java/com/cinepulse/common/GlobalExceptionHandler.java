@@ -252,8 +252,8 @@ public class GlobalExceptionHandler {
                 case "23P01" -> {
                     ProblemDetail p = baseProblem(
                             HttpStatus.CONFLICT,
-                            "SCHEDULE_CONFLICT",
-                            "Schedule overlaps with an existing screening",
+                            "SHOW_OVERLAP",
+                            "Show time overlaps with an existing screening on this screen",
                             request
                     );
                     return problemResponse(HttpStatus.CONFLICT, p);

@@ -6,7 +6,17 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Optional;
+
 public interface ScreenRepository extends JpaRepository<Screen, Long> {
+
+    @Query("""
+            SELECT s FROM Screen s
+            JOIN FETCH s.theater t
+            JOIN FETCH t.city c
+            WHERE s.id = :id
+            """)
+    Optional<Screen> findByIdWithTheater(@Param("id") Long id);
 
     boolean existsByTheaterIdAndNameIgnoreCase(Long theaterId, String name);
 

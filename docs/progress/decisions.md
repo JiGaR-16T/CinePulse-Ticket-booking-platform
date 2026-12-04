@@ -220,3 +220,28 @@
    - **Decision:** Coupon usage is **not restored** when a `CONFIRMED` booking is cancelled. Consumed `coupon_usage` rows and `coupons.used_count` remain permanently incremented.
 5. **Local Docker Compose Volume Note:**
    - Because `V1__baseline.sql` changed, an existing local persistent PostgreSQL volume (`cinepulse_cinepulse_pgdata` used by `cinepulse-postgres`) retains pre-5.1 triggers/grants and the prior Flyway checksum; run `docker compose -f infra/docker-compose.yml down -v` before bringing up the Compose stack cleanly.
+
+## Prompt #9 & Audit Remediation Decisions
+
+1. **Seat Price Calculation (`PricingService.calculateSeatPrice`):**
+   - Formula: `basePrice.multiply(seatCategory.defaultMultiplier).setScale(2, RoundingMode.HALF_UP)`.
+   - Validates positive `basePrice` and `defaultMultiplier` with at most 2 decimal places (`BigDecimal`, never floating point).
+   - Stored as frozen snapshots in `show_seats.price` on `POST /api/v1/admin/shows` strictly for `seats.is_active = TRUE`; subsequent updates to `seat_categories.default_multiplier` or seat deactivation do not mutate existing `show_seats.price`, `tierPriceSummary[]`, or `SeatLayoutDto`.
+2. **`statusColor` Availability Thresholds (`research/bms_dbms.txt` Section 4.11):**
+   - Uses spec Section `4.11` thresholds with exact integer cross-multiplication (avoiding floating-point rounding drift):
+     - `SOLD_OUT`: `availableSeats == 0` (or `totalSeats == 0`)
+     - `GREEN`: `availableSeats * 4 >= totalSeats` (`>= 25%` available)
+     - `AMBER`: `0 < availableSeats * 4 < totalSeats` (`> 0%` and `< 25%` available)
+   - Counts expired `HOLD` rows (`hold_expires_at <= NOW()`) as available per Section `9.3`.
+3. **Cancelled & Past Show Seat Layouts (`GET /api/v1/shows/{showId}/seat-layout`):**
+   - `status == CANCELLED` -> `410 Gone` (`SHOW_CANCELLED`).
+   - `status == COMPLETED` or `start_at <= dbNow` -> `410 Gone` (`SHOW_ALREADY_STARTED`).
+4. **`bufferMinutes` & `startAt` Rules (`POST /api/v1/admin/shows`):**
+   - `bufferMinutes` defaults to `20` when omitted, constrained to `0 <= bufferMinutes <= 180` (never silently clamped).
+   - `startAt` accepts ISO-8601 date-time with offset (used directly as UTC instant) or without offset (resolved in `theater.timezone`; nonexistent DST gap times and ambiguous DST fall-back times rejected `400 Bad Request`).
+   - Exclusion constraint `SQLSTATE 23P01` (`excl_shows_screen_no_overlap`) maps in `GlobalExceptionHandler` to `409 Conflict` with code **`SHOW_OVERLAP`**.
+5. **Show Cancellation Deferral:**
+   - `PUT /api/v1/admin/shows/{id}/cancel` and `PUT /api/v1/admin/shows/{id}` remain deferred until `RefundService` is implemented in a later prompt.
+6. **Auth & `#105` Concurrent Reciprocal Demotion Clarification:**
+   - Fixed `AuthService.logout(..., allSessions = true)` and `AuthService.resetPassword(...)` to evict `auth:authz:{userId}` and revoke refresh tokens via `TransactionSynchronization.afterCommit()` (closing the pre-commit race window).
+   - Preserved `JwtAuthenticationFilter`'s strict `authz_version` check (`401` on stale JWTs per Tests `#89`/`#93`), verified `#105`'s `409 ADMIN_ROLE_CONFLICT` deterministically at `AdminRoleService.changeUserRole(...)`, and kept the HTTP `MockMvc` race asserting `{200, 401|409}` with 1 active `ADMIN` remaining.

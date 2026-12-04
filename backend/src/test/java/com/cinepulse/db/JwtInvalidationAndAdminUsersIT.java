@@ -4,8 +4,11 @@ import com.cinepulse.auth.AuthController;
 import com.cinepulse.auth.AuthzCacheService;
 import com.cinepulse.auth.JwtService;
 import com.cinepulse.common.AuthSettings;
+import com.cinepulse.common.ConflictException;
 import com.cinepulse.common.RedisGuard;
 import com.cinepulse.common.RedisKeys;
+import com.cinepulse.user.AdminRoleService;
+import com.cinepulse.user.UserDtos;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import jakarta.persistence.Entity;
 import jakarta.servlet.http.Cookie;
@@ -65,6 +68,9 @@ class JwtInvalidationAndAdminUsersIT extends AbstractSpringFoundationIT {
 
     @Autowired
     private RedisGuard redisGuard;
+
+    @Autowired
+    private AdminRoleService adminRoleService;
 
     @Autowired
     private Map<String, SecurityFilterChain> securityFilterChains;
@@ -226,6 +232,28 @@ class JwtInvalidationAndAdminUsersIT extends AbstractSpringFoundationIT {
         mockMvc.perform(get("/api/v1/users/me")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + custFreshJwt))
                 .andExpect(status().isOk());
+
+        // Regression test: logout?allSessions=true with pre-warmed authz cache evicts post-commit and rejects old JWT
+        MvcResult logoutTargetLogin = loginWeb(customerEmail, "Password123");
+        String logoutTargetJwt = jsonMapper.readTree(logoutTargetLogin.getResponse().getContentAsString()).get("accessToken").asText();
+        Cookie logoutRefresh = logoutTargetLogin.getResponse().getCookie(AuthController.REFRESH_COOKIE_NAME);
+        Cookie logoutXsrf = logoutTargetLogin.getResponse().getCookie(AuthController.XSRF_COOKIE_NAME);
+        mockMvc.perform(get("/api/v1/users/me")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + logoutTargetJwt))
+                .andExpect(status().isOk());
+        assertThat(stringRedisTemplate.opsForValue().get(RedisKeys.authz(customerId))).isNotNull();
+
+        mockMvc.perform(post("/api/v1/users/logout")
+                        .param("allSessions", "true")
+                        .header(HttpHeaders.ORIGIN, "http://localhost:5173")
+                        .header(AuthController.XSRF_HEADER_NAME, logoutXsrf.getValue())
+                        .cookie(logoutRefresh, logoutXsrf))
+                .andExpect(status().isNoContent());
+
+        assertThat(stringRedisTemplate.opsForValue().get(RedisKeys.authz(customerId))).isNull();
+        mockMvc.perform(get("/api/v1/users/me")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + logoutTargetJwt))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -314,8 +342,52 @@ class JwtInvalidationAndAdminUsersIT extends AbstractSpringFoundationIT {
             });
             int s1 = f1.get(15, java.util.concurrent.TimeUnit.SECONDS);
             int s2 = f2.get(15, java.util.concurrent.TimeUnit.SECONDS);
-            assertThat(java.util.List.of(s1, s2)).containsExactlyInAnyOrder(200, 409);
+            int winnerStatus = Math.min(s1, s2);
+            int loserStatus = Math.max(s1, s2);
+            assertThat(winnerStatus).isEqualTo(200);
+            // At full HTTP layer, losing caller receives 409 (if both cleared JwtAuthenticationFilter before commit)
+            // or 401 (if winning commit incremented loser's authz_version & evicted cache before loser cleared filter).
+            assertThat(loserStatus).isIn(401, 409);
         }
+        java.util.List<String> httpRaceRoles = SUPERUSER_JDBC.queryForList(
+                "SELECT r.name FROM public.users u JOIN public.roles r ON r.id = u.role_id WHERE u.id IN (?, ?) ORDER BY r.name ASC",
+                String.class, raceAdmin1, raceAdmin2
+        );
+        assertThat(httpRaceRoles).containsExactly("ADMIN", "USER");
+
+        // Service-level #105 reciprocal concurrent admin demotion race (both callers already authenticated):
+        // deterministically guarantees exactly 1 succeeds and 1 receives 409 ADMIN_ROLE_CONFLICT with zero deadlocks.
+        long svcAdmin1 = createAdminUser("svca_" + UUID.randomUUID() + "@cinepulse.local");
+        long svcAdmin2 = createAdminUser("svcb_" + UUID.randomUUID() + "@cinepulse.local");
+        java.util.concurrent.CyclicBarrier svcBarrier = new java.util.concurrent.CyclicBarrier(2);
+        try (java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var sf1 = pool.submit(() -> {
+                svcBarrier.await(10, java.util.concurrent.TimeUnit.SECONDS);
+                try {
+                    adminRoleService.changeUserRole(svcAdmin1, svcAdmin2, new UserDtos.ChangeUserRoleRequest("USER", "Race 1"));
+                    return "OK";
+                } catch (ConflictException ex) {
+                    return ex.getCode();
+                }
+            });
+            var sf2 = pool.submit(() -> {
+                svcBarrier.await(10, java.util.concurrent.TimeUnit.SECONDS);
+                try {
+                    adminRoleService.changeUserRole(svcAdmin2, svcAdmin1, new UserDtos.ChangeUserRoleRequest("USER", "Race 2"));
+                    return "OK";
+                } catch (ConflictException ex) {
+                    return ex.getCode();
+                }
+            });
+            String r1 = sf1.get(15, java.util.concurrent.TimeUnit.SECONDS);
+            String r2 = sf2.get(15, java.util.concurrent.TimeUnit.SECONDS);
+            assertThat(java.util.List.of(r1, r2)).containsExactlyInAnyOrder("OK", "ADMIN_ROLE_CONFLICT");
+        }
+        java.util.List<String> svcRaceRoles = SUPERUSER_JDBC.queryForList(
+                "SELECT r.name FROM public.users u JOIN public.roles r ON r.id = u.role_id WHERE u.id IN (?, ?) ORDER BY r.name ASC",
+                String.class, svcAdmin1, svcAdmin2
+        );
+        assertThat(svcRaceRoles).containsExactly("ADMIN", "USER");
 
         // Concurrent demotion / non-active admin race (#104) surfaces cleanly as 409 Conflict
         long demoterId = createAdminUser("demoter_" + UUID.randomUUID() + "@cinepulse.local");

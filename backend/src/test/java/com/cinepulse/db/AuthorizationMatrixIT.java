@@ -164,7 +164,10 @@ class AuthorizationMatrixIT extends AbstractSpringFoundationIT {
     private static String instantiatePathParams(String pattern) {
         return pattern
                 .replace("{id}", "9999999")
-                .replace("{cityId}", "9999999");
+                .replace("{cityId}", "9999999")
+                .replace("{movieId}", "9999999")
+                .replace("{theaterId}", "9999999")
+                .replace("{showId}", "9999999");
     }
 
     private long registerCustomer(String email) {
@@ -270,7 +273,15 @@ class AuthorizationMatrixIT extends AbstractSpringFoundationIT {
 
                 new RouteSpec(HttpMethod.GET, "/api/v1/admin/screens/{id}/seats", AccessLevel.ADMIN),
                 new RouteSpec(HttpMethod.POST, "/api/v1/admin/screens/{id}/seats/bulk", AccessLevel.ADMIN),
-                new RouteSpec(HttpMethod.PATCH, "/api/v1/admin/seats/{id}", AccessLevel.ADMIN)
+                new RouteSpec(HttpMethod.PATCH, "/api/v1/admin/seats/{id}", AccessLevel.ADMIN),
+
+                // Shows & Seat Layout (Prompt #9)
+                new RouteSpec(HttpMethod.GET, "/api/v1/shows/movie/{movieId}/grouped", AccessLevel.PUBLIC),
+                new RouteSpec(HttpMethod.GET, "/api/v1/shows/theater/{theaterId}/grouped", AccessLevel.PUBLIC),
+                new RouteSpec(HttpMethod.GET, "/api/v1/shows/{showId}/seat-layout", AccessLevel.PUBLIC),
+                new RouteSpec(HttpMethod.GET, "/api/v1/admin/shows", AccessLevel.ADMIN),
+                new RouteSpec(HttpMethod.GET, "/api/v1/admin/shows/{id}", AccessLevel.ADMIN),
+                new RouteSpec(HttpMethod.POST, "/api/v1/admin/shows", AccessLevel.ADMIN)
         };
         for (RouteSpec s : specs) {
             map.put(s.key(), s);

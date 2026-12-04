@@ -65,6 +65,30 @@ public class Show {
     protected Show() {
     }
 
+    public Show(
+            Movie movie,
+            Screen screen,
+            Language language,
+            Format format,
+            Instant startAt,
+            Instant endAt,
+            Integer bufferMinutes,
+            Instant cleaningEndAt,
+            BigDecimal basePrice,
+            ShowStatus status
+    ) {
+        this.movie = movie;
+        this.screen = screen;
+        this.language = language;
+        this.format = format;
+        this.startAt = startAt;
+        this.endAt = endAt;
+        this.bufferMinutes = bufferMinutes;
+        this.cleaningEndAt = cleaningEndAt;
+        this.basePrice = basePrice;
+        this.status = status;
+    }
+
     public Long getId() {
         return id;
     }

@@ -17,6 +17,14 @@ public interface SeatRepository extends JpaRepository<Seat, Long> {
     List<Seat> findWithCategoryByScreenId(@Param("screenId") Long screenId);
 
     @Query("""
+            SELECT s FROM Seat s
+            JOIN FETCH s.seatCategory sc
+            WHERE s.screen.id = :screenId AND s.active = TRUE
+            ORDER BY s.seatRow ASC, s.seatCol ASC, s.id ASC
+            """)
+    List<Seat> findActiveWithCategoryByScreenId(@Param("screenId") Long screenId);
+
+    @Query("""
             SELECT COUNT(s) FROM Seat s
             WHERE s.screen.id = :screenId AND s.active = TRUE
             """)
