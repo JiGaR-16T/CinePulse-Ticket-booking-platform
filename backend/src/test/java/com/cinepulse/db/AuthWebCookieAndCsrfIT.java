@@ -111,18 +111,21 @@ class AuthWebCookieAndCsrfIT extends AbstractSpringFoundationIT {
                     .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
         }
 
-        // Extra privilege / id fields -> 400 UNKNOWN_PROPERTY
-        mockMvc.perform(post("/api/v1/users/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"Hacker\",\"email\":\"h@x.com\",\"password\":\"Password123\",\"roleId\":2}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("UNKNOWN_PROPERTY"));
-
-        mockMvc.perform(post("/api/v1/users/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"Hacker\",\"email\":\"h2@x.com\",\"password\":\"Password123\",\"isAdmin\":true,\"id\":1}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("UNKNOWN_PROPERTY"));
+        // Extra privilege / id fields -> 400 UNKNOWN_PROPERTY (roleId, isAdmin, id, roleName, privilegeLevel)
+        for (String badFieldJson : List.of(
+                "{\"name\":\"Hacker\",\"email\":\"h1@x.com\",\"password\":\"Password123\",\"roleId\":2}",
+                "{\"name\":\"Hacker\",\"email\":\"h2@x.com\",\"password\":\"Password123\",\"isAdmin\":true,\"id\":1}",
+                "{\"name\":\"Hacker\",\"email\":\"h3@x.com\",\"password\":\"Password123\",\"roleName\":\"ADMIN\"}",
+                "{\"name\":\"Hacker\",\"email\":\"h4@x.com\",\"password\":\"Password123\",\"privilegeLevel\":\"SUPER\"}"
+        )) {
+            mockMvc.perform(post("/api/v1/users/register")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(badFieldJson))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("UNKNOWN_PROPERTY"))
+                    .andExpect(content().string(not(containsString("Password123"))))
+                    .andExpect(content().string(not(containsString("$2"))));
+        }
     }
 
     @Test
@@ -130,20 +133,29 @@ class AuthWebCookieAndCsrfIT extends AbstractSpringFoundationIT {
         String email = "web_" + UUID.randomUUID() + "@cinepulse.local";
         registerUser(email, "Web User", "Password123");
 
-        // Wrong password and unknown email both return 401
-        mockMvc.perform(post("/api/v1/users/login")
+        // Wrong password and unknown email return identical 401 bodies (status, code, title, detail)
+        MvcResult wrongPass = mockMvc.perform(post("/api/v1/users/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"" + email + "\",\"password\":\"WrongPass123\"}"))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
+                .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"))
+                .andReturn();
 
-        mockMvc.perform(post("/api/v1/users/login")
+        MvcResult unknownEmail = mockMvc.perform(post("/api/v1/users/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"missing_" + email + "\",\"password\":\"WrongPass123\"}"))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
+                .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"))
+                .andReturn();
 
-        // Valid login sets HttpOnly cookie & XSRF-TOKEN cookie, no refreshToken in JSON
+        JsonNode wpJson = jsonMapper.readTree(wrongPass.getResponse().getContentAsString());
+        JsonNode ueJson = jsonMapper.readTree(unknownEmail.getResponse().getContentAsString());
+        assertThat(wpJson.get("status").asInt()).isEqualTo(ueJson.get("status").asInt());
+        assertThat(wpJson.get("code").asText()).isEqualTo(ueJson.get("code").asText());
+        assertThat(wpJson.get("title").asText()).isEqualTo(ueJson.get("title").asText());
+        assertThat(wpJson.get("detail").asText()).isEqualTo(ueJson.get("detail").asText());
+
+        // Valid login sets HttpOnly, SameSite=Lax, Path=/api/v1/users, Max-Age=604800, Secure (cookie-secure=true) & XSRF-TOKEN cookie, no refreshToken in JSON
         MvcResult loginResult = mockMvc.perform(post("/api/v1/users/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"" + email + "\",\"password\":\"Password123\"}"))
@@ -155,8 +167,17 @@ class AuthWebCookieAndCsrfIT extends AbstractSpringFoundationIT {
                 .andReturn();
 
         List<String> setCookies = loginResult.getResponse().getHeaders(HttpHeaders.SET_COOKIE);
-        assertThat(setCookies).anyMatch(h -> h.startsWith("cinepulse_refresh=") && h.contains("HttpOnly") && h.contains("SameSite=Lax") && h.contains("Path=/api/v1/users"));
-        assertThat(setCookies).anyMatch(h -> h.startsWith("XSRF-TOKEN=") && !h.contains("HttpOnly") && h.contains("Path=/"));
+        assertThat(setCookies).anyMatch(h -> h.startsWith("cinepulse_refresh=")
+                && h.contains("HttpOnly")
+                && h.contains("SameSite=Lax")
+                && h.contains("Path=/api/v1/users")
+                && h.contains("Max-Age=604800")
+                && h.contains("Secure"));
+        assertThat(setCookies).anyMatch(h -> h.startsWith("XSRF-TOKEN=")
+                && !h.contains("HttpOnly")
+                && h.contains("Path=/")
+                && h.contains("SameSite=Lax")
+                && h.contains("Max-Age=604800"));
 
         Cookie refreshCookie1 = loginResult.getResponse().getCookie(AuthController.REFRESH_COOKIE_NAME);
         Cookie xsrfCookie1 = loginResult.getResponse().getCookie(AuthController.XSRF_COOKIE_NAME);
@@ -230,6 +251,12 @@ class AuthWebCookieAndCsrfIT extends AbstractSpringFoundationIT {
         Cookie refreshCookie3 = login2.getResponse().getCookie(AuthController.REFRESH_COOKIE_NAME);
         Cookie xsrfCookie3 = login2.getResponse().getCookie(AuthController.XSRF_COOKIE_NAME);
 
+        // Missing Origin on /logout -> 403
+        mockMvc.perform(post("/api/v1/users/logout")
+                        .header(AuthController.XSRF_HEADER_NAME, xsrfCookie3.getValue())
+                        .cookie(refreshCookie3, xsrfCookie3))
+                .andExpect(status().isForbidden());
+
         MvcResult emptyBodyLogout = mockMvc.perform(post("/api/v1/users/logout")
                         .contentType(MediaType.APPLICATION_FORM_URLENCODED)
                         .header(HttpHeaders.ORIGIN, "http://localhost:5173")
@@ -240,7 +267,18 @@ class AuthWebCookieAndCsrfIT extends AbstractSpringFoundationIT {
         assertThat(emptyBodyLogout.getResponse().getCookie(AuthController.REFRESH_COOKIE_NAME).getMaxAge()).isZero();
         assertThat(emptyBodyLogout.getResponse().getCookie(AuthController.XSRF_COOKIE_NAME).getMaxAge()).isZero();
 
-        // Login again and logout with JSON allSessions=true body -> invalidates access token too
+        // Single-session logout revokes the refresh hash
+        mockMvc.perform(post("/api/v1/users/refresh")
+                        .header(HttpHeaders.ORIGIN, "http://localhost:5173")
+                        .header(AuthController.XSRF_HEADER_NAME, xsrfCookie3.getValue())
+                        .cookie(refreshCookie3, xsrfCookie3))
+                .andExpect(status().isUnauthorized());
+
+        Long verBeforeAllLogout = SUPERUSER_JDBC.queryForObject(
+                "SELECT authz_version FROM public.users WHERE email = ?", Long.class, email
+        );
+
+        // Login again and logout with JSON allSessions=true body -> bumps authz_version & invalidates access token too
         MvcResult login3 = mockMvc.perform(post("/api/v1/users/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"" + email + "\",\"password\":\"Password123\"}"))
@@ -261,6 +299,11 @@ class AuthWebCookieAndCsrfIT extends AbstractSpringFoundationIT {
 
         assertThat(logoutRes.getResponse().getCookie(AuthController.REFRESH_COOKIE_NAME).getMaxAge()).isZero();
         assertThat(logoutRes.getResponse().getCookie(AuthController.XSRF_COOKIE_NAME).getMaxAge()).isZero();
+
+        Long verAfterAllLogout = SUPERUSER_JDBC.queryForObject(
+                "SELECT authz_version FROM public.users WHERE email = ?", Long.class, email
+        );
+        assertThat(verAfterAllLogout).isEqualTo(verBeforeAllLogout + 1);
 
         mockMvc.perform(get("/api/v1/users/me")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken3))

@@ -524,8 +524,9 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
   coupon_usage, reviews
 TO cinepulse_app;
 -- K1 resolved: table-wide UPDATE on show_seats and coupons narrowed to explicit columns below
+-- Gap 2 resolved: show_seats.price is frozen at show creation and excluded from cinepulse_app UPDATE privileges
 GRANT SELECT, INSERT, DELETE ON show_seats TO cinepulse_app;
-GRANT UPDATE (price, status, held_by_user_id, hold_expires_at, version) ON show_seats TO cinepulse_app;
+GRANT UPDATE (status, held_by_user_id, hold_expires_at, version) ON show_seats TO cinepulse_app;
 
 GRANT SELECT, INSERT, DELETE ON coupons TO cinepulse_app;
 GRANT UPDATE (
@@ -1199,18 +1200,32 @@ CREATE TRIGGER trg_bookings_enforce_lifecycle
 BEFORE INSERT OR UPDATE ON bookings
 FOR EACH ROW EXECUTE FUNCTION fn_enforce_booking_lifecycle();
 
--- 9.2 Show-Seat Lifecycle Guard (Item 4)
+-- 9.2 Show-Seat Lifecycle Guard (Item 4 + Addendum 5.1 INSERT/Price Protection)
 CREATE OR REPLACE FUNCTION fn_enforce_show_seat_lifecycle()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 SET search_path = pg_catalog, public
 AS $$
 BEGIN
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.status IS DISTINCT FROM 'AVAILABLE' THEN
+      RAISE EXCEPTION 'Seat lifecycle violation: new show_seat must start as AVAILABLE (got %)', NEW.status;
+    END IF;
+    IF NEW.held_by_user_id IS NOT NULL OR NEW.hold_expires_at IS NOT NULL THEN
+      RAISE EXCEPTION 'Seat lifecycle violation: new AVAILABLE show_seat must have null held_by_user_id and hold_expires_at';
+    END IF;
+    RETURN NEW;
+  END IF;
+
   IF NEW.id IS DISTINCT FROM OLD.id
      OR NEW.show_id IS DISTINCT FROM OLD.show_id
      OR NEW.seat_id IS DISTINCT FROM OLD.seat_id
      OR NEW.screen_id IS DISTINCT FROM OLD.screen_id THEN
     RAISE EXCEPTION 'Seat lifecycle violation: immutable show_seat identifiers on % cannot change', OLD.id;
+  END IF;
+
+  IF NEW.price IS DISTINCT FROM OLD.price THEN
+    RAISE EXCEPTION 'Seat lifecycle violation: frozen price on show_seat % cannot change (% -> %)', OLD.id, OLD.price, NEW.price;
   END IF;
 
   IF NEW.status IS DISTINCT FROM OLD.status THEN
@@ -1238,7 +1253,7 @@ END;
 $$;
 
 CREATE TRIGGER trg_show_seats_enforce_lifecycle
-BEFORE UPDATE ON show_seats
+BEFORE INSERT OR UPDATE ON show_seats
 FOR EACH ROW EXECUTE FUNCTION fn_enforce_show_seat_lifecycle();
 
 -- 9.3 Deferred Cross-Table Seat <-> Booking Ownership & Coupling (Items 5, 6 & 7)
@@ -1518,13 +1533,20 @@ AFTER INSERT ON booking_seats
 DEFERRABLE INITIALLY DEFERRED
 FOR EACH ROW EXECUTE FUNCTION fn_verify_seat_booking_coupling();
 
--- 9.4 Global Coupon Usage Guard (Item 8)
+-- 9.4 Global Coupon Usage Guard (Item 8 + Addendum 5.1 INSERT Guard)
 CREATE OR REPLACE FUNCTION fn_protect_coupon_used_count()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 SET search_path = pg_catalog, public
 AS $$
 BEGIN
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.used_count IS DISTINCT FROM 0 THEN
+      RAISE EXCEPTION 'Coupon integrity violation: new coupon % must start with used_count = 0 (got %)', NEW.code, NEW.used_count;
+    END IF;
+    RETURN NEW;
+  END IF;
+
   IF NEW.id IS DISTINCT FROM OLD.id THEN
     RAISE EXCEPTION 'Coupon integrity violation: coupon id cannot change';
   END IF;
@@ -1541,7 +1563,7 @@ END;
 $$;
 
 CREATE TRIGGER trg_coupons_protect_used_count
-BEFORE UPDATE ON coupons
+BEFORE INSERT OR UPDATE ON coupons
 FOR EACH ROW EXECUTE FUNCTION fn_protect_coupon_used_count();
 
 -- 9.5 Per-User Coupon Limit (Item 9 — locks coupon row FOR UPDATE first)

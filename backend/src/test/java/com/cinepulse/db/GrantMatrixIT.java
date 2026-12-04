@@ -65,6 +65,14 @@ class GrantMatrixIT extends AbstractPostgresIT {
             assertThat(hasColPriv("cinepulse_app", "tickets", col, "UPDATE")).as("tickets.%s", col).isFalse();
         }
 
+        // Gap 2: show_seats.price is frozen after show creation; cinepulse_app may only UPDATE hold lifecycle columns
+        for (String col : List.of("status", "held_by_user_id", "hold_expires_at", "version")) {
+            assertThat(hasColPriv("cinepulse_app", "show_seats", col, "UPDATE")).as("show_seats.%s", col).isTrue();
+        }
+        for (String col : List.of("id", "show_id", "seat_id", "screen_id", "price")) {
+            assertThat(hasColPriv("cinepulse_app", "show_seats", col, "UPDATE")).as("show_seats.%s", col).isFalse();
+        }
+
         assertThat(hasSeqUsage("cinepulse_app", "users_id_seq")).isFalse();
         assertThat(hasSeqUsage("cinepulse_app", "roles_id_seq")).isFalse();
         for (String seq : List.of(

@@ -64,11 +64,20 @@ class PasswordResetDevAndRateLimitIT extends AbstractSpringFoundationIT {
                 .andReturn();
         String resetToken1 = jsonMapper.readTree(forgot1.getResponse().getContentAsString()).get("devResetToken").asText();
 
-        // Single-use reset updates password and revokes existing sessions
+        Long verBeforeReset = SUPERUSER_JDBC.queryForObject(
+                "SELECT authz_version FROM public.users WHERE email = ?", Long.class, email
+        );
+
+        // Single-use reset updates password, bumps authz_version, and revokes existing sessions
         mockMvc.perform(post("/api/v1/users/reset-password")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"token\":\"" + resetToken1 + "\",\"newPassword\":\"ResetPass456\"}"))
                 .andExpect(status().isOk());
+
+        Long verAfterReset = SUPERUSER_JDBC.queryForObject(
+                "SELECT authz_version FROM public.users WHERE email = ?", Long.class, email
+        );
+        org.assertj.core.api.Assertions.assertThat(verAfterReset).isEqualTo(verBeforeReset + 1);
 
         // Replay of used reset token -> 410 Gone
         mockMvc.perform(post("/api/v1/users/reset-password")
@@ -123,6 +132,19 @@ class PasswordResetDevAndRateLimitIT extends AbstractSpringFoundationIT {
                         .content("{\"email\":\"" + email + "\",\"password\":\"WrongPass123\"}"))
                 .andExpect(status().isTooManyRequests())
                 .andExpect(header().exists(HttpHeaders.RETRY_AFTER));
+
+        // Verify dev profile omits Secure flag on web refresh cookie (cookie-secure: false in application-dev.yml)
+        MvcResult devWebLogin = mockMvc.perform(post("/api/v1/users/login")
+                        .with(req -> { req.setRemoteAddr("10.0.2.21"); return req; })
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\",\"password\":\"ResetPass456\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String setCookieHeader = devWebLogin.getResponse().getHeader(HttpHeaders.SET_COOKIE);
+        org.assertj.core.api.Assertions.assertThat(setCookieHeader)
+                .startsWith("cinepulse_refresh=")
+                .contains("HttpOnly")
+                .doesNotContain("Secure");
 
         // OpenAPI docs available in dev profile and document new auth/user endpoints
         mockMvc.perform(get("/v3/api-docs"))

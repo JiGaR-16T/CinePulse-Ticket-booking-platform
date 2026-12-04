@@ -208,8 +208,14 @@ public class UserService {
             int page,
             int size
     ) {
-        int safePage = Math.max(0, page);
-        int safeSize = Math.min(100, Math.max(1, size));
+        if (page < 0) {
+            throw new BadRequestException("INVALID_PAGINATION", "page must be greater than or equal to 0");
+        }
+        if (size < 1 || size > 50) {
+            throw new BadRequestException("INVALID_PAGINATION", "size must be between 1 and 50");
+        }
+        int safePage = page;
+        int safeSize = size;
 
         StringBuilder where = new StringBuilder(" WHERE 1 = 1 ");
         List<Object> params = new ArrayList<>();

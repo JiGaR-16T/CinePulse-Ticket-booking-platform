@@ -60,21 +60,34 @@ class ProfileAndPasswordResetIT extends AbstractSpringFoundationIT {
         String refreshToken = loginJson.get("refreshToken").asText();
         long userId = loginJson.get("user").get("userId").asLong();
 
-        // Forbidden privilege/immutable fields on PUT /users/me -> 400
+        // Forbidden privilege/immutable fields (role, email, isActive, authzVersion) & invalid enums on PUT /users/me -> 400
+        for (String extraFieldJson : new String[]{
+                "{\"name\":\"Priya Nair\",\"whatsappOptIn\":false,\"ticketMode\":\"M_TICKET\",\"fbPreference\":true,\"role\":\"ADMIN\"}",
+                "{\"name\":\"Priya Nair\",\"whatsappOptIn\":false,\"ticketMode\":\"M_TICKET\",\"fbPreference\":true,\"email\":\"evil@x.com\"}",
+                "{\"name\":\"Priya Nair\",\"whatsappOptIn\":false,\"ticketMode\":\"M_TICKET\",\"fbPreference\":true,\"isActive\":false}",
+                "{\"name\":\"Priya Nair\",\"whatsappOptIn\":false,\"ticketMode\":\"M_TICKET\",\"fbPreference\":true,\"authzVersion\":99}"
+        }) {
+            mockMvc.perform(put("/api/v1/users/me")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(extraFieldJson))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("UNKNOWN_PROPERTY"));
+        }
+
+        // Invalid ticketMode enum or invalid fbPreference type -> 400 ProblemDetail
         mockMvc.perform(put("/api/v1/users/me")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {
-                                  "name": "Priya Nair",
-                                  "whatsappOptIn": false,
-                                  "ticketMode": "M_TICKET",
-                                  "fbPreference": true,
-                                  "role": "ADMIN"
-                                }
-                                """))
+                        .content("{\"name\":\"Priya Nair\",\"whatsappOptIn\":false,\"ticketMode\":\"DRONE\",\"fbPreference\":true}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("UNKNOWN_PROPERTY"));
+                .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
+        mockMvc.perform(put("/api/v1/users/me")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Priya Nair\",\"whatsappOptIn\":false,\"ticketMode\":\"M_TICKET\",\"fbPreference\":\"notbool\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
 
         // Opt-in without valid E.164 WhatsApp number -> 400
         mockMvc.perform(put("/api/v1/users/me")

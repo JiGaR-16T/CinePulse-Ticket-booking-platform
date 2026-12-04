@@ -44,15 +44,25 @@ class JwtServiceTest {
     private final JwtService jwtService = new JwtService(settings, Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
 
     @Test
-    void issuesAndValidatesHs256AccessTokenWithExpectedClaims() {
+    void issuesAndValidatesHs256AccessTokenWithExpectedClaims() throws Exception {
         String token = jwtService.issueAccessToken(42L, "USER", 3L);
+
+        JWTClaimsSet rawClaims = SignedJWT.parse(token).getJWTClaimsSet();
+        assertThat(rawClaims.getSubject()).isEqualTo("42");
+        assertThat(rawClaims.getLongClaim("uid")).isEqualTo(42L);
+        assertThat(rawClaims.getStringClaim("role")).isEqualTo("USER");
+        assertThat(rawClaims.getLongClaim("ver")).isEqualTo(3L);
+        assertThat(rawClaims.getClaim("authz_version")).isNull();
+        assertThat(rawClaims.getIssueTime().toInstant()).isEqualTo(FIXED_NOW);
+        assertThat(rawClaims.getExpirationTime().toInstant()).isEqualTo(FIXED_NOW.plusSeconds(900));
+        assertThat(rawClaims.getJWTID()).isNotBlank();
 
         JwtService.VerifiedClaims verified = jwtService.parseAndValidate(token);
         assertThat(verified.uid()).isEqualTo(42L);
         assertThat(verified.role()).isEqualTo("USER");
         assertThat(verified.authzVersion()).isEqualTo(3L);
         assertThat(verified.expiresAt()).isEqualTo(FIXED_NOW.plusSeconds(900));
-        assertThat(verified.jti()).isNotBlank();
+        assertThat(verified.jti()).isEqualTo(rawClaims.getJWTID());
     }
 
     @Test
@@ -98,6 +108,23 @@ class JwtServiceTest {
                 .isInstanceOf(UnauthorizedException.class);
 
         assertThatThrownBy(() -> jwtService.parseAndValidate(validToken + "tamper"))
+                .isInstanceOf(UnauthorizedException.class);
+
+        // Token signed cleanly with real secret but missing required "ver" claim must be rejected
+        JWTClaimsSet missingVerClaims = new JWTClaimsSet.Builder()
+                .subject("10")
+                .claim("uid", 10L)
+                .claim("role", "ADMIN")
+                .issueTime(Date.from(FIXED_NOW))
+                .expirationTime(Date.from(FIXED_NOW.plusSeconds(900)))
+                .jwtID("jti-no-ver")
+                .build();
+        SignedJWT missingVerJwt = new SignedJWT(
+                new JWSHeader.Builder(JWSAlgorithm.HS256).type(JOSEObjectType.JWT).build(),
+                missingVerClaims
+        );
+        missingVerJwt.sign(new MACSigner(SECRET.getBytes(StandardCharsets.UTF_8)));
+        assertThatThrownBy(() -> jwtService.parseAndValidate(missingVerJwt.serialize()))
                 .isInstanceOf(UnauthorizedException.class);
     }
 }

@@ -499,14 +499,17 @@ class Section88IntegrityIT extends AbstractPostgresIT {
         FixtureBuilder.ShowFixture show = fx.createShowWithSeats("117", new BigDecimal("200.00"), 1);
         Long couponId = fx.createCoupon("C117", "FLAT", new BigDecimal("25.00"), 5, 1);
 
-        // Allowed vs forbidden columns on show_seats
-        for (String col : List.of("price", "status", "held_by_user_id", "hold_expires_at", "version")) {
+        // Allowed vs forbidden columns on show_seats (price is frozen after creation)
+        for (String col : List.of("status", "held_by_user_id", "hold_expires_at", "version")) {
             assertThat(hasColPriv("show_seats", col)).as("show_seats.%s", col).isTrue();
         }
-        for (String col : List.of("id", "show_id", "seat_id", "screen_id")) {
+        for (String col : List.of("id", "show_id", "seat_id", "screen_id", "price")) {
             assertThat(hasColPriv("show_seats", col)).as("show_seats.%s", col).isFalse();
         }
         assertThrowsSqlState("42501", () -> APP_JDBC.update("UPDATE show_seats SET show_id = ? WHERE show_id = ?", show.showId(), show.showId()));
+        assertThrowsSqlState("42501", () -> APP_JDBC.update("UPDATE show_seats SET price = 150.00 WHERE show_id = ?", show.showId()));
+        assertThrowsSqlStateContaining("P0001", "Seat lifecycle violation", () ->
+                MIGRATOR_JDBC.update("UPDATE show_seats SET price = 150.00 WHERE show_id = ?", show.showId()));
 
         // Allowed vs forbidden columns on coupons
         for (String col : List.of("code", "description", "discount_type", "discount_value", "max_discount",
@@ -767,9 +770,122 @@ class Section88IntegrityIT extends AbstractPostgresIT {
                 .isEqualTo("HOLD");
 
         // Valid show_seats-only unlinked HOLD (no booking_seats row) fails at COMMIT -> P0001
-        assertThrowsSqlStateContaining("P0001", "Seat coupling violation", () -> APP_JDBC.update(
-                "UPDATE show_seats SET status = 'HOLD', held_by_user_id = ?, hold_expires_at = ? WHERE show_id = ? AND seat_id = ?",
-                userId, Timestamp.from(Instant.now().plus(10, ChronoUnit.MINUTES)), show.showId(), show.seatIds().get(1)
+        assertThrowsSqlStateContaining("P0001", "Seat coupling violation", () -> APP_TX.executeWithoutResult(s -> {
+            APP_JDBC.update(
+                    "UPDATE show_seats SET status = 'HOLD', held_by_user_id = ?, hold_expires_at = ? WHERE show_id = ? AND seat_id = ?",
+                    userId, Timestamp.from(Instant.now().plus(10, ChronoUnit.MINUTES)), show.showId(), show.seatIds().get(1)
+            );
+        }));
+    }
+
+    @Test
+    @DisplayName("GAP1A_SHOW_SEATS_INSERT: show_seats INSERT enforces initial AVAILABLE state with null hold metadata for both roles")
+    void gap1a_showSeatsInsertGuardEnforcedForMigratorAndApp() {
+        FixtureBuilder fx = new FixtureBuilder(MIGRATOR_JDBC, APP_JDBC);
+        Long userId = fx.createCustomer("g1a");
+        Long cityId = fx.createCity("g1a");
+        Long langId = fx.createLanguage("g1a");
+        Long fmtId = fx.createFormat("g1a");
+        Long movieId = fx.createMovie("g1a", langId, fmtId);
+        Long theaterId = fx.createTheater(cityId, "g1a", true);
+        Long screenId = fx.createScreen(theaterId, fmtId, "g1a", 8);
+        Long catId = fx.createSeatCategory("g1a", new BigDecimal("1.00"));
+        List<Long> seatIds = fx.createSeats(screenId, catId, 8);
+
+        Instant start = Instant.now().plus(2, ChronoUnit.DAYS);
+        Instant end = start.plus(2, ChronoUnit.HOURS);
+        Instant cleaningEnd = end.plus(20, ChronoUnit.MINUTES);
+        Long showId = MIGRATOR_JDBC.queryForObject(
+                """
+                INSERT INTO shows (movie_id, screen_id, language_id, format_id, start_at, end_at, buffer_minutes, cleaning_end_at, base_price)
+                VALUES (?, ?, ?, ?, ?, ?, 20, ?, 200.00)
+                RETURNING id
+                """,
+                Long.class,
+                movieId, screenId, langId, fmtId,
+                Timestamp.from(start), Timestamp.from(end), Timestamp.from(cleaningEnd)
+        );
+
+        // Legal AVAILABLE INSERT with null hold metadata succeeds for both roles
+        assertThat(MIGRATOR_JDBC.update(
+                "INSERT INTO show_seats (show_id, seat_id, screen_id, price, status) VALUES (?, ?, ?, 200.00, 'AVAILABLE')",
+                showId, seatIds.get(0), screenId
+        )).isEqualTo(1);
+        assertThat(APP_JDBC.update(
+                "INSERT INTO show_seats (show_id, seat_id, screen_id, price, status) VALUES (?, ?, ?, 200.00, 'AVAILABLE')",
+                showId, seatIds.get(1), screenId
+        )).isEqualTo(1);
+
+        Timestamp future = Timestamp.from(Instant.now().plus(10, ChronoUnit.MINUTES));
+
+        // Direct HOLD INSERT rejected for both MIGRATOR and APP (even before coupling check)
+        assertThrowsSqlStateContaining("P0001", "Seat lifecycle violation", () -> MIGRATOR_JDBC.update(
+                "INSERT INTO show_seats (show_id, seat_id, screen_id, price, status, held_by_user_id, hold_expires_at) VALUES (?, ?, ?, 200.00, 'HOLD', ?, ?)",
+                showId, seatIds.get(2), screenId, userId, future
+        ));
+        assertThrowsSqlStateContaining("P0001", "Seat lifecycle violation", () -> APP_JDBC.update(
+                "INSERT INTO show_seats (show_id, seat_id, screen_id, price, status, held_by_user_id, hold_expires_at) VALUES (?, ?, ?, 200.00, 'HOLD', ?, ?)",
+                showId, seatIds.get(3), screenId, userId, future
+        ));
+
+        // Direct BOOKED INSERT rejected for both MIGRATOR and APP
+        assertThrowsSqlStateContaining("P0001", "Seat lifecycle violation", () -> MIGRATOR_JDBC.update(
+                "INSERT INTO show_seats (show_id, seat_id, screen_id, price, status) VALUES (?, ?, ?, 200.00, 'BOOKED')",
+                showId, seatIds.get(4), screenId
+        ));
+        assertThrowsSqlStateContaining("P0001", "Seat lifecycle violation", () -> APP_JDBC.update(
+                "INSERT INTO show_seats (show_id, seat_id, screen_id, price, status) VALUES (?, ?, ?, 200.00, 'BOOKED')",
+                showId, seatIds.get(5), screenId
+        ));
+
+        // Direct AVAILABLE INSERT with non-null hold metadata rejected by trigger (BEFORE CHECK) for both MIGRATOR and APP
+        assertThrowsSqlStateContaining("P0001", "Seat lifecycle violation", () -> MIGRATOR_JDBC.update(
+                "INSERT INTO show_seats (show_id, seat_id, screen_id, price, status, held_by_user_id, hold_expires_at) VALUES (?, ?, ?, 200.00, 'AVAILABLE', ?, ?)",
+                showId, seatIds.get(6), screenId, userId, future
+        ));
+        assertThrowsSqlStateContaining("P0001", "Seat lifecycle violation", () -> APP_JDBC.update(
+                "INSERT INTO show_seats (show_id, seat_id, screen_id, price, status, held_by_user_id, hold_expires_at) VALUES (?, ?, ?, 200.00, 'AVAILABLE', ?, ?)",
+                showId, seatIds.get(7), screenId, userId, future
+        ));
+    }
+
+    @Test
+    @DisplayName("GAP1B_COUPONS_INSERT: coupons INSERT enforces used_count = 0 for both roles")
+    void gap1b_couponsInsertGuardEnforcedForMigratorAndApp() {
+        Instant now = Instant.now();
+        Timestamp from = Timestamp.from(now.minus(1, ChronoUnit.DAYS));
+        Timestamp until = Timestamp.from(now.plus(7, ChronoUnit.DAYS));
+
+        // used_count = 0 succeeds for both roles
+        assertThat(MIGRATOR_JDBC.update(
+                """
+                INSERT INTO coupons (code, description, discount_type, discount_value, valid_from, valid_until, usage_limit, used_count)
+                VALUES (?, 'Valid zero-count coupon', 'FLAT', 25.00, ?, ?, 5, 0)
+                """,
+                "G1BMIG-" + UUID.randomUUID().toString().substring(0, 8), from, until
+        )).isEqualTo(1);
+        assertThat(APP_JDBC.update(
+                """
+                INSERT INTO coupons (code, description, discount_type, discount_value, valid_from, valid_until, usage_limit, used_count)
+                VALUES (?, 'Valid zero-count coupon', 'FLAT', 25.00, ?, ?, 5, 0)
+                """,
+                "G1BAPP-" + UUID.randomUUID().toString().substring(0, 8), from, until
+        )).isEqualTo(1);
+
+        // used_count > 0 at INSERT rejected for both roles
+        assertThrowsSqlStateContaining("P0001", "Coupon integrity violation", () -> MIGRATOR_JDBC.update(
+                """
+                INSERT INTO coupons (code, description, discount_type, discount_value, valid_from, valid_until, usage_limit, used_count)
+                VALUES (?, 'Bypassed coupon', 'FLAT', 25.00, ?, ?, 5, 1)
+                """,
+                "G1BBADM-" + UUID.randomUUID().toString().substring(0, 8), from, until
+        ));
+        assertThrowsSqlStateContaining("P0001", "Coupon integrity violation", () -> APP_JDBC.update(
+                """
+                INSERT INTO coupons (code, description, discount_type, discount_value, valid_from, valid_until, usage_limit, used_count)
+                VALUES (?, 'Bypassed coupon', 'FLAT', 25.00, ?, ?, 5, 1)
+                """,
+                "G1BBADA-" + UUID.randomUUID().toString().substring(0, 8), from, until
         ));
     }
 

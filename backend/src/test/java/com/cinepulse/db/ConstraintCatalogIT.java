@@ -1,6 +1,7 @@
 package com.cinepulse.db;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import java.math.BigDecimal;
@@ -81,6 +82,7 @@ class ConstraintCatalogIT extends AbstractPostgresIT {
     @Test
     void couponUsedCountExceedingUsageLimitIsRejected() {
         Instant now = Instant.now();
+        // trg_coupons_protect_used_count (BEFORE INSERT) intercepts non-zero used_count before CHECK constraint (P0001 -> DataAccessException)
         assertThatThrownBy(() -> MIGRATOR_JDBC.update(
                 """
                 INSERT INTO coupons (code, description, discount_type, discount_value, valid_from, valid_until, usage_limit, used_count)
@@ -89,7 +91,7 @@ class ConstraintCatalogIT extends AbstractPostgresIT {
                 "OVERLIMIT-" + UUID.randomUUID().toString().substring(0, 8),
                 Timestamp.from(now.minus(1, ChronoUnit.HOURS)),
                 Timestamp.from(now.plus(5, ChronoUnit.DAYS))
-        )).isInstanceOf(DataIntegrityViolationException.class);
+        )).isInstanceOf(DataAccessException.class);
     }
 
     @Test

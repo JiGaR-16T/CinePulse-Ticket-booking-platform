@@ -95,24 +95,46 @@ class JwtInvalidationAndAdminUsersIT extends AbstractSpringFoundationIT {
         Cookie admin2Refresh = admin2WebLogin.getResponse().getCookie(AuthController.REFRESH_COOKIE_NAME);
         Cookie admin2Xsrf = admin2WebLogin.getResponse().getCookie(AuthController.XSRF_COOKIE_NAME);
 
-        // #87: Active ADMIN #2 can access GET /api/v1/admin/users
+        // #87: Active ADMIN #2 can access GET /api/v1/admin/users and filters (role, isActive, size > 50 -> 400)
+        // First warm authz cache via GET /api/v1/users/me -> key auth:authz:{admin2Id} must be populated
+        mockMvc.perform(get("/api/v1/users/me")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + admin2Jwt))
+                .andExpect(status().isOk());
+        assertThat(stringRedisTemplate.opsForValue().get(RedisKeys.authz(admin2Id))).isNotNull();
+
         mockMvc.perform(get("/api/v1/admin/users")
                         .param("search", "admin2_")
+                        .param("role", "ADMIN")
+                        .param("isActive", "true")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + admin2Jwt))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].email").value(admin2Email))
                 .andExpect(content().string(not(containsString("$2"))));
 
-        // #88: Admin #1 demotes Admin #2 -> authz_version increments, authz cache evicted, refresh tokens cleared
+        mockMvc.perform(get("/api/v1/admin/users?size=51")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + admin2Jwt))
+                .andExpect(status().isBadRequest());
+
+        // #88: Admin #1 demotes Admin #2 -> authz_version increments, authz cache evicted, refresh tokens cleared, full response shape + audit row
         mockMvc.perform(patch("/api/v1/admin/users/" + admin2Id + "/role")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + admin1Jwt)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"roleName\":\"USER\",\"reason\":\"Quarterly audit demotion\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.userId").value(admin2Id))
+                .andExpect(jsonPath("$.email").value(admin2Email))
                 .andExpect(jsonPath("$.previousRole").value("ADMIN"))
                 .andExpect(jsonPath("$.role").value("USER"))
-                .andExpect(jsonPath("$.authzVersion").value(3));
+                .andExpect(jsonPath("$.authzVersion").value(3))
+                .andExpect(jsonPath("$.updatedAt").isNotEmpty());
+
+        Integer roleAuditCount = SUPERUSER_JDBC.queryForObject(
+                "SELECT COUNT(*) FROM public.audit_logs WHERE actor_user_id = ? AND action = 'ADMIN_USER_ROLE_CHANGE' AND entity_id = ?",
+                Integer.class,
+                admin1Id,
+                admin2Id
+        );
+        assertThat(roleAuditCount).isGreaterThanOrEqualTo(1);
 
         assertThat(stringRedisTemplate.opsForValue().get(RedisKeys.authz(admin2Id))).isNull();
         assertThat(stringRedisTemplate.opsForSet().members(RedisKeys.userTokens(admin2Id))).isEmpty();
@@ -140,11 +162,17 @@ class JwtInvalidationAndAdminUsersIT extends AbstractSpringFoundationIT {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
 
-        // #91-#92: Status deactivation invalidates existing JWT & blocks reactivation replay of old JWT
+        // #91-#92: Status deactivation invalidates existing JWT, writes audit_logs, & blocks reactivation replay of old JWT
         MvcResult custLogin = loginWeb(customerEmail, "Password123");
         String custOldJwt = jsonMapper.readTree(custLogin.getResponse().getContentAsString()).get("accessToken").asText();
         Cookie custRefresh = custLogin.getResponse().getCookie(AuthController.REFRESH_COOKIE_NAME);
         Cookie custXsrf = custLogin.getResponse().getCookie(AuthController.XSRF_COOKIE_NAME);
+
+        // Warm authz cache for customer before deactivation
+        mockMvc.perform(get("/api/v1/users/me")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + custOldJwt))
+                .andExpect(status().isOk());
+        assertThat(stringRedisTemplate.opsForValue().get(RedisKeys.authz(customerId))).isNotNull();
 
         mockMvc.perform(patch("/api/v1/admin/users/" + customerId + "/status")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + admin1Jwt)
@@ -152,6 +180,25 @@ class JwtInvalidationAndAdminUsersIT extends AbstractSpringFoundationIT {
                         .content("{\"isActive\":false}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.isActive").value(false));
+
+        assertThat(stringRedisTemplate.opsForValue().get(RedisKeys.authz(customerId))).isNull();
+        Integer statusAuditCount = SUPERUSER_JDBC.queryForObject(
+                "SELECT COUNT(*) FROM public.audit_logs WHERE actor_user_id = ? AND action = 'ADMIN_USER_STATUS_CHANGE' AND entity_id = ?",
+                Integer.class,
+                admin1Id,
+                customerId
+        );
+        assertThat(statusAuditCount).isEqualTo(1);
+
+        // Admin list filter by role=USER and isActive=false includes deactivated customer
+        mockMvc.perform(get("/api/v1/admin/users")
+                        .param("role", "USER")
+                        .param("isActive", "false")
+                        .param("search", customerEmail)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + admin1Jwt))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].email").value(customerEmail))
+                .andExpect(jsonPath("$.content[0].isActive").value(false));
 
         mockMvc.perform(get("/api/v1/users/me")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + custOldJwt))
@@ -221,12 +268,54 @@ class JwtInvalidationAndAdminUsersIT extends AbstractSpringFoundationIT {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("UNKNOWN_PROPERTY"));
 
-        // Unknown target user -> 404
+        // Unknown role -> 400; missing user on /role & /status -> 404
+        mockMvc.perform(patch("/api/v1/admin/users/" + targetId + "/role")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminJwt)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"roleName\":\"SUPERUSER\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_ROLE"));
+
+        mockMvc.perform(patch("/api/v1/admin/users/9999999/status")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminJwt)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"isActive\":false}"))
+                .andExpect(status().isNotFound());
+
         mockMvc.perform(patch("/api/v1/admin/users/9999999/role")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminJwt)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"roleName\":\"ADMIN\"}"))
                 .andExpect(status().isNotFound());
+
+        // API-level #105 reciprocal concurrent admin demotion race -> 1 succeeds (200), 1 gets 409 ADMIN_ROLE_CONFLICT, 1 active admin remains
+        long raceAdmin1 = createAdminUser("racea_" + UUID.randomUUID() + "@cinepulse.local");
+        long raceAdmin2 = createAdminUser("raceb_" + UUID.randomUUID() + "@cinepulse.local");
+        String raceJwt1 = loginMobileAccessToken(emailOf(raceAdmin1), "Password123");
+        String raceJwt2 = loginMobileAccessToken(emailOf(raceAdmin2), "Password123");
+
+        java.util.concurrent.CyclicBarrier barrier105 = new java.util.concurrent.CyclicBarrier(2);
+        try (java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var f1 = pool.submit(() -> {
+                barrier105.await(10, java.util.concurrent.TimeUnit.SECONDS);
+                return mockMvc.perform(patch("/api/v1/admin/users/" + raceAdmin2 + "/role")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + raceJwt1)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"roleName\":\"USER\"}"))
+                        .andReturn().getResponse().getStatus();
+            });
+            var f2 = pool.submit(() -> {
+                barrier105.await(10, java.util.concurrent.TimeUnit.SECONDS);
+                return mockMvc.perform(patch("/api/v1/admin/users/" + raceAdmin1 + "/role")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + raceJwt2)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"roleName\":\"USER\"}"))
+                        .andReturn().getResponse().getStatus();
+            });
+            int s1 = f1.get(15, java.util.concurrent.TimeUnit.SECONDS);
+            int s2 = f2.get(15, java.util.concurrent.TimeUnit.SECONDS);
+            assertThat(java.util.List.of(s1, s2)).containsExactlyInAnyOrder(200, 409);
+        }
 
         // Concurrent demotion / non-active admin race (#104) surfaces cleanly as 409 Conflict
         long demoterId = createAdminUser("demoter_" + UUID.randomUUID() + "@cinepulse.local");
@@ -326,11 +415,94 @@ class JwtInvalidationAndAdminUsersIT extends AbstractSpringFoundationIT {
                     });
         }
 
-        // Tampered Bearer token rejected with 401 even on public route; no token on public route works
-        mockMvc.perform(get("/actuator/health")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer invalid.jwt.token"))
-                .andExpect(status().isUnauthorized())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+        // Tampered, wrong-secret, alg=none, and missing-ver Bearer tokens rejected with 401 + RFC 9457 + security headers
+        String adminForJwt = emailOf(createAdminUser("jwthdr_" + UUID.randomUUID() + "@cinepulse.local"));
+        String goodJwt = loginMobileAccessToken(adminForJwt, "Password123");
+        String[] jwtParts = goodJwt.split("\\.");
+        String tamperedPayload = java.util.Base64.getUrlEncoder().withoutPadding()
+                .encodeToString("{\"sub\":\"1\",\"uid\":1,\"role\":\"ADMIN\",\"ver\":1,\"exp\":9999999999}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        String tamperedJwt = jwtParts[0] + "." + tamperedPayload + "." + jwtParts[2];
+
+        com.nimbusds.jwt.JWTClaimsSet noVerClaims = new com.nimbusds.jwt.JWTClaimsSet.Builder()
+                .subject("1").claim("uid", 1L).claim("role", "ADMIN")
+                .issueTime(new java.util.Date())
+                .expirationTime(new java.util.Date(System.currentTimeMillis() + 600_000L))
+                .jwtID("no-ver-http")
+                .build();
+        com.nimbusds.jwt.PlainJWT algNoneJwt = new com.nimbusds.jwt.PlainJWT(new com.nimbusds.jose.PlainHeader(), noVerClaims);
+        com.nimbusds.jwt.SignedJWT missingVerSigned = new com.nimbusds.jwt.SignedJWT(
+                new com.nimbusds.jose.JWSHeader.Builder(com.nimbusds.jose.JWSAlgorithm.HS256)
+                        .type(com.nimbusds.jose.JOSEObjectType.JWT).build(),
+                noVerClaims
+        );
+        missingVerSigned.sign(new com.nimbusds.jose.crypto.MACSigner(
+                authSettings.jwtSecret().getBytes(java.nio.charset.StandardCharsets.UTF_8)
+        ));
+        String wrongSecretJwt = new JwtService(
+                new AuthSettings(
+                        "completely-different-secret-minimum-32-bytes!",
+                        authSettings.refreshTokenPepper(),
+                        authSettings.corsAllowedOrigins(),
+                        authSettings.mobileAllowedOrigins(),
+                        false, 15, 7, 60, 10, 5, 900
+                ),
+                java.time.Clock.systemUTC()
+        ).issueAccessToken(1L, "ADMIN", 1L);
+
+        for (String badBearer : java.util.List.of(
+                "invalid.jwt.token",
+                tamperedJwt,
+                algNoneJwt.serialize(),
+                missingVerSigned.serialize(),
+                wrongSecretJwt
+        )) {
+            mockMvc.perform(get("/api/v1/users/me")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + badBearer))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                    .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
+                    .andExpect(jsonPath("$.requestId").isNotEmpty())
+                    .andExpect(content().string(not(containsString("Exception"))));
+        }
+
+        // ProblemDetail shape + security headers + zero stack traces across 401/403/404/405/415
+        for (MvcResult errRes : java.util.List.of(
+                mockMvc.perform(get("/api/v1/users/me")).andExpect(status().isUnauthorized()).andReturn(),
+                mockMvc.perform(get("/api/v1/admin/users")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + loginMobileAccessToken(
+                                        emailOf(registerCustomer("hdrusr_" + UUID.randomUUID() + "@cinepulse.local")),
+                                        "Password123")))
+                        .andExpect(status().isForbidden()).andReturn(),
+                mockMvc.perform(patch("/api/v1/admin/users/9999999/status")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + goodJwt)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"isActive\":false}"))
+                        .andExpect(status().isNotFound()).andReturn(),
+                mockMvc.perform(post("/api/v1/users/me")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + goodJwt))
+                        .andExpect(status().isMethodNotAllowed()).andReturn(),
+                mockMvc.perform(post("/api/v1/users/login")
+                                .contentType(MediaType.TEXT_PLAIN)
+                                .content("plain text"))
+                        .andExpect(status().isUnsupportedMediaType()).andReturn()
+        )) {
+            var resp = errRes.getResponse();
+            assertThat(resp.getContentType()).contains("application/problem+json");
+            assertThat(resp.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+            assertThat(resp.getHeader("X-Frame-Options")).isEqualTo("DENY");
+            assertThat(resp.getHeader("Referrer-Policy")).isEqualTo("no-referrer");
+            assertThat(resp.getHeader("Content-Security-Policy")).contains("default-src 'none'");
+            String body = resp.getContentAsString();
+            JsonNode errJson = jsonMapper.readTree(body);
+            assertThat(errJson.hasNonNull("type")).isTrue();
+            assertThat(errJson.hasNonNull("title")).isTrue();
+            assertThat(errJson.hasNonNull("status")).isTrue();
+            assertThat(errJson.hasNonNull("detail")).isTrue();
+            assertThat(errJson.hasNonNull("code")).isTrue();
+            assertThat(errJson.hasNonNull("requestId")).isTrue();
+            assertThat(errJson.hasNonNull("timestamp")).isTrue();
+            assertThat(body).doesNotContain("at com.cinepulse", "Exception");
+        }
 
         String expiredToken = new JwtService(
                 new AuthSettings(

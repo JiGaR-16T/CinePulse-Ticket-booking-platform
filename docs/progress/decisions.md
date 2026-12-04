@@ -174,6 +174,9 @@
    - Added ArchUnit guard `ArchitectureTest.roleManagerDataSourceOnlyAccessibleInAdminRoleServiceAndConfig` restricting `roleManagerDataSource` / `roleManagerJdbcTemplate` strictly to `AdminRoleService` and `com.cinepulse.config..`.
    - Added `HttpMediaTypeNotSupportedException` (`415 UNSUPPORTED_MEDIA_TYPE`) and `HttpRequestMethodNotSupportedException` (`405 METHOD_NOT_ALLOWED`) handlers to `GlobalExceptionHandler` so client content-type/method mismatches emit RFC 9457 `ProblemDetail` rather than falling through to `500`.
    - Carried-over open questions from Prompts #4–#6 remain open for Prompts #8–#12 (`fn_reconcile_next_whatsapp_webhook` Java reconciler, coupon usage on cancellation, INSERT-time triggers on `show_seats`/`coupons`, SMTP/email dispatch for password reset).
+7. **JWT Claim Names Verified Against Spec (`Prompt #7.1 Addendum`):**
+   - Verified `research/bms_dbms.txt` Section `6` (line `520`), Section `7.1` (line `617`), Section `12.2` (line `2490`), and Section `15C` (line `2666`): the specification names the access-token authorization-version claim **`ver`** (`claims: sub, uid, role, ver=authzVersion`).
+   - Verified `JwtService` already emits `"sub"` (`String.valueOf(userId)`), `"uid"`, `"role"`, **`"ver"`**, `"iat"`, `"exp"`, and `"jti"` and rejects tokens missing `"ver"`; corrected the Prompt #7 completion report text that had misstated `"authz_version"` instead of `"ver"`. See [part-07-open-decisions.md](file:///c:/Users/ankus/CinePulse/docs/progress/part-07-open-decisions.md) and [part-07-coverage.md](file:///c:/Users/ankus/CinePulse/docs/progress/part-07-coverage.md).
 
 ## Prompt #8 Decisions
 
@@ -201,4 +204,19 @@
    - **Pagination Max Size:** Prompt #8's maximum page size (`50`, rejecting `> 50` with `400`) supersedes Section 4.6 line 213's `size <= 24`.
    - **`cities` Timezone Absence:** `cities` has no `timezone` column in V1; `cityTimezone` resolves from the first active theater in `cityId`, defaulting to `'Asia/Kolkata'`.
    - **Movie `minRating` Scale:** Validates `0..10` inclusive per Section 4.8.
-   - **Carried-Over Open Questions Unchanged:** (a) `fn_reconcile_next_whatsapp_webhook` Java reconciler, (b) `coupon_usage` on `CONFIRMED -> CANCELLED`, (c) `BEFORE INSERT` hardening on `show_seats`/`coupons`, (d) production SMTP/email dispatch for password reset.
+   - **Carried-Over Open Questions Status:** (a) `fn_reconcile_next_whatsapp_webhook` Java reconciler (deferred until notification/webhook phase), (b) `coupon_usage` on `CONFIRMED -> CANCELLED` (resolved below in Prompt #5.1), (c) `BEFORE INSERT` hardening on `show_seats`/`coupons` (resolved below in Prompt #5.1), (d) production SMTP/email dispatch for password reset (deferred to environment/deployment config).
+
+## Prompt #5.1 Decisions (Addendum — INSERT-Time Integrity & Frozen Seat Price)
+
+1. **Gap 1 — INSERT-Time Trigger Hardening (`V1__baseline.sql`):**
+   - `show_seats` (`trg_show_seats_enforce_lifecycle` / `fn_enforce_show_seat_lifecycle` changed to `BEFORE INSERT OR UPDATE`): every inserted `show_seats` row MUST start with `status = 'AVAILABLE'`, `held_by_user_id IS NULL`, and `hold_expires_at IS NULL` (enforced ahead of `CHECK` and deferred coupling constraints for both `migrator` and `cinepulse_app`).
+   - `coupons` (`trg_coupons_protect_used_count` / `fn_protect_coupon_used_count` changed to `BEFORE INSERT OR UPDATE`): every inserted `coupons` row MUST start with `used_count = 0`; `+1`-only increment and `<= usage_limit` guards remain enforced on `UPDATE`.
+2. **Gap 2 — Frozen `show_seats.price` After Creation (`V1__baseline.sql`):**
+   - Verified in `research/bms_dbms.txt` (Sections 5, 6, 7, 9.3) that no operation modifies `show_seats.price` after show creation (`tierPriceSummary` reads the frozen price).
+   - Removed `price` from `GRANT UPDATE (...) ON show_seats TO cinepulse_app`, leaving `GRANT UPDATE (status, held_by_user_id, hold_expires_at, version) ON show_seats TO cinepulse_app`, and rejected `NEW.price IS DISTINCT FROM OLD.price` in `fn_enforce_show_seat_lifecycle()`.
+3. **Final Function & Trigger Inventory:**
+   - Unchanged at **16 functions** and **17 triggers** in `public` (verified by `FunctionInventoryAndAclIT`).
+4. **Owner Decision — Coupon Usage on `CONFIRMED -> CANCELLED`:**
+   - **Decision:** Coupon usage is **not restored** when a `CONFIRMED` booking is cancelled. Consumed `coupon_usage` rows and `coupons.used_count` remain permanently incremented.
+5. **Local Docker Compose Volume Note:**
+   - Because `V1__baseline.sql` changed, an existing local persistent PostgreSQL volume (`cinepulse_cinepulse_pgdata` used by `cinepulse-postgres`) retains pre-5.1 triggers/grants and the prior Flyway checksum; run `docker compose -f infra/docker-compose.yml down -v` before bringing up the Compose stack cleanly.
