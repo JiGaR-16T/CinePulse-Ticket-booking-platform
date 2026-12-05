@@ -2,6 +2,7 @@ package com.cinepulse.db;
 
 import com.cinepulse.catalog.CatalogCacheService;
 import com.cinepulse.common.RedisKeys;
+import com.cinepulse.config.AppProperties;
 import jakarta.persistence.EntityManagerFactory;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
@@ -63,6 +64,9 @@ class ShowAndSeatLayoutIT extends AbstractSpringFoundationIT {
 
     @Autowired
     private EntityManagerFactory entityManagerFactory;
+
+    @Autowired
+    private AppProperties appProperties;
 
     private String adminToken;
     private String customerAToken;
@@ -565,6 +569,9 @@ class ShowAndSeatLayoutIT extends AbstractSpringFoundationIT {
                 .andExpect(jsonPath("$.code").value("SHOW_NOT_FOUND"));
 
         assertThat(showNextDayId).isPositive();
+
+        // Default cinepulse.show.filling-fast-percent property binds cleanly at 25
+        assertThat(appProperties.show().fillingFastPercent()).isEqualTo(25);
 
         // N+1 guard via Hibernate Statistics
         Statistics stats = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();

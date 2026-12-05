@@ -208,8 +208,10 @@ class CatalogPublicDiscoveryIT extends AbstractSpringFoundationIT {
         mockMvc.perform(get("/api/v1/movies/99999999"))
                 .andExpect(status().isNotFound());
 
-        // Pagination bounds + invalid filter/sort/size -> 400 ProblemDetail
-        mockMvc.perform(get("/api/v1/movies/filter?size=51"))
+        // Pagination bounds (Section 4.6: movies/filter max size is 24) + invalid filter/sort/size -> 400 ProblemDetail
+        mockMvc.perform(get("/api/v1/movies/filter?size=24"))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/movies/filter?size=25"))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
         mockMvc.perform(get("/api/v1/movies/filter?status=INVALID"))

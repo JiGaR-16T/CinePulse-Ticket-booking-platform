@@ -350,7 +350,7 @@ class JwtInvalidationAndAdminUsersIT extends AbstractSpringFoundationIT {
             assertThat(loserStatus).isIn(401, 409);
         }
         java.util.List<String> httpRaceRoles = SUPERUSER_JDBC.queryForList(
-                "SELECT r.name FROM public.users u JOIN public.roles r ON r.id = u.role_id WHERE u.id IN (?, ?) ORDER BY r.name ASC",
+                "SELECT r.name FROM public.users u JOIN public.roles r ON r.id = u.role_id WHERE u.id IN (?, ?) AND u.is_active = TRUE ORDER BY r.name ASC",
                 String.class, raceAdmin1, raceAdmin2
         );
         assertThat(httpRaceRoles).containsExactly("ADMIN", "USER");

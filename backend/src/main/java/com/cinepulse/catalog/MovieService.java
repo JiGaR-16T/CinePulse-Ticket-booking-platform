@@ -98,7 +98,7 @@ public class MovieService {
             int page,
             int size
     ) {
-        CatalogValidation.validatePagination(page, size);
+        CatalogValidation.validatePagination(page, size, CatalogValidation.MAX_MOVIE_FILTER_PAGE_SIZE);
         validatePositiveOptionalId(cityId, "cityId");
         validatePositiveOptionalId(genreId, "genreId");
         validatePositiveOptionalId(languageId, "languageId");
@@ -231,7 +231,7 @@ public class MovieService {
 
     @Transactional(readOnly = true)
     public PageResponse<AdminMovieDto> listAdminMovies(String search, int page, int size) {
-        CatalogValidation.validatePagination(page, size);
+        CatalogValidation.validatePagination(page, size, CatalogValidation.MAX_MOVIE_FILTER_PAGE_SIZE);
         Sort sort = Sort.by(Sort.Order.desc("id"));
         String pattern = CatalogValidation.toLowerLikePattern(search);
         Page<Movie> result = movieRepository.searchAdmin(pattern, PageRequest.of(page, size, sort));

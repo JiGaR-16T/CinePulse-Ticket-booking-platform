@@ -42,7 +42,7 @@ public class ShowSeat {
     @JoinColumn(name = "screen_id", nullable = false, updatable = false)
     private Screen screen;
 
-    @Column(name = "price", nullable = false, precision = 10, scale = 2)
+    @Column(name = "price", nullable = false, precision = 10, scale = 2, updatable = false)
     private BigDecimal price;
 
     @Enumerated(EnumType.STRING)
@@ -60,6 +60,18 @@ public class ShowSeat {
     private Long version;
 
     protected ShowSeat() {
+    }
+
+    public void holdFor(long userId, Instant expiresAt) {
+        this.status = ShowSeatStatus.HOLD;
+        this.heldByUserId = userId;
+        this.holdExpiresAt = expiresAt;
+    }
+
+    public void releaseHold() {
+        this.status = ShowSeatStatus.AVAILABLE;
+        this.heldByUserId = null;
+        this.holdExpiresAt = null;
     }
 
     public Long getId() {

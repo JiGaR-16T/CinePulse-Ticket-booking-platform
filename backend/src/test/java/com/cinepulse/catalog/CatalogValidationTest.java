@@ -34,15 +34,18 @@ class CatalogValidationTest {
     }
 
     @Test
-    void paginationValidationEnforcesZeroBasedPageAndMaxSize50() {
+    void paginationValidationEnforcesZeroBasedPageAndMaxSizes() {
         CatalogValidation.validatePagination(0, 12);
         CatalogValidation.validatePagination(3, 50);
+        CatalogValidation.validatePagination(0, 24, CatalogValidation.MAX_MOVIE_FILTER_PAGE_SIZE);
 
         assertThatThrownBy(() -> CatalogValidation.validatePagination(-1, 12))
                 .isInstanceOf(BadRequestException.class);
         assertThatThrownBy(() -> CatalogValidation.validatePagination(0, 0))
                 .isInstanceOf(BadRequestException.class);
         assertThatThrownBy(() -> CatalogValidation.validatePagination(0, 51))
+                .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> CatalogValidation.validatePagination(0, 25, CatalogValidation.MAX_MOVIE_FILTER_PAGE_SIZE))
                 .isInstanceOf(BadRequestException.class);
     }
 }

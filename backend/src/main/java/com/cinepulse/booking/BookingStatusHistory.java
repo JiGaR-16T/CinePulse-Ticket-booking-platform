@@ -44,6 +44,20 @@ public class BookingStatusHistory {
     protected BookingStatusHistory() {
     }
 
+    public BookingStatusHistory(
+            Booking booking,
+            String oldStatus,
+            String newStatus,
+            String reason,
+            Instant changedAt
+    ) {
+        this.booking = booking;
+        this.oldStatus = oldStatus;
+        this.newStatus = newStatus;
+        this.reason = reason;
+        this.changedAt = changedAt;
+    }
+
     public Long getId() {
         return id;
     }

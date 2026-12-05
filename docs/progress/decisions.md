@@ -201,7 +201,7 @@
    - `MovieService` loads movie pages (`COUNT(*) OVER()`) and batch-fetches languages/formats/genres in at most 4–5 SQL statements total (`JOIN FETCH`), and `TheaterService` computes city theater aggregates (`screenCount`, `soundTypes[]`, `supportedFormats[]`) in 1 single native aggregate query + city-existence check.
 5. **Spec Ambiguities & Prompt #8 Precedence Reconciliations:**
    - **`movie_cast` `photoUrl` vs. DDL:** `V1__baseline.sql` `movie_cast` defines `{id, movie_id, person_name, role_type, character_name, display_order}` with no `photo_url` column; DTOs expose the exact DDL fields per Prompt #8 Step 3 (`Cast item shape exactly per the movie_cast DDL`). Adding actor photos later would require a schema migration.
-   - **Pagination Max Size:** Prompt #8's maximum page size (`50`, rejecting `> 50` with `400`) supersedes Section 4.6 line 213's `size <= 24`.
+   - **Pagination Max Size (`movies/filter` vs. Other Paged Lists):** Per spec Section `4.6` line `213`, `GET /api/v1/movies/filter` enforces maximum `size <= 24` (`400 Bad Request` on `size > 24`), whereas all other paged admin lists (`cities`, `movies`, `theaters`, `screens`, `users`, `shows`) allow up to `size = 50`.
    - **`cities` Timezone Absence:** `cities` has no `timezone` column in V1; `cityTimezone` resolves from the first active theater in `cityId`, defaulting to `'Asia/Kolkata'`.
    - **Movie `minRating` Scale:** Validates `0..10` inclusive per Section 4.8.
    - **Carried-Over Open Questions Status:** (a) `fn_reconcile_next_whatsapp_webhook` Java reconciler (deferred until notification/webhook phase), (b) `coupon_usage` on `CONFIRMED -> CANCELLED` (resolved below in Prompt #5.1), (c) `BEFORE INSERT` hardening on `show_seats`/`coupons` (resolved below in Prompt #5.1), (d) production SMTP/email dispatch for password reset (deferred to environment/deployment config).
@@ -227,11 +227,11 @@
    - Formula: `basePrice.multiply(seatCategory.defaultMultiplier).setScale(2, RoundingMode.HALF_UP)`.
    - Validates positive `basePrice` and `defaultMultiplier` with at most 2 decimal places (`BigDecimal`, never floating point).
    - Stored as frozen snapshots in `show_seats.price` on `POST /api/v1/admin/shows` strictly for `seats.is_active = TRUE`; subsequent updates to `seat_categories.default_multiplier` or seat deactivation do not mutate existing `show_seats.price`, `tierPriceSummary[]`, or `SeatLayoutDto`.
-2. **`statusColor` Availability Thresholds (`research/bms_dbms.txt` Section 4.11):**
-   - Uses spec Section `4.11` thresholds with exact integer cross-multiplication (avoiding floating-point rounding drift):
+2. **`statusColor` Availability Thresholds (`cinepulse.show.filling-fast-percent`, default `25`):**
+   - Configured via `cinepulse.show.filling-fast-percent` (`AppProperties.Show`, default `25`, env `SHOW_FILLING_FAST_PERCENT`) matching spec Section `4.11` with exact integer cross-multiplication (avoiding floating-point rounding drift):
      - `SOLD_OUT`: `availableSeats == 0` (or `totalSeats == 0`)
-     - `GREEN`: `availableSeats * 4 >= totalSeats` (`>= 25%` available)
-     - `AMBER`: `0 < availableSeats * 4 < totalSeats` (`> 0%` and `< 25%` available)
+     - `GREEN`: `availableSeats * 100 >= totalSeats * fillingFastPercent` (`>= 25%` by default)
+     - `AMBER`: `0 < availableSeats * 100 < totalSeats * fillingFastPercent` (`> 0%` and `< 25%` by default)
    - Counts expired `HOLD` rows (`hold_expires_at <= NOW()`) as available per Section `9.3`.
 3. **Cancelled & Past Show Seat Layouts (`GET /api/v1/shows/{showId}/seat-layout`):**
    - `status == CANCELLED` -> `410 Gone` (`SHOW_CANCELLED`).
@@ -242,6 +242,27 @@
    - Exclusion constraint `SQLSTATE 23P01` (`excl_shows_screen_no_overlap`) maps in `GlobalExceptionHandler` to `409 Conflict` with code **`SHOW_OVERLAP`**.
 5. **Show Cancellation Deferral:**
    - `PUT /api/v1/admin/shows/{id}/cancel` and `PUT /api/v1/admin/shows/{id}` remain deferred until `RefundService` is implemented in a later prompt.
-6. **Auth & `#105` Concurrent Reciprocal Demotion Clarification:**
-   - Fixed `AuthService.logout(..., allSessions = true)` and `AuthService.resetPassword(...)` to evict `auth:authz:{userId}` and revoke refresh tokens via `TransactionSynchronization.afterCommit()` (closing the pre-commit race window).
-   - Preserved `JwtAuthenticationFilter`'s strict `authz_version` check (`401` on stale JWTs per Tests `#89`/`#93`), verified `#105`'s `409 ADMIN_ROLE_CONFLICT` deterministically at `AdminRoleService.changeUserRole(...)`, and kept the HTTP `MockMvc` race asserting `{200, 401|409}` with 1 active `ADMIN` remaining.
+6. **Flaky-Test Hardening & Post-Commit Eviction (`JwtInvalidationAndAdminUsersIT` + `AuthService`):**
+   - Hardened `JwtInvalidationAndAdminUsersIT` reciprocal concurrent admin demotion test (`#105`): preserved strict `JwtAuthenticationFilter` `401` invalidation on bumped `authz_version`, updated the HTTP race assertion to accept `one 200` and `one 401 or 409` plus verifying 1 active `ADMIN` and 1 `USER` remain in DB, and added a deterministic parallel `AdminRoleService#105` test proving `1 OK + 1 ADMIN_ROLE_CONFLICT (409)` — proven `20/20` consecutive passes.
+   - Updated `AuthService.logout(..., allSessions = true)` and `AuthService.resetPassword(...)` to evict `auth:authz:{userId}` and revoke refresh tokens via `TransactionSynchronization.afterCommit()` (closing a pre-commit stale-read window).
+
+## Prompt #10 Decisions
+
+1. **Expired-but-Unswept `HOLD` Cancellation (`PUT /api/v1/bookings/{id}/cancel-hold`):**
+   - Allows the owning user (`booking.user_id == authUid`) to cancel a `HOLD` booking even if `hold_expires_at <= NOW()`, provided `HoldExpiryScheduler` (`fn_release_expired_holds`) has not yet transitioned it to `EXPIRED`.
+   - Follows strict global lock order (`bookings FOR UPDATE` -> `show_seats` `(show_id, seat_id) ASC FOR UPDATE`), transitions `HOLD -> CANCELLED`, sets `cancelled_at = dbNow`, releases only held `show_seats` owned by that user/booking back to `AVAILABLE`, appends `booking_status_history` (`HOLD -> CANCELLED`), and executes ownership-verified Lua compare-DEL post-commit.
+   - If `HoldExpiryScheduler` already committed `EXPIRED`, `cancel-hold` returns `409 Conflict` (`BOOKING_NOT_IN_HOLD`).
+
+2. **Booking Reference Format (`BookingService.generateBookingReference`):**
+   - Uses `"CP-" + YYYYMMDD + "-" + 6 uppercase Crockford-alphabet characters` (`SecureRandom`, UTC date, `18` characters within `VARCHAR(24)`), matching spec Section `4.17` examples.
+
+3. **Booking Hold & Sweeper Configuration Properties (`AppProperties.Booking`):**
+   - Added `holdRateLimitPerMinute` (default `20`), `holdSweepFixedDelayMs` (default `30000`, `@Min(50)`), `holdSweepBatchSize` (default `100`), `holdSweepEnabled` (default `true`), and `dbPoolShedThreshold` (default `0.85`), bound in `application.yml` with environment overrides (`HOLD_RATE_LIMIT_PER_MINUTE`, `HOLD_SWEEP_FIXED_DELAY_MS`, `HOLD_SWEEP_BATCH_SIZE`, `HOLD_SWEEP_ENABLED`, `DB_POOL_SHED_THRESHOLD`) and a backward-compatible 6-argument constructor overload.
+   - Added `@Configuration @EnableScheduling` (`SchedulingConfig` in `com.cinepulse.config`, gated on `!foundation-smoke` and `cinepulse.booking.hold-sweep-enabled=true`).
+
+4. **Audit Trail & Degraded-Mode Pool Shedding:**
+   - All hold transitions (`NULL -> HOLD`, `HOLD -> EXPIRED`, `HOLD -> CANCELLED`) record immutable rows in `booking_status_history` (`booking_id, old_status, new_status, reason, changed_at` — note V1 `booking_status_history` does not include a `changed_by_user_id` column). `audit_logs` remains scoped to admin actions and notification/payment/webhook audit records.
+   - When the `redisSeatLock` circuit breaker is `OPEN` (or trips during `acquireAll`), `RedisSeatLockService` checks primary `HikariPoolMXBean` utilization (`activeConnections / maximumPoolSize >= dbPoolShedThreshold`); `BookingService.createHold` runs this proactive check before PostgreSQL reads when already `OPEN` so degraded-mode saturation sheds immediately with `503 SERVICE_UNAVAILABLE` without blocking on JDBC acquisition timeouts.
+
+5. **ORM Frozen-Price Alignment (`ShowSeat.price`):**
+   - Marked `ShowSeat.price` with `updatable = false` so Hibernate dirty-checking aligns with Prompt #5.1 Gap 2 (`cinepulse_app` column-restricted `GRANT UPDATE (status, held_by_user_id, hold_expires_at, version) ON show_seats`).

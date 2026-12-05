@@ -26,8 +26,23 @@ public record AppProperties(
         @Valid @NotNull Booking booking,
         @Valid @NotNull Payment payment,
         @Valid @NotNull Whatsapp whatsapp,
-        @Valid @NotNull Security security
+        @Valid @NotNull Security security,
+        @Valid @NotNull Show show
 ) {
+
+    @ConstructorBinding
+    public AppProperties {
+        show = show == null ? new Show(25) : show;
+    }
+
+    public AppProperties(Booking booking, Payment payment, Whatsapp whatsapp, Security security) {
+        this(booking, payment, whatsapp, security, new Show(25));
+    }
+
+    public record Show(
+            @DefaultValue("25") @Min(1) @Max(99) int fillingFastPercent
+    ) {
+    }
 
     public record Booking(
             @DefaultValue("10") @Min(1) @Max(60) int holdMinutes,
@@ -35,8 +50,28 @@ public record AppProperties(
             @DefaultValue("2") @Min(0) @Max(48) int cancelCutoffHours,
             @DefaultValue("0.10") @NotNull @DecimalMin("0.00") @DecimalMax("1.00") BigDecimal convenienceFeeRate,
             @DefaultValue("150.00") @NotNull @DecimalMin("0.00") BigDecimal convenienceFeeMaxInr,
-            @DefaultValue("7") @Min(1) @Max(30) int dateStripDays
+            @DefaultValue("7") @Min(1) @Max(30) int dateStripDays,
+            @DefaultValue("20") @Min(1) @Max(1000) int holdRateLimitPerMinute,
+            @DefaultValue("30000") @Min(50) @Max(300000) long holdSweepFixedDelayMs,
+            @DefaultValue("100") @Min(1) @Max(1000) int holdSweepBatchSize,
+            @DefaultValue("true") boolean holdSweepEnabled,
+            @DefaultValue("0.85") @DecimalMin("0.10") @DecimalMax("1.00") double dbPoolShedThreshold
     ) {
+        @ConstructorBinding
+        public Booking {
+        }
+
+        public Booking(
+                int holdMinutes,
+                int maxSeatsPerBooking,
+                int cancelCutoffHours,
+                BigDecimal convenienceFeeRate,
+                BigDecimal convenienceFeeMaxInr,
+                int dateStripDays
+        ) {
+            this(holdMinutes, maxSeatsPerBooking, cancelCutoffHours, convenienceFeeRate, convenienceFeeMaxInr,
+                    dateStripDays, 20, 30000L, 100, true, 0.85);
+        }
     }
 
     public record Payment(

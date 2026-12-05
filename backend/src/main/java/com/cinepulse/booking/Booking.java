@@ -84,6 +84,41 @@ public class Booking {
     protected Booking() {
     }
 
+    public Booking(
+            String bookingReference,
+            User user,
+            Show show,
+            BigDecimal ticketSubtotal,
+            BigDecimal convenienceFee,
+            BigDecimal discountAmount,
+            BigDecimal totalPrice,
+            BookingStatus status,
+            UUID idempotencyKey,
+            Instant createdAt,
+            Instant holdExpiresAt
+    ) {
+        this.bookingReference = bookingReference;
+        this.user = user;
+        this.show = show;
+        this.ticketSubtotal = ticketSubtotal;
+        this.convenienceFee = convenienceFee;
+        this.discountAmount = discountAmount;
+        this.totalPrice = totalPrice;
+        this.status = status;
+        this.idempotencyKey = idempotencyKey;
+        this.createdAt = createdAt;
+        this.holdExpiresAt = holdExpiresAt;
+    }
+
+    public void markExpired() {
+        this.status = BookingStatus.EXPIRED;
+    }
+
+    public void markCancelled(Instant cancelledAt) {
+        this.status = BookingStatus.CANCELLED;
+        this.cancelledAt = cancelledAt;
+    }
+
     public Long getId() {
         return id;
     }

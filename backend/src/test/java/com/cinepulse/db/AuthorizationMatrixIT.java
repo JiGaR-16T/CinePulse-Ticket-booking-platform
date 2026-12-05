@@ -281,7 +281,11 @@ class AuthorizationMatrixIT extends AbstractSpringFoundationIT {
                 new RouteSpec(HttpMethod.GET, "/api/v1/shows/{showId}/seat-layout", AccessLevel.PUBLIC),
                 new RouteSpec(HttpMethod.GET, "/api/v1/admin/shows", AccessLevel.ADMIN),
                 new RouteSpec(HttpMethod.GET, "/api/v1/admin/shows/{id}", AccessLevel.ADMIN),
-                new RouteSpec(HttpMethod.POST, "/api/v1/admin/shows", AccessLevel.ADMIN)
+                new RouteSpec(HttpMethod.POST, "/api/v1/admin/shows", AccessLevel.ADMIN),
+
+                // Bookings & Seat Holds (Prompt #10)
+                new RouteSpec(HttpMethod.POST, "/api/v1/bookings/hold", AccessLevel.AUTHENTICATED),
+                new RouteSpec(HttpMethod.PUT, "/api/v1/bookings/{id}/cancel-hold", AccessLevel.AUTHENTICATED)
         };
         for (RouteSpec s : specs) {
             map.put(s.key(), s);

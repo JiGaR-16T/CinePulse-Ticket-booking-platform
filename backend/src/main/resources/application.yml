@@ -52,6 +52,13 @@ cinepulse:
     convenience-fee-rate: ${CONVENIENCE_FEE_RATE:0.10}
     convenience-fee-max-inr: ${CONVENIENCE_FEE_MAX_INR:150.00}
     date-strip-days: 7
+    hold-rate-limit-per-minute: ${HOLD_RATE_LIMIT_PER_MINUTE:20}
+    hold-sweep-fixed-delay-ms: ${HOLD_SWEEP_FIXED_DELAY_MS:30000}
+    hold-sweep-batch-size: ${HOLD_SWEEP_BATCH_SIZE:100}
+    hold-sweep-enabled: ${HOLD_SWEEP_ENABLED:true}
+    db-pool-shed-threshold: ${DB_POOL_SHED_THRESHOLD:0.85}
+  show:
+    filling-fast-percent: ${SHOW_FILLING_FAST_PERCENT:25}
   payment:
     mode: ${PAYMENT_MODE:MOCK}
   whatsapp:

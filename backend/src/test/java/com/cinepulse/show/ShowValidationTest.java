@@ -28,6 +28,12 @@ class ShowValidationTest {
         assertThat(ShowService.computeStatusColor(1, 4)).isEqualTo(ShowAvailabilityColor.GREEN);
         assertThat(ShowService.computeStatusColor(101, 401)).isEqualTo(ShowAvailabilityColor.GREEN);
         assertThat(ShowService.computeStatusColor(100, 100)).isEqualTo(ShowAvailabilityColor.GREEN);
+
+        // Configured fillingFastPercent (e.g. cinepulse.show.filling-fast-percent=30)
+        assertThat(ShowService.computeStatusColor(30, 100, 30)).isEqualTo(ShowAvailabilityColor.GREEN);
+        assertThat(ShowService.computeStatusColor(29, 100, 30)).isEqualTo(ShowAvailabilityColor.AMBER);
+        assertThat(ShowService.computeStatusColor(10, 100, 10)).isEqualTo(ShowAvailabilityColor.GREEN);
+        assertThat(ShowService.computeStatusColor(9, 100, 10)).isEqualTo(ShowAvailabilityColor.AMBER);
     }
 
     @Test

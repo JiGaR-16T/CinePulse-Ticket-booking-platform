@@ -26,6 +26,7 @@ import com.cinepulse.common.ConflictException;
 import com.cinepulse.common.GoneException;
 import com.cinepulse.common.NotFoundException;
 import com.cinepulse.common.PageResponse;
+import com.cinepulse.config.AppProperties;
 import com.cinepulse.pricing.PricingService;
 import com.cinepulse.show.ShowDtos.AdminShowDto;
 import com.cinepulse.show.ShowDtos.CreateShowRequest;
@@ -107,6 +108,7 @@ public class ShowService {
     private final PricingService pricingService;
     private final CatalogCacheService cacheService;
     private final AuditService auditService;
+    private final AppProperties appProperties;
     private final Clock clock;
 
     public ShowService(
@@ -126,6 +128,7 @@ public class ShowService {
             PricingService pricingService,
             CatalogCacheService cacheService,
             AuditService auditService,
+            AppProperties appProperties,
             Clock clock
     ) {
         this.entityManager = entityManager;
@@ -144,6 +147,7 @@ public class ShowService {
         this.pricingService = pricingService;
         this.cacheService = cacheService;
         this.auditService = auditService;
+        this.appProperties = appProperties;
         this.clock = clock;
     }
 
@@ -564,7 +568,7 @@ public class ShowService {
                     allowsCancellation,
                     availableSeats,
                     totalSeats,
-                    computeStatusColor(availableSeats, totalSeats),
+                    computeStatusColor(availableSeats, totalSeats, appProperties.show().fillingFastPercent()),
                     tiersByShow.getOrDefault(showId, List.of())
             ));
         }
@@ -673,7 +677,7 @@ public class ShowService {
                     allowsCancellation,
                     availableSeats,
                     totalSeats,
-                    computeStatusColor(availableSeats, totalSeats),
+                    computeStatusColor(availableSeats, totalSeats, appProperties.show().fillingFastPercent()),
                     tiersByShow.getOrDefault(showId, List.of())
             ));
         }
@@ -846,7 +850,7 @@ public class ShowService {
                 startAtUtc.atZone(zone).toLocalDate(),
                 availableSeats,
                 totalSeats,
-                computeStatusColor(availableSeats, totalSeats),
+                computeStatusColor(availableSeats, totalSeats, appProperties.show().fillingFastPercent()),
                 List.copyOf(rowLabels),
                 maxColumns,
                 tiers,
@@ -909,14 +913,22 @@ public class ShowService {
     /**
      * Spec Section 4.11 availability bucket color without floating-point rounding drift:
      * available == 0 (or total == 0) -> SOLD_OUT;
-     * available >= 25% of total (available * 4 >= total) -> GREEN;
-     * otherwise (0 < available < 25% of total) -> AMBER.
+     * available >= fillingFastPercent% of total (available * 100 >= total * fillingFastPercent) -> GREEN;
+     * otherwise (0 < available < fillingFastPercent% of total) -> AMBER.
      */
     public static ShowAvailabilityColor computeStatusColor(int availableSeats, int totalSeats) {
+        return computeStatusColor(availableSeats, totalSeats, 25);
+    }
+
+    public static ShowAvailabilityColor computeStatusColor(
+            int availableSeats,
+            int totalSeats,
+            int fillingFastPercent
+    ) {
         if (totalSeats <= 0 || availableSeats <= 0) {
             return ShowAvailabilityColor.SOLD_OUT;
         }
-        if ((long) availableSeats * 4L >= (long) totalSeats) {
+        if ((long) availableSeats * 100L >= (long) totalSeats * (long) fillingFastPercent) {
             return ShowAvailabilityColor.GREEN;
         }
         return ShowAvailabilityColor.AMBER;

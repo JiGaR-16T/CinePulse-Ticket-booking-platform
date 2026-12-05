@@ -15,16 +15,21 @@ import java.util.Locale;
 final class CatalogValidation {
 
     static final int MAX_PAGE_SIZE = 50;
+    static final int MAX_MOVIE_FILTER_PAGE_SIZE = 24;
 
     private CatalogValidation() {
     }
 
     static void validatePagination(int page, int size) {
+        validatePagination(page, size, MAX_PAGE_SIZE);
+    }
+
+    static void validatePagination(int page, int size, int maxSize) {
         if (page < 0) {
             throw new BadRequestException("INVALID_PAGINATION", "page must be greater than or equal to 0");
         }
-        if (size < 1 || size > MAX_PAGE_SIZE) {
-            throw new BadRequestException("INVALID_PAGINATION", "size must be between 1 and " + MAX_PAGE_SIZE);
+        if (size < 1 || size > maxSize) {
+            throw new BadRequestException("INVALID_PAGINATION", "size must be between 1 and " + maxSize);
         }
     }
 
