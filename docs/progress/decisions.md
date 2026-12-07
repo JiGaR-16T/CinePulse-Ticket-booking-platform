@@ -529,3 +529,65 @@
    - Raw `qrPayload` strings are never persisted to `localStorage`/`sessionStorage` or rendered in result cards / `Recent Scans`, and the manual QR field clears immediately upon submission.
    - `AdminNotificationsPage` surfaces only the public `AdminConfigSummary` flags (`whatsappMode`, `paymentMode`, `graphApiVersion`, `testEnabled`, `liveEnabled`) with zero secrets, keeps `ACCEPTED_BY_PROVIDER` labeled `"Accepted by provider"`, requires both `reason` and `confirmDuplicateRisk` on `DELIVERY_UNKNOWN` retries, and forbids retry actions on `MOCK` rows (`"MOCK - no external send"`).
    - Report CSV downloads (`SHOWS_REVENUE`, `OCCUPANCY`, `MOVIES_REVENUE`) stream via authenticated Axios `responseType: 'blob'` (Bearer token in `Authorization` header, never in URL) honoring the server's `Content-Disposition` filename.
+
+
+---
+
+## Developer Convenience & Unreachable-Server Error Handling (2026-12-07)
+
+1. **One-Command Local Startup / Shutdown (`scripts/dev-up.{ps1,sh}`, `scripts/dev-down.{ps1,sh}`):**
+   - Root cause of the `502` / `"Unable to load cities — An unexpected error occurred while processing your request."` symptom at `http://localhost:5173` was that the backend on port `8080` was stopped while Vite (`5173`) and Compose (`postgres`, `redis`) were up.
+   - Added `scripts/dev-up.{ps1,sh}` and `scripts/dev-down.{ps1,sh}` reusing `infra/scripts/create-dev-secrets.*` (generates git-ignored 64-char hex DB & `JWT_SECRET`/`REFRESH_TOKEN_PEPPER`/`APP_TICKET_HMAC_KEYS` secrets once, never prints them) and `infra/scripts/dev-env.*`, launching Spring Boot (`dev`, `PAYMENT_MODE=MOCK`, `WHATSAPP_MODE=MOCK`, port `8080`) and Vite (`5173`) cleanly in the background, and stopping servers + Compose (`docker compose stop`, preserving volumes) in `dev-down`.
+
+2. **Proxy Gateway & Network Error Normalization (`frontend/src/lib/errors.ts`):**
+   - Updated `normalizeApiError` so network errors, `ECONNREFUSED`, and non-ProblemDetail `502`/`503`/`504` responses (such as Vite's dev proxy returning `502` when port `8080` is down) return `SERVER_UNREACHABLE_MESSAGE` (`"Cannot reach the CinePulse server. Make sure the backend and Docker are running, then try again."`) with `isNetworkError: true`, while preserving generic messages for real `500` responses and structured RFC 9457 `ProblemDetail` payloads (such as backend `503` pool shedding).
+
+---
+
+## Prompt #22 Decisions (2026-12-07)
+
+1. **Pinned Capacitor 8 Stack & `CAP_ENV` Build-Time Debug vs. Release Switch:**
+   - Added exact pinned dependencies in `frontend/package.json`: `@capacitor/core@8.6.2`, `@capacitor/android@8.6.2`, `@capacitor/app@8.1.2`, `@capacitor/status-bar@8.0.4`, `@aparajita/capacitor-secure-storage@8.0.1` (runtime) and `@capacitor/cli@8.6.2` (devDependency).
+   - Configured `frontend/capacitor.config.ts` with `appId: 'com.cinepulse.app'`, `appName: 'CinePulse'`, `webDir: 'dist'`, and `server.androidScheme: 'https'`. `server.cleartext` and `android.allowMixedContent` are `true` **only** when `process.env.CAP_ENV === 'debug'` and `false` otherwise.
+   - `frontend/vite.config.ts` enforces `capacitorReleaseHttpsGuard()`: when running `vite build` with `CAP_ENV` set to anything other than `'debug'` or `'web'`, `VITE_API_BASE_URL` MUST begin with `https://` or the build aborts with `[Capacitor Release Guard]`.
+
+2. **Capacitor 8 Plugin API Differences Observed in Installed SDKs:**
+   - **`@aparajita/capacitor-secure-storage@8.0.1`:** `SecureStorage.setKeyPrefix(...)` throws `StorageErrorType.missingPrefix` if given an empty/blank prefix (`definitions.d.ts` `v8.0+`). `CapacitorAuthStorage` calls `setKeyPrefix('cinepulse_auth_')` before the first Keystore read/write.
+   - **`@capacitor/status-bar@8.0.4`:** `setOverlaysWebView` and `setBackgroundColor` are documented as `"Not available on Android 15+"` (`API 35+`); `initNativeStatusBar` always applies `StatusBar.setStyle({ style: 'DARK' })` (light status bar icons on `#333545`) and wraps `setOverlaysWebView` + `setBackgroundColor('#333545')` in `.catch(() => undefined)` so Android 15+ devices never throw.
+   - **`@capacitor/android@8.6.2` (`BridgeWebChromeClient`):** Automatically handles WebView `PermissionRequest` for `android.webkit.resource.VIDEO_CAPTURE` by requesting `Manifest.permission.CAMERA` at runtime and calling `request.grant(...)`; no extra camera Capacitor plugin is required beyond declaring `<uses-permission android:name="android.permission.CAMERA" />` in `AndroidManifest.xml` and checking/surfacing friendly Settings recovery via `prepareScannerCameraAccess()` when `QrCameraScanner` starts.
+
+3. **Mobile Authentication, Keystore Two-Phase Crash Recovery & Concurrent Refresh Hardening:**
+   - Access tokens stay strictly in JS memory (`CapacitorAuthStorage.accessToken`, never written to `localStorage`, `sessionStorage`, or Keystore); only the rotating refresh token is written to Android Keystore. `getCsrfToken()` returns `null` on native and `apiClient` skips `X-XSRF-TOKEN` injection on native.
+   - `CapacitorAuthStorage.rotateRefreshToken` uses two-phase staging (`refresh_token_next` -> `refresh_token` -> remove `refresh_token_next`), while `getRefreshToken()` checks and promotes any orphaned `refresh_token_next` so a process kill mid-rotation recovers cleanly on next launch.
+   - Added slow-straggler single-flight hardening to `frontend/src/api/client.ts`: if a queued request failed with `401` using an outdated `Bearer` token after another request already completed rotation, `apiClient` retries once with the fresh token without firing a duplicate `/mobile/auth/refresh` (which would otherwise look like token reuse under strict rotation).
+
+4. **Android Manifests, Cleartext Verification Whitelist & Versioning:**
+   - `android/app/src/main/AndroidManifest.xml` explicitly sets `android:usesCleartextTraffic="false"` and declares `INTERNET` + `CAMERA`. Debug cleartext (`network_security_config.xml` permitting `10.0.2.2`, `localhost`, `127.0.0.1`) lives strictly under `android/app/src/debug/` so release builds never include cleartext network configs.
+   - `android/app/build.gradle` derives `versionCode` and `versionName` programmatically from `../../package.json`.
+   - `frontend/scripts/verify-android-config.mjs` allows benign XML namespace prefixes (`http://www.w3.org/`, `http://schemas.android.com/`, `http://schemas.xmlsoap.org/`) and only the exact portless/pathless SSR URL fallback literal `'http://localhost'` bundled by `react-router`/`axios`, while rejecting any `http://localhost:<port>`, `http://localhost/<path>`, `http://10.0.2.2...`, or leaked secret env identifiers (`JWT_SECRET`, etc.).
+
+5. **Backend Integrity & Honest Security / Host Constraints:**
+   - **Zero backend changes:** `MobileAuthController` (`/api/v1/mobile/auth/{login,refresh,logout}`) and `MobileAuthAndOriginIT` remain untouched.
+   - **Honest Origin Limitation:** Checking WebView `Origin` (`https://localhost`) on `/api/v1/mobile/auth/**` blocks browser XSS origins (`http://localhost:5173`), but HTTP `Origin` headers cannot cryptographically attest a genuine unmodified APK binary (Play Integrity attestation is out of scope).
+   - **Host Environment Note:** Full Android SDK (`platforms;android-36`, `build-tools`, Android Studio) is not installed on this Windows host (only WinGet `Google.PlatformTools` `adb.exe` + JDK 21 are present), so `gradlew.bat assembleDebug` / `assembleRelease` and physical/emulator device checks remain `NOT EXECUTED` with exact setup/run commands documented in `README.md`.
+
+---
+
+## Prompt #14.1 Revised Addendum Complete Decisions (2026-12-07)
+
+1. **HTTP 5xx Classification Verified ("spec wins over Prompt #13 text"):**
+   - Re-verified `MetaWhatsAppClient`, `WhatsAppClientUnitTest`, `WhatsAppTestWorkerFencingAndRecoveryIT` (also covering `MISSING_WAMID` at worker/DB level alongside `429`, `503`, `400`, `READ_TIMEOUT`), and `docs/progress/part-14-addendum-quotes.md`: `HTTP 5xx` persists `DELIVERY_UNKNOWN` with `is_auto_retry_safe = FALSE`.
+
+2. **Remaining Spec-Listed Server-Side Admin Filters & Frontend Wiring (Fix B):**
+   - **`GET /api/v1/admin/bookings`:** Already supported `status`, `showId`, `ref`, `from`, `to`; added optional `bookingReference` alias per Spec Section `5.11` (`ref` takes priority) and added `from > to` inline error guard on `AdminBookingsPage.tsx`.
+   - **`GET /api/v1/admin/refunds`:** Already supported `refundStatus`, `refundMode`, `bookingId`, `refundRef`; exposed visible `Refund Mode` `<Select>` control on `AdminRefundsPage.tsx`.
+   - **`GET /api/v1/admin/payments`:** Added server-side `transactionRef` (case-insensitive prefix `LOWER(p.transaction_ref) LIKE ? ESCAPE '\'`, max 64 chars) and `paymentMode` (`MOCK` only; non-`MOCK` rejected `400 INVALID_PAYMENT_MODE`). Removed compensating client-side `txSearch`/`useMemo` filtering from `AdminPaymentsPage.tsx` and wired `paymentMode` + `transactionRef` into `listAdminPayments`.
+   - **`GET /api/v1/admin/audit-logs`:** Added server-side `action` filter (`^[A-Za-z0-9_.:-]+$` up to 100 chars -> else `400 INVALID_ACTION_FILTER`; uppercase prefix `UPPER(al.action) LIKE ? ESCAPE '\'`). Removed compensating client-side `actionFilter`/`useMemo` filtering from `AdminAuditLogsPage.tsx` and wired `action` into `listAdminAuditLogs`.
+   - **`GET /api/v1/admin/notifications`:** Added server-side `channel` filter (`IN_APP` | `WHATSAPP`; non-enum values rejected `400 INVALID_NOTIFICATION_CHANNEL`). Removed compensating client-side `filteredRows`/`useMemo` filtering from `AdminNotificationsPage.tsx` and wired `channel` into `listAdminNotifications`.
+
+3. **Deterministic Fix for `WhatsAppReconciliationMatrixAndConcurrencyIT.concurrentTenWebhookPostsAndTenReconcilersApplyOrIgnoreEveryEventExactlyOnceWithoutDeadlock` (Fix C):**
+   - **Root Cause (Non-Deterministic Under Spec 9-State Matrix):** When the 10 signed webhook HTTP requests (`sent`, `delivered`, `failed`, `read`, etc.) ran concurrently alongside 10 reconcilers, `postSignedWebhook` triggered immediate reconciliation upon HTTP commit. If the `failed` (`1733510004`) HTTP request committed before `delivered` (`1733510002`) / `read` (`1733510005`), the reconciler legitimately transitioned `ACCEPTED_BY_PROVIDER -> FAILED` per the spec's 9-state matrix (`FAILED` ignores subsequent `DELIVERED`/`READ` until manual retry). Thus the final status was genuinely non-deterministic under interleaved commit order, not a reconciler defect.
+   - **Fix:** Separated concurrency into Stage 1 (10 concurrent webhook event persistence threads collapsing 10 payloads into 8 distinct `WHATSAPP_WEBHOOK_EVENT` rows cleanly via `uq_al_dedup_key`, zero deadlocks) followed by Stage 2 (10 concurrent reconciler threads racing `FOR UPDATE` + `SKIP LOCKED`), asserting deterministic `READ` final status, zero deadlocks, and `totalReconciledMarkers == 8` (every event applied or ignored strictly once). Verified `20/20` consecutive runs.
+
+4. **Prompt #12–#14 Coverage Completeness (`part-12/13/14-coverage.md`):**
+   - Strengthened `BookingPostPaymentAndCancelIT` (`allows_cancellation=false` customer `PUT /cancel -> 400`, `EXPIRED` ticket retrieval `-> 409`) and `WhatsAppTestWorkerFencingAndRecoveryIT` (`MISSING_WAMID` worker/DB assertions) and updated `part-12/13/14-coverage.md` (`0` `MISSING` rows).

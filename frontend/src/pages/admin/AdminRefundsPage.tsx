@@ -146,7 +146,10 @@ export function AdminRefundsPage() {
   ]
 
   const hasActiveFilters = Boolean(
-    filters.refundStatus || filters.bookingId || filters.refundRef,
+    filters.refundStatus ||
+      (filters.refundMode && filters.refundMode !== 'MOCK') ||
+      filters.bookingId ||
+      filters.refundRef,
   )
 
   return (
@@ -183,6 +186,20 @@ export function AdminRefundsPage() {
             <option value="PROCESSED">PROCESSED</option>
             <option value="INITIATED">INITIATED</option>
             <option value="FAILED">FAILED</option>
+          </Select>
+        </div>
+
+        <div className="w-full sm:w-36">
+          <label htmlFor="ref-mode-filter" className="mb-1 block text-xs font-semibold text-text-secondary">
+            Refund Mode
+          </label>
+          <Select
+            id="ref-mode-filter"
+            value={filters.refundMode ?? ''}
+            onChange={(e) => setFilter('refundMode', e.target.value)}
+          >
+            <option value="">All Modes</option>
+            <option value="MOCK">MOCK</option>
           </Select>
         </div>
 

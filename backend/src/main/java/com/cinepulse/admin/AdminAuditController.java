@@ -28,6 +28,7 @@ public class AdminAuditController {
     @GetMapping
     public ResponseEntity<PageResponse<AuditLogDto>> listAuditLogs(
             @RequestParam(name = "actorUserId", required = false) Long actorUserId,
+            @RequestParam(name = "action", required = false) String action,
             @RequestParam(name = "entityType", required = false) String entityType,
             @RequestParam(name = "from", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(name = "to", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
@@ -36,6 +37,7 @@ public class AdminAuditController {
     ) {
         return ResponseEntity.ok(auditLogQueryService.listAuditLogs(
                 actorUserId,
+                action,
                 entityType,
                 from,
                 to,

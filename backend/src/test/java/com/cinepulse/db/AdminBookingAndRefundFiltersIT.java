@@ -161,6 +161,14 @@ class AdminBookingAndRefundFiltersIT extends AbstractSpringFoundationIT {
                 .andExpect(jsonPath("$.content[0].bookingId").value(bkTodayId));
         assertThat(stats.getPrepareStatementCount()).isLessThanOrEqualTo(4L);
 
+        // Spec Section 5.11 alias param bookingReference works identically to ref
+        mockMvc.perform(get("/api/v1/admin/bookings")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .param("bookingReference", todayRef))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].bookingId").value(bkTodayId));
+
         mockMvc.perform(get("/api/v1/admin/bookings")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
                         .param("showId", String.valueOf(show.showId()))

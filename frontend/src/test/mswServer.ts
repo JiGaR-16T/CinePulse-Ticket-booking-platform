@@ -254,16 +254,26 @@ export const defaultHandlers = [
       failures: [],
     }),
   ),
-  http.get('*/api/v1/admin/bookings', () =>
-    HttpResponse.json({
-      content: MOCK_ADMIN_BOOKINGS,
+  http.get('*/api/v1/admin/bookings', ({ request }) => {
+    const url = new URL(request.url)
+    const statusParam = url.searchParams.get('status')
+    const refParam = (url.searchParams.get('ref') ?? url.searchParams.get('bookingReference'))?.trim().toLowerCase()
+    const showIdParam = url.searchParams.get('showId')
+    const filtered = MOCK_ADMIN_BOOKINGS.filter((item) => {
+      if (statusParam && item.status !== statusParam) return false
+      if (showIdParam && item.showId !== Number(showIdParam)) return false
+      if (refParam && !item.bookingReference.toLowerCase().includes(refParam)) return false
+      return true
+    })
+    return HttpResponse.json({
+      content: filtered,
       page: 0,
       size: 20,
-      totalElements: MOCK_ADMIN_BOOKINGS.length,
+      totalElements: filtered.length,
       totalPages: 1,
       last: true,
-    }),
-  ),
+    })
+  }),
   http.put('*/api/v1/admin/bookings/:bookingId/cancel', ({ params }) =>
     HttpResponse.json({
       bookingId: Number(params.bookingId),
@@ -276,26 +286,50 @@ export const defaultHandlers = [
       refundAmount: 700,
     }),
   ),
-  http.get('*/api/v1/admin/payments', () =>
-    HttpResponse.json({
-      content: MOCK_ADMIN_PAYMENTS,
+  http.get('*/api/v1/admin/payments', ({ request }) => {
+    const url = new URL(request.url)
+    const statusParam = url.searchParams.get('paymentStatus')
+    const modeParam = url.searchParams.get('paymentMode')
+    const methodParam = url.searchParams.get('method')
+    const txRefParam = url.searchParams.get('transactionRef')?.trim().toLowerCase()
+    const filtered = MOCK_ADMIN_PAYMENTS.filter((item) => {
+      if (statusParam && item.paymentStatus !== statusParam) return false
+      if (modeParam && item.paymentMode !== modeParam) return false
+      if (methodParam && item.paymentMethod !== methodParam) return false
+      if (txRefParam && !item.transactionRef.toLowerCase().startsWith(txRefParam)) return false
+      return true
+    })
+    return HttpResponse.json({
+      content: filtered,
       page: 0,
       size: 20,
-      totalElements: MOCK_ADMIN_PAYMENTS.length,
+      totalElements: filtered.length,
       totalPages: 1,
       last: true,
-    }),
-  ),
-  http.get('*/api/v1/admin/refunds', () =>
-    HttpResponse.json({
-      content: MOCK_ADMIN_REFUNDS,
+    })
+  }),
+  http.get('*/api/v1/admin/refunds', ({ request }) => {
+    const url = new URL(request.url)
+    const statusParam = url.searchParams.get('refundStatus')
+    const modeParam = url.searchParams.get('refundMode')
+    const bookingIdParam = url.searchParams.get('bookingId')
+    const refParam = url.searchParams.get('refundRef')?.trim().toLowerCase()
+    const filtered = MOCK_ADMIN_REFUNDS.filter((item) => {
+      if (statusParam && item.refundStatus !== statusParam) return false
+      if (modeParam && item.refundMode !== modeParam) return false
+      if (bookingIdParam && item.bookingId !== Number(bookingIdParam)) return false
+      if (refParam && !item.refundRef.toLowerCase().startsWith(refParam)) return false
+      return true
+    })
+    return HttpResponse.json({
+      content: filtered,
       page: 0,
       size: 20,
-      totalElements: MOCK_ADMIN_REFUNDS.length,
+      totalElements: filtered.length,
       totalPages: 1,
       last: true,
-    }),
-  ),
+    })
+  }),
   http.post('*/api/v1/admin/refunds/:refundId/retry', ({ params }) =>
     HttpResponse.json({
       ...MOCK_ADMIN_REFUNDS[0],
@@ -366,16 +400,26 @@ export const defaultHandlers = [
     }),
   ),
   http.delete('*/api/v1/admin/reviews/:id', () => new HttpResponse(null, { status: 204 })),
-  http.get('*/api/v1/admin/audit-logs', () =>
-    HttpResponse.json({
-      content: MOCK_AUDIT_LOGS,
+  http.get('*/api/v1/admin/audit-logs', ({ request }) => {
+    const url = new URL(request.url)
+    const actionParam = url.searchParams.get('action')?.trim().toUpperCase()
+    const entityParam = url.searchParams.get('entityType')?.trim().toUpperCase()
+    const actorParam = url.searchParams.get('actorUserId')
+    const filtered = MOCK_AUDIT_LOGS.filter((item) => {
+      if (actionParam && !item.action.toUpperCase().startsWith(actionParam)) return false
+      if (entityParam && item.entityType.toUpperCase() !== entityParam) return false
+      if (actorParam && item.actorUserId !== Number(actorParam)) return false
+      return true
+    })
+    return HttpResponse.json({
+      content: filtered,
       page: 0,
       size: 20,
-      totalElements: MOCK_AUDIT_LOGS.length,
+      totalElements: filtered.length,
       totalPages: 1,
       last: true,
-    }),
-  ),
+    })
+  }),
   http.get('*/api/v1/admin/reports/shows-revenue', () =>
     HttpResponse.json(MOCK_SHOWS_REVENUE_REPORT),
   ),
@@ -391,9 +435,28 @@ export const defaultHandlers = [
       },
     }),
   ),
-  http.get('*/api/v1/admin/notifications', () =>
-    HttpResponse.json(MOCK_ADMIN_NOTIFICATIONS_RESPONSE),
-  ),
+  http.get('*/api/v1/admin/notifications', ({ request }) => {
+    const url = new URL(request.url)
+    const deliveryMode = url.searchParams.get('deliveryMode')
+    const statusParam = url.searchParams.get('status')
+    const channelParam = url.searchParams.get('channel')
+    const refParam = url.searchParams.get('bookingReference')?.trim().toLowerCase()
+    const filtered = MOCK_ADMIN_NOTIFICATIONS_RESPONSE.notifications.content.filter((item) => {
+      if (deliveryMode && item.deliveryMode !== deliveryMode) return false
+      if (statusParam && item.status !== statusParam) return false
+      if (channelParam && item.channel !== channelParam) return false
+      if (refParam && !(item.bookingReference ?? '').toLowerCase().includes(refParam)) return false
+      return true
+    })
+    return HttpResponse.json({
+      ...MOCK_ADMIN_NOTIFICATIONS_RESPONSE,
+      notifications: {
+        ...MOCK_ADMIN_NOTIFICATIONS_RESPONSE.notifications,
+        content: filtered,
+        totalElements: filtered.length,
+      },
+    })
+  }),
   http.post('*/api/v1/admin/notifications/:id/retry', ({ params }) =>
     HttpResponse.json({
       notificationId: Number(params.id),

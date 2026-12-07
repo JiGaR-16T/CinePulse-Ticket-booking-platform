@@ -3,7 +3,7 @@
     Non-destructive CinePulse New-Machine Environment Verification Script.
 .DESCRIPTION
     Checks all prerequisites needed on a Windows laptop to reproduce and continue
-    CinePulse development from the verified Prompts #1-#5 baseline (pre-Prompt #6).
+    CinePulse development from the verified Prompts #1-#21 baseline.
     Never prints secret values, never installs software, never modifies Git state,
     and never deletes or recreates Docker containers or volumes.
 .PARAMETER RunDockerInfraCheck
@@ -192,8 +192,10 @@ $requiredTracked = @(
     "backend\pom.xml",
     "backend\src\main\resources\db\migration\common\V1__baseline.sql",
     "backend\src\main\resources\db\migration\common\V2__reference_roles.sql",
+    "backend\src\main\resources\db\migration\dev\V100__dev_seed_data.sql",
     "frontend\package.json",
     "frontend\package-lock.json",
+    "frontend\scripts\check-dto-types.mjs",
     "infra\docker-compose.yml",
     "infra\postgres\01-init-roles.sh",
     "infra\scripts\create-dev-secrets.ps1",
@@ -202,7 +204,7 @@ $requiredTracked = @(
 )
 $missingTracked = $requiredTracked | Where-Object { -not (Test-Path (Join-Path $repoRoot $_)) }
 if ($missingTracked.Count -eq 0) {
-    Report-Pass "Repo Files" "All 10 core CinePulse repo files verified present"
+    Report-Pass "Repo Files" "All 12 core CinePulse repo files verified present"
 } else {
     Report-Fail "Repo Files" "Missing expected files: $($missingTracked -join ', ')"
 }

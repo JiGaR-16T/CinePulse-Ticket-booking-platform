@@ -36,6 +36,7 @@ public class AuditLogQueryService {
     private static final int MAX_DATE_RANGE_DAYS = 366;
     private static final ZoneId DEFAULT_ZONE = ZoneId.of("Asia/Kolkata");
     private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() { };
+    private static final Pattern ACTION_FILTER_PATTERN = Pattern.compile("^[A-Za-z0-9_.:-]+$");
     private static final Pattern BEARER_PATTERN = Pattern.compile("(?i)Bearer\\s+[A-Za-z0-9._\\-+/=]+");
     private static final Pattern RAW_E164_PATTERN = Pattern.compile("\\+[1-9]\\d{7,14}");
 
@@ -78,6 +79,18 @@ public class AuditLogQueryService {
             int page,
             int size
     ) {
+        return listAuditLogs(actorUserId, null, entityType, from, to, page, size);
+    }
+
+    public PageResponse<AuditLogDto> listAuditLogs(
+            Long actorUserId,
+            String action,
+            String entityType,
+            LocalDate from,
+            LocalDate to,
+            int page,
+            int size
+    ) {
         if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
             throw new BadRequestException(
                     "INVALID_PAGINATION",
@@ -86,6 +99,7 @@ public class AuditLogQueryService {
         }
         validateDateRange(from, to);
 
+        String actionPrefix = toUpperActionPrefixPattern(action);
         String cleanEntityType = StringUtils.hasText(entityType)
                 ? entityType.trim().toUpperCase(Locale.ROOT)
                 : null;
@@ -97,6 +111,10 @@ public class AuditLogQueryService {
             if (actorUserId != null) {
                 whereClause.append(" AND al.actor_user_id = ?");
                 params.add(actorUserId);
+            }
+            if (actionPrefix != null) {
+                whereClause.append(" AND UPPER(al.action) LIKE ? ESCAPE '\\'");
+                params.add(actionPrefix);
             }
             if (cleanEntityType != null) {
                 whereClause.append(" AND al.entity_type = ?");
@@ -213,6 +231,25 @@ public class AuditLogQueryService {
     private static String sanitizeStringValue(String raw) {
         String s = BEARER_PATTERN.matcher(raw).replaceAll("Bearer [REDACTED]");
         return RAW_E164_PATTERN.matcher(s).replaceAll("[PHONE_REDACTED]");
+    }
+
+    private static String toUpperActionPrefixPattern(String raw) {
+        if (!StringUtils.hasText(raw)) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        if (trimmed.length() > 100 || !ACTION_FILTER_PATTERN.matcher(trimmed).matches()) {
+            throw new BadRequestException(
+                    "INVALID_ACTION_FILTER",
+                    "action filter must contain only alphanumeric, _, ., :, or - characters (max 100)"
+            );
+        }
+        String escaped = trimmed
+                .toUpperCase(Locale.ROOT)
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_");
+        return escaped + "%";
     }
 
     private static void validateDateRange(LocalDate from, LocalDate to) {

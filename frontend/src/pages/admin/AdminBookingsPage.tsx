@@ -48,6 +48,9 @@ export function AdminBookingsPage() {
   const [cancelling, setCancelling] = useState(false)
   const [cancelError, setCancelError] = useState<ApiError | string | null>(null)
   const [cancelResult, setCancelResult] = useState<CancelBookingResponse | null>(null)
+  const [dateRangeError, setDateRangeError] = useState<string | null>(null)
+
+  const validDateRange = !filters.from || !filters.to || filters.from <= filters.to
 
   const bookingsState = useAsync(
     useCallback(
@@ -58,18 +61,29 @@ export function AdminBookingsPage() {
             status: (filters.status as BookingStatus) || undefined,
             showId: Number.isFinite(parsedShowId) && parsedShowId > 0 ? parsedShowId : undefined,
             ref: filters.ref?.trim() || undefined,
-            from: filters.from || undefined,
-            to: filters.to || undefined,
+            from: validDateRange ? filters.from || undefined : undefined,
+            to: validDateRange ? filters.to || undefined : undefined,
             page,
             size,
           },
           signal,
         )
       },
-      [filters.from, filters.ref, filters.showId, filters.status, filters.to, page, size],
+      [filters.from, filters.ref, filters.showId, filters.status, filters.to, page, size, validDateRange],
     ),
-    [filters.from, filters.ref, filters.showId, filters.status, filters.to, page, size],
+    [filters.from, filters.ref, filters.showId, filters.status, filters.to, page, size, validDateRange],
   )
+
+  const handleDateChange = (key: 'from' | 'to', val: string) => {
+    const nextFrom = key === 'from' ? val : (filters.from ?? '')
+    const nextTo = key === 'to' ? val : (filters.to ?? '')
+    if (nextFrom && nextTo && nextFrom > nextTo) {
+      setDateRangeError('From date must not be after To date.')
+    } else {
+      setDateRangeError(null)
+    }
+    setFilter(key, val)
+  }
 
   const detailState = useAsync(
     useCallback(
@@ -216,7 +230,10 @@ export function AdminBookingsPage() {
         searchPlaceholder="Booking reference (CP-…)"
         searchLabel="Booking Reference"
         hasActiveFilters={hasActiveFilters}
-        onReset={resetFilters}
+        onReset={() => {
+          setDateRangeError(null)
+          resetFilters()
+        }}
       >
         <div className="w-full sm:w-40">
           <label htmlFor="bk-status-filter" className="mb-1 block text-xs font-semibold text-text-secondary">
@@ -258,7 +275,7 @@ export function AdminBookingsPage() {
             id="bk-from-filter"
             type="date"
             value={filters.from ?? ''}
-            onChange={(e) => setFilter('from', e.target.value)}
+            onChange={(e) => handleDateChange('from', e.target.value)}
           />
         </div>
 
@@ -270,10 +287,16 @@ export function AdminBookingsPage() {
             id="bk-to-filter"
             type="date"
             value={filters.to ?? ''}
-            onChange={(e) => setFilter('to', e.target.value)}
+            onChange={(e) => handleDateChange('to', e.target.value)}
           />
         </div>
       </AdminToolbar>
+
+      {dateRangeError && (
+        <p role="alert" className="text-xs font-semibold text-danger">
+          {dateRangeError}
+        </p>
+      )}
 
       <AdminDataTable
         caption="Customer booking records"

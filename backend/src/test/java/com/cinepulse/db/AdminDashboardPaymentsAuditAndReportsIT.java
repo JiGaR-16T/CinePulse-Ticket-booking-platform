@@ -292,6 +292,63 @@ class AdminDashboardPaymentsAuditAndReportsIT extends AbstractSpringFoundationIT
         // Ensure pay2SuccessId also appears under NET_BANKING
         assertThat(pay2SuccessId).isPositive();
 
+        // 6b. Server-side transactionRef & paymentMode filters + invalid + pagination
+        String pay1TxRef = SUPERUSER_JDBC.queryForObject(
+                "SELECT transaction_ref FROM public.payments WHERE id = ?", String.class, pay1Id);
+        String pay2TxRef = SUPERUSER_JDBC.queryForObject(
+                "SELECT transaction_ref FROM public.payments WHERE id = ?", String.class, pay2SuccessId);
+        assertThat(pay1TxRef).isNotBlank();
+        assertThat(pay2TxRef).isNotBlank();
+
+        // Exact + case-insensitive prefix match + combination with paymentStatus & paymentMode
+        mockMvc.perform(get("/api/v1/admin/payments")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .param("transactionRef", pay1TxRef.substring(0, 12).toLowerCase(java.util.Locale.ROOT))
+                        .param("paymentMode", "MOCK")
+                        .param("paymentStatus", "SUCCESS")
+                        .param("method", "UPI"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[?(@.id == " + pay1Id + ")]").exists());
+
+        mockMvc.perform(get("/api/v1/admin/payments")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .param("transactionRef", "SIM-TXN-NO-SUCH-REF-9999"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0));
+
+        mockMvc.perform(get("/api/v1/admin/payments")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .param("paymentMode", "LIVE"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_PAYMENT_MODE"));
+
+        // Pagination check with transactionRef prefix "SIM-TXN-" and size=1
+        MvcResult payPage0 = mockMvc.perform(get("/api/v1/admin/payments")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .param("transactionRef", "SIM-TXN-")
+                        .param("paymentMode", "MOCK")
+                        .param("page", "0")
+                        .param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.size").value(1))
+                .andReturn();
+        JsonNode payPage0Node = jsonMapper.readTree(payPage0.getResponse().getContentAsString());
+        assertThat(payPage0Node.get("totalElements").asLong()).isGreaterThanOrEqualTo(3L);
+        assertThat(payPage0Node.get("content").size()).isEqualTo(1);
+        long payFirstId = payPage0Node.get("content").get(0).get("id").asLong();
+
+        MvcResult payPage1 = mockMvc.perform(get("/api/v1/admin/payments")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .param("transactionRef", "SIM-TXN-")
+                        .param("paymentMode", "MOCK")
+                        .param("page", "1")
+                        .param("size", "1"))
+                .andExpect(status().isOk())
+                .andReturn();
+        long paySecondId = jsonMapper.readTree(payPage1.getResponse().getContentAsString())
+                .get("content").get(0).get("id").asLong();
+        assertThat(paySecondId).isNotEqualTo(payFirstId);
+
         // 7. Admin Audit Logs: filter, newest-first order, secret/lease/token/password redaction
         mockMvc.perform(get("/api/v1/admin/audit-logs")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + userAToken))
@@ -341,6 +398,67 @@ class AdminDashboardPaymentsAuditAndReportsIT extends AbstractSpringFoundationIT
         assertThat(foundAudit.get("details").get("safeMarker").asString()).isEqualTo("visible");
         assertThat(foundAudit.get("details").has("leaseToken")).isFalse();
         assertThat(foundAudit.get("details").has("appSecret")).isFalse();
+
+        // 7b. Server-side audit log `action` filter: exact, prefix, no-match, invalid value -> 400, combo & pagination
+        Long injectedAudit2Id = APP_JDBC.queryForObject(
+                """
+                INSERT INTO public.audit_logs (actor_user_id, action, entity_type, entity_id, details)
+                VALUES (?, 'TEST_SECRET_AUDIT_TWO', 'NOTIFICATION', ?, '{"safe":"ok"}'::jsonb)
+                RETURNING id
+                """,
+                Long.class,
+                adminId,
+                booking1Id
+        );
+        assertThat(injectedAudit2Id).isPositive();
+
+        mockMvc.perform(get("/api/v1/admin/audit-logs")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .param("actorUserId", String.valueOf(adminId))
+                        .param("action", "TEST_SECRET_AUDIT")
+                        .param("entityType", "NOTIFICATION")
+                        .param("from", todayIst.minusDays(1).toString())
+                        .param("to", todayIst.plusDays(1).toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2));
+
+        mockMvc.perform(get("/api/v1/admin/audit-logs")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .param("action", "TEST_SECRET_AUDIT_TWO"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(injectedAudit2Id));
+
+        mockMvc.perform(get("/api/v1/admin/audit-logs")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .param("action", "NO_SUCH_AUDIT_ACTION"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0));
+
+        mockMvc.perform(get("/api/v1/admin/audit-logs")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .param("action", "INVALID ACTION!"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_ACTION_FILTER"));
+
+        mockMvc.perform(get("/api/v1/admin/audit-logs")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .param("action", "TEST_SECRET_AUDIT")
+                        .param("page", "0")
+                        .param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.totalPages").value(2))
+                .andExpect(jsonPath("$.content.length()").value(1));
+
+        mockMvc.perform(get("/api/v1/admin/audit-logs")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .param("action", "TEST_SECRET_AUDIT")
+                        .param("page", "1")
+                        .param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(injectedAuditId));
     }
 
     private String userATokenOrB(String token) {

@@ -9,9 +9,18 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest",
-    "gen:types-check": "node scripts/check-dto-types.mjs"
+    "gen:types-check": "node scripts/check-dto-types.mjs",
+    "build:web:debug": "node scripts/run-capacitor-build.mjs web-debug",
+    "android:sync:debug": "node scripts/run-capacitor-build.mjs sync-debug",
+    "android:debug": "node scripts/run-capacitor-build.mjs android-debug",
+    "android:release:check": "node scripts/run-capacitor-build.mjs release-check"
   },
   "dependencies": {
+    "@aparajita/capacitor-secure-storage": "8.0.1",
+    "@capacitor/android": "8.6.2",
+    "@capacitor/app": "8.1.2",
+    "@capacitor/core": "8.6.2",
+    "@capacitor/status-bar": "8.0.4",
     "axios": "^1.22.0",
     "jsqr": "^1.4.0",
     "qrcode.react": "^4.2.0",
@@ -20,6 +29,7 @@
     "react-router-dom": "^7.18.7"
   },
   "devDependencies": {
+    "@capacitor/cli": "8.6.2",
     "@eslint/js": "^10.0.1",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/jest-dom": "^8.0.0",

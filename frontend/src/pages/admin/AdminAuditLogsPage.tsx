@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { listAdminAuditLogs } from '../../api'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
@@ -18,9 +18,8 @@ import type { AuditLogDto } from '../../types'
 
 export function AdminAuditLogsPage() {
   const { filters, page, size, setFilter, setPage, resetFilters } = useAdminList({
-    defaults: { actorUserId: '', entityType: '', from: '', to: '' },
+    defaults: { actorUserId: '', action: '', entityType: '', from: '', to: '' },
   })
-  const [actionFilter, setActionFilter] = useState('')
   const [selectedLog, setSelectedLog] = useState<AuditLogDto | null>(null)
 
   const logsState = useAsync(
@@ -33,6 +32,7 @@ export function AdminAuditLogsPage() {
           {
             actorUserId:
               Number.isFinite(parsedActorId) && parsedActorId > 0 ? parsedActorId : undefined,
+            action: filters.action?.trim() || undefined,
             entityType: filters.entityType?.trim() || undefined,
             from: filters.from || undefined,
             to: filters.to || undefined,
@@ -42,17 +42,10 @@ export function AdminAuditLogsPage() {
           signal,
         )
       },
-      [filters.actorUserId, filters.entityType, filters.from, filters.to, page, size],
+      [filters.action, filters.actorUserId, filters.entityType, filters.from, filters.to, page, size],
     ),
-    [filters.actorUserId, filters.entityType, filters.from, filters.to, page, size],
+    [filters.action, filters.actorUserId, filters.entityType, filters.from, filters.to, page, size],
   )
-
-  const filteredRows = useMemo(() => {
-    const rows = logsState.data?.content ?? []
-    const needle = actionFilter.trim().toLowerCase()
-    if (!needle) return rows
-    return rows.filter((row) => row.action.toLowerCase().includes(needle))
-  }, [actionFilter, logsState.data?.content])
 
   const columns: AdminColumn<AuditLogDto>[] = [
     {
@@ -104,7 +97,7 @@ export function AdminAuditLogsPage() {
   ]
 
   const hasActiveFilters = Boolean(
-    filters.actorUserId || filters.entityType || filters.from || filters.to || actionFilter,
+    filters.actorUserId || filters.action || filters.entityType || filters.from || filters.to,
   )
 
   return (
@@ -121,15 +114,12 @@ export function AdminAuditLogsPage() {
       </div>
 
       <AdminToolbar
-        search={actionFilter}
-        onSearchChange={setActionFilter}
-        searchPlaceholder="Filter loaded actions (e.g. ADMIN_)…"
+        search={filters.action ?? ''}
+        onSearchChange={(val) => setFilter('action', val)}
+        searchPlaceholder="Search actions (e.g. ADMIN_)…"
         searchLabel="Action Filter"
         hasActiveFilters={hasActiveFilters}
-        onReset={() => {
-          setActionFilter('')
-          resetFilters()
-        }}
+        onReset={resetFilters}
       >
         <div className="w-full sm:w-28">
           <label htmlFor="audit-actor-filter" className="mb-1 block text-xs font-semibold text-text-secondary">
@@ -185,7 +175,7 @@ export function AdminAuditLogsPage() {
       <AdminDataTable
         caption="Append-only system and administrator audit logs"
         columns={columns}
-        rows={filteredRows}
+        rows={logsState.data?.content ?? []}
         getRowKey={(row) => row.id}
         loading={logsState.loading}
         error={logsState.error}

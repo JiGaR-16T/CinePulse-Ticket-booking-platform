@@ -1,0 +1,14 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- CinePulse Cinema Ticket Glyph -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M28,36 L80,36 C82.2,36 84,37.8 84,40 L84,47.5 C80.4,47.5 77.5,50.4 77.5,54 C77.5,57.6 80.4,60.5 84,60.5 L84,68 C84,70.2 82.2,72 80,72 L28,72 C25.8,72 24,70.2 24,68 L24,60.5 C27.6,60.5 30.5,57.6 30.5,54 C30.5,50.4 27.6,47.5 24,47.5 L24,40 C24,37.8 25.8,36 28,36 Z" />
+    <!-- Ticket perforation / play mark in Crimson -->
+    <path
+        android:fillColor="#F84464"
+        android:pathData="M48,46.5 L48,61.5 L62,54 Z" />
+</vector>

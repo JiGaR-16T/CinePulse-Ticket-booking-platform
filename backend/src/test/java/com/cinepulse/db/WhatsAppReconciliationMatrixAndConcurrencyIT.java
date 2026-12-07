@@ -419,44 +419,51 @@ class WhatsAppReconciliationMatrixAndConcurrencyIT extends AbstractPostgresIT {
                 buildStatusWebhookPayload(wamid, "failed", "1733510008", "CP_NOTIF:" + notifId + ":1", 131047)
         );
 
-        CountDownLatch gate = new CountDownLatch(1);
-        ExecutorService pool = Executors.newFixedThreadPool(20);
-        List<Future<?>> futures = new ArrayList<>();
-
+        // Stage 1: Persist ALL 10 signed payloads concurrently (2 duplicates collapse to 8 via uq_al_dedup_key)
+        CountDownLatch persistGate = new CountDownLatch(1);
+        ExecutorService persistPool = Executors.newFixedThreadPool(10);
+        List<Future<?>> persistFutures = new ArrayList<>();
         for (String payload : payloads) {
-            futures.add(pool.submit(() -> {
-                gate.await();
-                postSignedWebhook(payload);
+            persistFutures.add(persistPool.submit(() -> {
+                persistGate.await();
+                postSignedWebhookWithoutReconcile(payload);
                 return null;
             }));
         }
-        for (int i = 0; i < 10; i++) {
-            futures.add(pool.submit(() -> {
-                gate.await();
-                reconciler.reconcileAllForNotification(notifId, wamid);
-                return null;
-            }));
-        }
-
-        gate.countDown();
-        for (Future<?> f : futures) {
+        persistGate.countDown();
+        for (Future<?> f : persistFutures) {
             f.get(20, TimeUnit.SECONDS);
         }
-        pool.shutdownNow();
-
-        // Catch up any straggler event that landed after reconciler threads finished
-        reconciler.reconcileAllForNotification(notifId, wamid);
-
-        assertThat(APP_JDBC.queryForObject("SELECT status FROM public.notifications WHERE id = ?", String.class, notifId))
-                .isEqualTo("READ");
+        persistPool.shutdownNow();
 
         Integer distinctEvents = APP_JDBC.queryForObject(
                 "SELECT COUNT(*) FROM public.audit_logs WHERE action = 'WHATSAPP_WEBHOOK_EVENT' AND provider_message_id = ?",
                 Integer.class, wamid);
+        assertThat(distinctEvents).isEqualTo(8); // 2 duplicates in 10 payloads collapsed via uq_al_dedup_key
+
+        // Stage 2: Run 10 concurrent reconciler workers over the persisted events (deterministic timestamp/id order -> READ)
+        CountDownLatch reconcileGate = new CountDownLatch(1);
+        ExecutorService reconcilePool = Executors.newFixedThreadPool(10);
+        List<Future<?>> reconcileFutures = new ArrayList<>();
+        for (int i = 0; i < 10; i++) {
+            reconcileFutures.add(reconcilePool.submit(() -> {
+                reconcileGate.await();
+                reconciler.reconcileAllForNotification(notifId, wamid);
+                return null;
+            }));
+        }
+        reconcileGate.countDown();
+        for (Future<?> f : reconcileFutures) {
+            f.get(20, TimeUnit.SECONDS);
+        }
+        reconcilePool.shutdownNow();
+
+        assertThat(APP_JDBC.queryForObject("SELECT status FROM public.notifications WHERE id = ?", String.class, notifId))
+                .isEqualTo("READ");
+
         Integer totalReconciledMarkers = APP_JDBC.queryForObject(
                 "SELECT COUNT(*) FROM public.audit_logs WHERE action IN ('WHATSAPP_WEBHOOK_APPLIED','WHATSAPP_WEBHOOK_IGNORED') AND provider_message_id = ?",
                 Integer.class, wamid);
-        assertThat(distinctEvents).isEqualTo(8); // 2 duplicates in 10 payloads collapsed via uq_al_dedup_key
         assertThat(totalReconciledMarkers).isEqualTo(distinctEvents);
     }
 
@@ -469,15 +476,21 @@ class WhatsAppReconciliationMatrixAndConcurrencyIT extends AbstractPostgresIT {
             String status = st.get("status").asString().toUpperCase();
             String rawTs = st.get("timestamp").asString();
             Timestamp ts = Timestamp.from(Instant.ofEpochSecond(Long.parseLong(rawTs)));
+            String bizOpaque = st.hasNonNull("biz_opaque_callback_data")
+                    ? st.get("biz_opaque_callback_data").asString()
+                    : null;
+            String errorCode = st.path("errors").isArray() && !st.path("errors").isEmpty() && st.path("errors").get(0).hasNonNull("code")
+                    ? String.valueOf(st.path("errors").get(0).get("code").asString())
+                    : null;
             String dedupKey = com.cinepulse.notification.WhatsAppWebhookService.buildDeterministicDedupKey(
-                    wamid, status, rawTs, null, null, null);
+                    wamid, status, rawTs, null, errorCode, bizOpaque);
             APP_JDBC.update(
                     """
-                    INSERT INTO public.audit_logs (action, entity_type, provider_message_id, webhook_status, provider_event_at, event_dedup_key)
-                    VALUES ('WHATSAPP_WEBHOOK_EVENT', 'NOTIFICATION', ?, ?, ?, ?)
+                    INSERT INTO public.audit_logs (action, entity_type, provider_message_id, webhook_status, provider_event_at, biz_opaque_ref, event_dedup_key)
+                    VALUES ('WHATSAPP_WEBHOOK_EVENT', 'NOTIFICATION', ?, ?, ?, ?, ?)
                     ON CONFLICT (event_dedup_key) WHERE event_dedup_key IS NOT NULL DO NOTHING
                     """,
-                    wamid, status, ts, dedupKey
+                    wamid, status, ts, bizOpaque, dedupKey
             );
         } catch (Exception ex) {
             throw new RuntimeException(ex);

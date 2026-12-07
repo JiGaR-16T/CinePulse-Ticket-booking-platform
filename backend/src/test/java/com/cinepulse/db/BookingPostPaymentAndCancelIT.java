@@ -244,6 +244,10 @@ class BookingPostPaymentAndCancelIT extends AbstractSpringFoundationIT {
                 .andExpect(jsonPath("$.canCancel").value(false))
                 .andExpect(jsonPath("$.cancelDisabledReason").isNotEmpty())
                 .andExpect(jsonPath("$.show.allowsCancellation").value(false));
+        mockMvc.perform(put("/api/v1/bookings/" + noCancelVenueBookingId + "/cancel")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + userAToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("CANCELLATION_NOT_ALLOWED"));
 
         mockMvc.perform(get("/api/v1/bookings/" + upcomingId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + userBToken))
@@ -258,7 +262,7 @@ class BookingPostPaymentAndCancelIT extends AbstractSpringFoundationIT {
 
     @Test
     void ticketRetrievalMatrixVoidedPickupAndDemoNotice() throws Exception {
-        FixtureBuilder.ShowFixture show = fx.createShowWithSeats("tkt_" + tag, new BigDecimal("200.00"), 5);
+        FixtureBuilder.ShowFixture show = fx.createShowWithSeats("tkt_" + tag, new BigDecimal("200.00"), 6);
 
         long mTicketBooking = createHoldAndPay(userAToken, show.showId(), List.of(show.seatIds().get(0)),
                 "UPI", null, "M_TICKET", "SUCCESS");
@@ -269,6 +273,8 @@ class BookingPostPaymentAndCancelIT extends AbstractSpringFoundationIT {
         long holdBooking = createHoldViaHttp(userAToken, show.showId(), List.of(show.seatIds().get(3)));
         long failedBooking = createHoldAndPay(userAToken, show.showId(), List.of(show.seatIds().get(4)),
                 "UPI", null, "M_TICKET", "FAILED");
+        long expiredBooking = createHoldAndPay(userAToken, show.showId(), List.of(show.seatIds().get(5)),
+                "UPI", null, "M_TICKET", "TIMED_OUT");
 
         // 1. ACTIVE M_TICKET -> verifiable QR payload + demoNotice
         MvcResult mRes = mockMvc.perform(get("/api/v1/bookings/" + mTicketBooking + "/ticket")
@@ -323,11 +329,14 @@ class BookingPostPaymentAndCancelIT extends AbstractSpringFoundationIT {
                 .andExpect(jsonPath("$.seats.length()").value(1))
                 .andExpect(jsonPath("$.demoNotice").value(TicketService.DEMO_NOTICE));
 
-        // 4. HOLD and FAILED bookings -> 409 Conflict
+        // 4. HOLD, FAILED and EXPIRED bookings -> 409 Conflict
         mockMvc.perform(get("/api/v1/bookings/" + holdBooking + "/ticket")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + userAToken))
                 .andExpect(status().isConflict());
         mockMvc.perform(get("/api/v1/bookings/" + failedBooking + "/ticket")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + userAToken))
+                .andExpect(status().isConflict());
+        mockMvc.perform(get("/api/v1/bookings/" + expiredBooking + "/ticket")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + userAToken))
                 .andExpect(status().isConflict());
     }

@@ -23,6 +23,7 @@ export async function getAdminDashboardStats(
 export async function listAdminAuditLogs(
   params: {
     actorUserId?: number
+    action?: string
     entityType?: string
     from?: string
     to?: string

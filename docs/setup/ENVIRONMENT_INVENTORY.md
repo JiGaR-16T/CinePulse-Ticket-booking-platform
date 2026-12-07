@@ -1,9 +1,9 @@
 # CinePulse — Development Environment Inventory (Current Working Machine)
 
-**Generated:** 2026-12-04  
+**Generated:** 2026-12-07  
 **Repository:** `https://github.com/JiGaR-16T/CinePulse-Ticket-booking-platform.git`  
-**Verified Baseline Commit:** `01a843b0b49842327c7360a56ac8af458a93344d` (`main`, Prompts #1–#5 complete + Pre-Prompt #6 verified)  
-**Target Architecture Stack (Spec `research/bms_dbms.txt` `v2.14`):** Java 21 + Spring Boot `4.2.0` + PostgreSQL 16 + Redis 7 + Flyway `12.11.0` + React 19 + Vite `8` + TypeScript `6` + Tailwind CSS `v4` + Docker Compose (Capacitor 8 Android app deferred to later prompt)
+**Verified Scope:** Prompts #1–#21 complete (commit `c55b6137ad30b0211699a1020626153c47217494` + working tree updates through Prompt #21; push to Git before switching machines)  
+**Target Architecture Stack (Spec `research/bms_dbms.txt` `v2.14`):** Java 21 + Spring Boot `4.2.0` + PostgreSQL 16 + Redis 7 + Flyway `12.11.0` + React 19 + Vite `8` + TypeScript `6` + Tailwind CSS `v4` + Docker Compose (Capacitor 8 Android app is next in Prompt #22)
 
 ---
 
@@ -19,7 +19,7 @@
 
 ---
 
-## 2. Core Toolchain Inventory (Required Now — Prompts #1–#5 / #6)
+## 2. Core Toolchain Inventory (Required Now — Prompts #1–#21)
 
 ### 2.1 Git & Line-Ending Toolchain
 
@@ -91,7 +91,7 @@ Parent POM: `org.springframework.boot:spring-boot-starter-parent:4.2.0` (`<java.
 | `org.hibernate.validator:hibernate-validator` | `9.1.6.Final` | Bean validation (`jakarta.validation`) |
 | `tools.jackson.core:jackson-databind` | `3.1.8` | Jackson 3 (`jackson-annotations:2.21`) |
 | `org.apache.tomcat.embed:tomcat-embed-core` | `11.0.27` | Embedded Servlet container |
-| `org.flywaydb:flyway-core` + `flyway-database-postgresql` | `12.11.0` | Database schema migrations (`V1__baseline.sql`, `V2__reference_roles.sql`) |
+| `org.flywaydb:flyway-core` + `flyway-database-postgresql` | `12.11.0` | Database schema migrations (`V1__baseline.sql`, `V2__reference_roles.sql`, dev `V100__dev_seed_data.sql`) |
 | `org.postgresql:postgresql` | `42.7.14` | PostgreSQL JDBC driver (`runtime`) |
 | `io.lettuce:lettuce-core` | `7.8.0.RELEASE` | Redis client |
 | `org.springdoc:springdoc-openapi-starter-webmvc-ui` | `3.2.1` | OpenAPI / Swagger UI |
@@ -105,13 +105,14 @@ Parent POM: `org.springframework.boot:spring-boot-starter-parent:4.2.0` (`<java.
 
 ### 4.2 Frontend (`frontend/package.json` & `frontend/package-lock.json`)
 
-`package-lock.json`: `lockfileVersion: 3`, `307` package entries (`node_modules` has `208` top-level directories).
+`package-lock.json`: `lockfileVersion: 3`, `349` package entries (`node_modules` has `238` top-level directories).
 
 | Package | `package.json` Range | `package-lock.json` Exact Version | Kind |
 |---|---|---|---|
 | `react` / `react-dom` | `^19.3.1` | `19.3.1` | Runtime |
 | `react-router-dom` | `^7.18.7` | `7.18.7` | Runtime |
 | `axios` | `^1.22.0` | `1.22.0` | Runtime |
+| `jsqr` | `^1.4.0` | `1.4.0` | Runtime (pure-JS QR fallback for scanner `5.14`) |
 | `qrcode.react` | `^4.2.0` | `4.2.0` | Runtime |
 | `vite` | *(peer / resolved)* | `8.4.1` | Dev (`@vitejs/plugin-react` `^6.3.1`) |
 | `typescript` | `~6.0.3` | `6.0.3` | Dev (constrained `<6.1.0` for `typescript-eslint`) |
@@ -119,8 +120,10 @@ Parent POM: `org.springframework.boot:spring-boot-starter-parent:4.2.0` (`<java.
 | `vitest` | `^5.1.2` | `5.1.2` | Dev |
 | `eslint` | `^10.16.0` | `10.16.0` | Dev |
 | `typescript-eslint` | `^8.74.0` | `8.74.0` | Dev |
-| `@testing-library/react` | `^16.3.3` | — | Dev |
+| `@testing-library/react` | `^16.3.3` | `16.3.3` | Dev |
 | `jsdom` | `^31.0.1` | `31.0.1` | Dev |
+| `msw` | `^3.0.9` | `3.0.9` | Dev (Mock Service Worker HTTP tests) |
+| `axe-core` | `^4.14.1` | `4.14.1` | Dev (automated a11y checks) |
 
 ---
 
@@ -141,13 +144,13 @@ Parent POM: `org.springframework.boot:spring-boot-starter-parent:4.2.0` (`<java.
 - Maven local cache (`%USERPROFILE%\.m2\repository`): `2,701` files (`186.5 MB`).
 - Maven Wrapper distribution (`%USERPROFILE%\.m2\wrapper\dists\apache-maven-3.9.9-bin`).
 - npm local cache (`%LOCALAPPDATA%\npm-cache`): `9,812` files (`1,278.5 MB`, started `2026-09-17` prior to CinePulse).
-- Frontend dependencies (`frontend/node_modules`): `208` top-level directories (gitignored).
+- Frontend dependencies (`frontend/node_modules`): `238` top-level directories (gitignored).
 - Backend build artifacts (`backend/target`): compiled classes, shaded boot JAR, Surefire/Failsafe XML reports (gitignored).
 - Local DB password secrets (`infra/secrets/*.txt`): `postgres_password.txt`, `migrator_password.txt`, `app_password.txt`, `role_manager_password.txt` (gitignored; generate freshly per machine).
 
 ---
 
-## 7. Future Mobile Phase Only (Not Yet Required at Prompt #5 / #6)
+## 7. Future Mobile Phase Only (Prompt #22 — Capacitor 8 Android APK)
 
 - `frontend/package.json` contains **zero** `@capacitor/*` dependencies today.
 - Host machine currently has `Google.PlatformTools` (`adb.exe`, `USER:ANDROID_HOME`) and global `@mobilenext/mobile-mcp@1.0.20` (for Antigravity Mobile MCP testing), **not** Android Studio or Gradle.

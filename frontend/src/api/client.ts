@@ -2,6 +2,13 @@ import axios, { type AxiosInstance, type AxiosRequestConfig, type InternalAxiosR
 import { normalizeApiError } from '../lib/errors'
 import { readCookie } from '../lib/format'
 import { type AuthStorage, WebAuthStorage } from '../lib/storage'
+import {
+  CapacitorAuthStorage,
+  getSharedCapacitorAuthStorage,
+  isNative,
+  refreshMobileSession,
+  toWebLoginShape,
+} from '../platform'
 import type { ApiError, WebLoginResponse } from '../types'
 
 interface RetryableRequestConfig extends InternalAxiosRequestConfig {
@@ -100,7 +107,7 @@ apiClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
     }
   }
 
-  if (needsCsrfHeader(url)) {
+  if (!isNative() && !(activeAuthStorage instanceof CapacitorAuthStorage) && needsCsrfHeader(url)) {
     const csrf = resolveCsrfToken()
     if (csrf) {
       config.headers[XSRF_HEADER_NAME] = csrf
@@ -114,6 +121,24 @@ export async function performWebRefresh(options?: {
   skipErrorToast?: boolean
 }): Promise<WebLoginResponse> {
   if (!refreshInFlight) {
+    if (activeAuthStorage instanceof CapacitorAuthStorage || isNative()) {
+      const nativeStorage =
+        activeAuthStorage instanceof CapacitorAuthStorage
+          ? activeAuthStorage
+          : getSharedCapacitorAuthStorage()
+      refreshInFlight = refreshMobileSession(nativeStorage, options)
+        .then((res) => {
+          const webShape = toWebLoginShape(res)
+          failureNotifiedForCurrentCycle = false
+          clientHandlers.onSessionRefreshed?.(webShape)
+          return webShape
+        })
+        .finally(() => {
+          refreshInFlight = null
+        })
+      return refreshInFlight
+    }
+
     const config: AxiosRequestConfig & {
       _skipAuthRefresh: boolean
       _skipErrorToast: boolean
@@ -150,12 +175,27 @@ apiClient.interceptors.response.use(
         !isPublicAuthPath(originalRequest.url)
       ) {
         originalRequest._retry = true
+        const sentAuth = originalRequest.headers?.Authorization
+        const currentAccess = activeAuthStorage.getAccessToken()
+        if (
+          typeof sentAuth === 'string' &&
+          sentAuth.startsWith('Bearer ') &&
+          currentAccess &&
+          sentAuth !== `Bearer ${currentAccess}`
+        ) {
+          originalRequest.headers.Authorization = `Bearer ${currentAccess}`
+          return apiClient(originalRequest)
+        }
         try {
           const refreshed = await performWebRefresh({ skipErrorToast: true })
           originalRequest.headers.Authorization = `Bearer ${refreshed.accessToken}`
           return apiClient(originalRequest)
         } catch (refreshError) {
-          activeAuthStorage.clear()
+          if (activeAuthStorage instanceof CapacitorAuthStorage) {
+            await activeAuthStorage.clearAll()
+          } else {
+            activeAuthStorage.clear()
+          }
           if (!failureNotifiedForCurrentCycle) {
             failureNotifiedForCurrentCycle = true
             clientHandlers.onAuthFailure?.(currentReturnPath())

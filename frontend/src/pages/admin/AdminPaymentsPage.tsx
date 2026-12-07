@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { listAdminPayments } from '../../api'
 import { useToast } from '../../app/toast-context'
 import { Price } from '../../components/common/Price'
@@ -15,14 +15,20 @@ import {
 } from '../../features/admin'
 import { useAsync } from '../../hooks/useAsync'
 import { formatUtcInstant } from '../../lib/date'
-import type { AdminPaymentDto, PaymentMethod, PaymentStatus } from '../../types'
+import type { AdminPaymentDto, PaymentMethod, PaymentMode, PaymentStatus } from '../../types'
 
 export function AdminPaymentsPage() {
   const { showToast } = useToast()
   const { filters, page, size, setFilter, setPage, resetFilters } = useAdminList({
-    defaults: { paymentStatus: '', method: '', from: '', to: '' },
+    defaults: {
+      paymentStatus: '',
+      paymentMode: 'MOCK',
+      method: '',
+      transactionRef: '',
+      from: '',
+      to: '',
+    },
   })
-  const [txSearch, setTxSearch] = useState('')
   const [dateRangeError, setDateRangeError] = useState<string | null>(null)
 
   const validDateRange = !filters.from || !filters.to || filters.from <= filters.to
@@ -33,7 +39,9 @@ export function AdminPaymentsPage() {
         listAdminPayments(
           {
             paymentStatus: (filters.paymentStatus as PaymentStatus) || undefined,
+            paymentMode: (filters.paymentMode as PaymentMode) || undefined,
             method: (filters.method as PaymentMethod) || undefined,
+            transactionRef: filters.transactionRef?.trim() || undefined,
             from: validDateRange ? filters.from || undefined : undefined,
             to: validDateRange ? filters.to || undefined : undefined,
             page,
@@ -41,21 +49,30 @@ export function AdminPaymentsPage() {
           },
           signal,
         ),
-      [filters.from, filters.method, filters.paymentStatus, filters.to, page, size, validDateRange],
+      [
+        filters.from,
+        filters.method,
+        filters.paymentMode,
+        filters.paymentStatus,
+        filters.to,
+        filters.transactionRef,
+        page,
+        size,
+        validDateRange,
+      ],
     ),
-    [filters.from, filters.method, filters.paymentStatus, filters.to, page, size, validDateRange],
+    [
+      filters.from,
+      filters.method,
+      filters.paymentMode,
+      filters.paymentStatus,
+      filters.to,
+      filters.transactionRef,
+      page,
+      size,
+      validDateRange,
+    ],
   )
-
-  const filteredRows = useMemo(() => {
-    const rows = paymentsState.data?.content ?? []
-    const needle = txSearch.trim().toLowerCase()
-    if (!needle) return rows
-    return rows.filter(
-      (r) =>
-        r.transactionRef.toLowerCase().includes(needle) ||
-        r.bookingReference.toLowerCase().includes(needle),
-    )
-  }, [paymentsState.data?.content, txSearch])
 
   const handleCopyRef = async (ref: string) => {
     try {
@@ -158,7 +175,12 @@ export function AdminPaymentsPage() {
   ]
 
   const hasActiveFilters = Boolean(
-    filters.paymentStatus || filters.method || filters.from || filters.to || txSearch,
+    filters.paymentStatus ||
+      (filters.paymentMode && filters.paymentMode !== 'MOCK') ||
+      filters.method ||
+      filters.transactionRef ||
+      filters.from ||
+      filters.to,
   )
 
   return (
@@ -175,17 +197,29 @@ export function AdminPaymentsPage() {
       </div>
 
       <AdminToolbar
-        search={txSearch}
-        onSearchChange={setTxSearch}
-        searchPlaceholder="Filter loaded refs (SIM-TXN / CP-…)"
-        searchLabel="Transaction / Booking Ref"
+        search={filters.transactionRef ?? ''}
+        onSearchChange={(val) => setFilter('transactionRef', val)}
+        searchPlaceholder="Search transaction ref (SIM-TXN-…)"
+        searchLabel="Transaction Reference"
         hasActiveFilters={hasActiveFilters}
         onReset={() => {
-          setTxSearch('')
           setDateRangeError(null)
           resetFilters()
         }}
       >
+        <div className="w-full sm:w-36">
+          <label htmlFor="pay-mode-filter" className="mb-1 block text-xs font-semibold text-text-secondary">
+            Payment Mode
+          </label>
+          <Select
+            id="pay-mode-filter"
+            value={filters.paymentMode ?? ''}
+            onChange={(e) => setFilter('paymentMode', e.target.value)}
+          >
+            <option value="">All Modes</option>
+            <option value="MOCK">MOCK</option>
+          </Select>
+        </div>
         <div className="w-full sm:w-40">
           <label htmlFor="pay-status-filter" className="mb-1 block text-xs font-semibold text-text-secondary">
             Payment Status
@@ -255,7 +289,7 @@ export function AdminPaymentsPage() {
       <AdminDataTable
         caption="Read-only simulated MOCK payment transactions"
         columns={columns}
-        rows={filteredRows}
+        rows={paymentsState.data?.content ?? []}
         getRowKey={(row) => row.id}
         loading={paymentsState.loading}
         error={paymentsState.error}

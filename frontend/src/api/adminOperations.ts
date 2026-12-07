@@ -17,6 +17,7 @@ import type {
   CreateShowRequest,
   ManualVerifyTicketRequest,
   ManualVerifyTicketResponse,
+  NotificationChannel,
   PageResponse,
   PaymentMethod,
   PaymentMode,
@@ -129,7 +130,9 @@ export async function overrideCancelAdminBooking(
 export async function listAdminPayments(
   params: {
     paymentStatus?: PaymentStatus
+    paymentMode?: PaymentMode
     method?: PaymentMethod
+    transactionRef?: string
     from?: string
     to?: string
     page?: number
@@ -241,6 +244,7 @@ export async function listAdminNotifications(
   params: {
     deliveryMode?: string
     status?: string
+    channel?: NotificationChannel
     bookingReference?: string
     page?: number
     size?: number

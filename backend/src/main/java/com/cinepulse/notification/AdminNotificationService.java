@@ -181,6 +181,17 @@ public class AdminNotificationService {
             int page,
             int size
     ) {
+        return listAdminNotifications(deliveryModeParam, statusParam, null, bookingReferenceParam, page, size);
+    }
+
+    public AdminNotificationsResponse listAdminNotifications(
+            String deliveryModeParam,
+            String statusParam,
+            String channelParam,
+            String bookingReferenceParam,
+            int page,
+            int size
+    ) {
         if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
             throw new BadRequestException(
                     "INVALID_PAGINATION",
@@ -189,6 +200,7 @@ public class AdminNotificationService {
         }
         WhatsAppMode modeFilter = parseEnumOptional(deliveryModeParam, WhatsAppMode.class, "INVALID_DELIVERY_MODE");
         NotificationStatus statusFilter = parseEnumOptional(statusParam, NotificationStatus.class, "INVALID_NOTIFICATION_STATUS");
+        NotificationChannel channelFilter = parseEnumOptional(channelParam, NotificationChannel.class, "INVALID_NOTIFICATION_CHANNEL");
         String refFilter = StringUtils.hasText(bookingReferenceParam) ? bookingReferenceParam.trim() : null;
 
         AdminConfigSummary configSummary = buildConfigSummary();
@@ -203,6 +215,10 @@ public class AdminNotificationService {
             if (statusFilter != null) {
                 whereClause.append(" AND n.status = ?");
                 params.add(statusFilter.name());
+            }
+            if (channelFilter != null) {
+                whereClause.append(" AND n.channel = ?");
+                params.add(channelFilter.name());
             }
             if (refFilter != null) {
                 whereClause.append(" AND b.booking_reference ILIKE ? ESCAPE '\\'");

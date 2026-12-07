@@ -290,7 +290,7 @@ class WhatsAppTestWorkerFencingAndRecoveryIT extends AbstractPostgresIT {
     void transientRetriesCapAtThreeFiveXxAndTimeoutSetDeliveryUnknownFourXxStopsAndBookingStaysConfirmed() throws Exception {
         FixtureBuilder fx = new FixtureBuilder(SUPERUSER_JDBC, APP_JDBC);
         String tag = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
-        FixtureBuilder.ShowFixture show = fx.createShowWithSeats("wret_" + tag, new BigDecimal("200.00"), 4);
+        FixtureBuilder.ShowFixture show = fx.createShowWithSeats("wret_" + tag, new BigDecimal("200.00"), 5);
 
         UserSession user = createUser("Retry User", "wr_" + tag + "@cinepulse.local", "+919822334455", true, "10.32.2.1");
         long bkRetry = confirmBooking(user.token(), show.showId(), show.seatIds().get(0));
@@ -378,6 +378,23 @@ class WhatsAppTestWorkerFencingAndRecoveryIT extends AbstractPostgresIT {
                 .containsEntry("is_auto_retry_safe", false);
         assertThat(APP_JDBC.queryForObject("SELECT error_code FROM public.notification_delivery_attempts WHERE notification_id = ?", String.class, nTo))
                 .isEqualTo("READ_TIMEOUT");
+        assertThat(APP_JDBC.queryForObject("SELECT status FROM public.bookings WHERE id = ?", String.class, bkTo)).isEqualTo("CONFIRMED");
+        assertThat(APP_JDBC.queryForObject("SELECT status FROM public.tickets WHERE booking_id = ?", String.class, bkTo)).isEqualTo("ACTIVE");
+
+        // Missing wamid on 200 -> DELIVERY_UNKNOWN + is_auto_retry_safe=false; booking & ticket stay CONFIRMED / ACTIVE
+        long bkMiss = confirmBooking(user.token(), show.showId(), show.seatIds().get(4));
+        long nMiss = whatsappNotificationId(bkMiss);
+        WIRE_MOCK.stubFor(WireMock.post(urlEqualTo(MESSAGES_PATH))
+                .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json")
+                        .withBody("{\"messaging_product\":\"whatsapp\"}")));
+        outboxWorker.processTarget(nMiss, "wkr-missing-wamid");
+        assertThat(APP_JDBC.queryForMap("SELECT status, is_auto_retry_safe FROM public.notifications WHERE id = ?", nMiss))
+                .containsEntry("status", "DELIVERY_UNKNOWN")
+                .containsEntry("is_auto_retry_safe", false);
+        assertThat(APP_JDBC.queryForObject("SELECT error_code FROM public.notification_delivery_attempts WHERE notification_id = ?", String.class, nMiss))
+                .isEqualTo("MISSING_WAMID");
+        assertThat(APP_JDBC.queryForObject("SELECT status FROM public.bookings WHERE id = ?", String.class, bkMiss)).isEqualTo("CONFIRMED");
+        assertThat(APP_JDBC.queryForObject("SELECT status FROM public.tickets WHERE booking_id = ?", String.class, bkMiss)).isEqualTo("ACTIVE");
     }
 
     @Test

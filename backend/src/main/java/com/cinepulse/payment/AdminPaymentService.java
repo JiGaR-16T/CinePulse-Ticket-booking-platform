@@ -66,6 +66,19 @@ public class AdminPaymentService {
             int page,
             int size
     ) {
+        return listAdminPayments(statusParam, null, methodParam, null, from, to, page, size);
+    }
+
+    public PageResponse<AdminPaymentDto> listAdminPayments(
+            String statusParam,
+            String paymentModeParam,
+            String methodParam,
+            String transactionRefParam,
+            LocalDate from,
+            LocalDate to,
+            int page,
+            int size
+    ) {
         if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
             throw new BadRequestException(
                     "INVALID_PAGINATION",
@@ -73,7 +86,9 @@ public class AdminPaymentService {
             );
         }
         PaymentStatus statusFilter = parseEnumOptional(statusParam, PaymentStatus.class, "INVALID_PAYMENT_STATUS");
+        PaymentMode modeFilter = parsePaymentMode(paymentModeParam);
         PaymentMethod methodFilter = parseEnumOptional(methodParam, PaymentMethod.class, "INVALID_PAYMENT_METHOD");
+        String txRefPrefix = toLowerPrefixPattern(transactionRefParam);
         validateDateRange(from, to);
 
         return readOnlyTx.execute(txStatus -> {
@@ -84,9 +99,17 @@ public class AdminPaymentService {
                 whereClause.append(" AND p.payment_status = ?");
                 params.add(statusFilter.name());
             }
+            if (modeFilter != null) {
+                whereClause.append(" AND p.payment_mode = ?");
+                params.add(modeFilter.name());
+            }
             if (methodFilter != null) {
                 whereClause.append(" AND p.payment_method = ?");
                 params.add(methodFilter.name());
+            }
+            if (txRefPrefix != null) {
+                whereClause.append(" AND LOWER(p.transaction_ref) LIKE ? ESCAPE '\\'");
+                params.add(txRefPrefix);
             }
             if (from != null) {
                 Instant start = from.atStartOfDay(DEFAULT_ZONE).toInstant();
@@ -155,6 +178,33 @@ public class AdminPaymentService {
                 );
             }
         }
+    }
+
+    private static PaymentMode parsePaymentMode(String raw) {
+        if (!StringUtils.hasText(raw)) {
+            return null;
+        }
+        String trimmed = raw.trim().toUpperCase(Locale.ROOT);
+        if (!PaymentMode.MOCK.name().equals(trimmed)) {
+            throw new BadRequestException("INVALID_PAYMENT_MODE", "Only MOCK paymentMode is supported");
+        }
+        return PaymentMode.MOCK;
+    }
+
+    private static String toLowerPrefixPattern(String raw) {
+        if (!StringUtils.hasText(raw)) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        if (trimmed.length() > 64) {
+            throw new BadRequestException("INVALID_TRANSACTION_REF", "transactionRef must not exceed 64 characters");
+        }
+        String escaped = trimmed
+                .toLowerCase(Locale.ROOT)
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_");
+        return escaped + "%";
     }
 
     private static <E extends Enum<E>> E parseEnumOptional(String raw, Class<E> enumClass, String errorCode) {

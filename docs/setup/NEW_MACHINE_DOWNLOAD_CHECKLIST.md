@@ -6,7 +6,7 @@ Use this checklist to separate **manual downloads**, **auto-installed project de
 
 ## 1. Manual Downloads Required Before Running the Project
 
-| # | Software | Exact Target / Min Version | Official Download Link | Required Now (Prompts #1–#10)? |
+| # | Software | Exact Target / Min Version | Official Download Link | Required Now (Prompts #1–#21)? |
 |---:|---|---|---|---|
 | 1 | **WSL 2 + Ubuntu** | WSL `2`, Ubuntu default | `wsl --install` ([Microsoft Learn](https://learn.microsoft.com/en-us/windows/wsl/install)) | **YES** (for Docker Desktop) |
 | 2 | **Git for Windows** | `>= 2.40` (current: `2.54.0.windows.1`) | https://git-scm.com/download/win | **YES** |
@@ -24,7 +24,7 @@ Use this checklist to separate **manual downloads**, **auto-installed project de
 |---|---|---|---|
 | **Apache Maven `3.9.9`** | Maven Wrapper `3.3.2` (`backend/.mvn/wrapper/`) | `cd backend; .\mvnw.cmd -B clean verify` | Wrapper dist |
 | **Backend JARs (`Spring Boot 4.2.0`, Flyway `12.11.0`, Testcontainers `2.0.5`, etc.)** | Maven Wrapper (`pom.xml`) | `cd backend; .\mvnw.cmd -B clean verify` | `~186.5 MB` (`2,701` files in `.m2\repository`) |
-| **Frontend npm packages (`React 19.3.1`, `Vite 8.4.1`, `TS 6.0.3`, `Tailwind 4.3.5`, etc.)** | `npm ci` (`frontend/package-lock.json`) | `cd frontend; npm ci` | `307` lockfile packages (`208` dirs in `node_modules`) |
+| **Frontend npm packages (`React 19.3.1`, `Vite 8.4.1`, `TS 6.0.3`, `jsqr 1.4.0`, `msw 3.0.9`, `axe-core 4.14.1`, etc.)** | `npm ci` (`frontend/package-lock.json`) | `cd frontend; npm ci` | `349` lockfile packages (`238` dirs in `node_modules`) |
 | **`postgres:16-alpine` & `redis:7-alpine`** | Docker Compose / Testcontainers | `docker compose -f infra/docker-compose.yml pull` | `420 MB` + `58.5 MB` |
 | **`testcontainers/ryuk:0.14.0`** | Testcontainers `2.0.5` | `cd backend; .\mvnw.cmd -B clean verify` | `4.83 MB` |
 
@@ -37,7 +37,7 @@ Use this checklist to separate **manual downloads**, **auto-installed project de
 - **Standalone Redis / `redis-server`** — runs inside Docker (`redis:7-alpine`).
 - **MySQL Server** — completely unused by CinePulse.
 - **Python / PyCharm** — present on old host for unrelated work; not used by CinePulse.
-- **Android Studio / Gradle / Android SDK** ([developer.android.com/studio](https://developer.android.com/studio)) — **deferred** until the later Capacitor 8 Android APK prompt (`frontend/package.json` has zero `@capacitor/*` packages today).
+- **Android Studio / Gradle / Android SDK** ([developer.android.com/studio](https://developer.android.com/studio)) — **deferred** until **Prompt #22** (Capacitor 8 Android APK build; `frontend/package.json` has zero `@capacitor/*` packages at Prompt #21).
 
 ---
 

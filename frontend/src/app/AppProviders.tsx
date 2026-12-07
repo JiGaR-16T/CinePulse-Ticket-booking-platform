@@ -4,6 +4,7 @@ import { CityProvider } from './CityProvider'
 import { ToastProvider } from './ToastProvider'
 import { ErrorBoundary } from '../components/common/ErrorBoundary'
 import type { AuthStorage } from '../lib/storage'
+import { CapacitorBackHandler, PlatformProvider } from '../platform'
 
 export interface AppProvidersProps {
   children: ReactNode
@@ -18,13 +19,16 @@ export function AppProviders({
 }: AppProvidersProps) {
   return (
     <ErrorBoundary>
-      <ToastProvider>
-        <CityProvider>
-          <AuthProvider storage={authStorage} skipBootRefresh={skipBootRefresh}>
-            {children}
-          </AuthProvider>
-        </CityProvider>
-      </ToastProvider>
+      <PlatformProvider>
+        <ToastProvider>
+          <CityProvider>
+            <AuthProvider storage={authStorage} skipBootRefresh={skipBootRefresh}>
+              <CapacitorBackHandler />
+              {children}
+            </AuthProvider>
+          </CityProvider>
+        </ToastProvider>
+      </PlatformProvider>
     </ErrorBoundary>
   )
 }

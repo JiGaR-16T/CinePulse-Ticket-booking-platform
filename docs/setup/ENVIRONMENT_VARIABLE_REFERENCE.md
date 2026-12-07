@@ -53,6 +53,21 @@ Source templates: `infra/.env.example`, `infra/scripts/dev-env.ps1`, `infra/scri
 | `HOLD_SWEEP_ENABLED` | `true` | Enables/disables `HoldExpiryScheduler` |
 | `DB_POOL_SHED_THRESHOLD` | `0.85` | Hikari utilization ceiling before 503 shedding when `redisSeatLock` is OPEN |
 
+### 2.3 Optional Meta Cloud API Vars (Only for External WhatsApp `TEST` Mode)
+
+Default `WHATSAPP_MODE=MOCK` performs zero outbound calls and needs none of these. If running non-mock Meta Graph sandbox (`WHATSAPP_MODE=TEST`, `WHATSAPP_TEST_ENABLED=true`):
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `WHATSAPP_GRAPH_API_VERSION` | `""` | Meta Graph API version (e.g., `v21.0`) |
+| `WHATSAPP_PHONE_NUMBER_ID` | `""` | Meta Cloud API sender phone-number ID (server-only) |
+| `WHATSAPP_ACCESS_TOKEN` | `""` | Meta Graph API bearer token (server-only) |
+| `WHATSAPP_VERIFY_TOKEN` | `""` | Webhook GET verification handshake token (server-only) |
+| `WHATSAPP_APP_SECRET` | `""` | Meta App Secret for `X-Hub-Signature-256` verification (server-only) |
+| `WHATSAPP_GRAPH_BASE_URL` | `https://graph.facebook.com` | Overridable Graph API base URL |
+| `WHATSAPP_USE_TEMPLATE` | `false` | Whether to send template payloads vs text messages |
+| `WHATSAPP_TEMPLATE_NAME` | `cinepulse_booking_confirmed_v1` | Approved Meta template name |
+
 ---
 
 ## 3. Docker Compose Secret Files (`infra/secrets/`)
@@ -70,8 +85,9 @@ Mounted into container `/run/secrets/*` by `infra/docker-compose.yml` during **f
 
 ---
 
-## 4. Frontend Environment Variables (`frontend/.env.example`)
+## 4. Frontend & Tooling Environment Variables (`frontend/.env.example`)
 
 | Variable | Example Value | Purpose |
 |---|---|---|
-| `VITE_API_BASE_URL` | `http://localhost:8080/api/v1` | Base REST API URL consumed by Vite frontend (`VITE_*` prefix only; never put server secrets here) |
+| `VITE_API_BASE_URL` | `/api/v1` | Base REST API URL consumed by Vite frontend (`VITE_*` prefix only; `/api/v1` uses Vite dev proxy for same-origin cookies) |
+| `OPENAPI_URL` | `http://127.0.0.1:8080/v3/api-docs` | Used locally by `npm run gen:types-check` against a running `dev` backend |

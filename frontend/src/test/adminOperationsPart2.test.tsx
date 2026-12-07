@@ -5,7 +5,12 @@ import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { AppProviders } from '../app/AppProviders'
 import { AppRouter } from '../routes/AppRouter'
-import { MOCK_ADMIN_REFUNDS } from './fixtures'
+import {
+  MOCK_ADMIN_NOTIFICATIONS_RESPONSE,
+  MOCK_ADMIN_PAYMENTS,
+  MOCK_ADMIN_REFUNDS,
+  MOCK_AUDIT_LOGS,
+} from './fixtures'
 import { server } from './mswServer'
 import { setDesktopViewport } from './setup'
 
@@ -134,6 +139,29 @@ describe('Admin Operations Part 2 (5.10 Show Cancel + 5.11-5.13 + 5.15-5.19)', (
       clipboard: { writeText: vi.fn().mockResolvedValue(undefined) },
     })
 
+    const capturedPaymentQueries: string[] = []
+    server.use(
+      http.get('*/api/v1/admin/payments', ({ request }) => {
+        capturedPaymentQueries.push(new URL(request.url).search)
+        const url = new URL(request.url)
+        const tx = url.searchParams.get('transactionRef')?.trim().toLowerCase()
+        const mode = url.searchParams.get('paymentMode')
+        const rows = MOCK_ADMIN_PAYMENTS.filter((item) => {
+          if (mode && item.paymentMode !== mode) return false
+          if (tx && !item.transactionRef.toLowerCase().startsWith(tx)) return false
+          return true
+        })
+        return HttpResponse.json({
+          content: rows,
+          page: 0,
+          size: 20,
+          totalElements: rows.length,
+          totalPages: 1,
+          last: true,
+        })
+      }),
+    )
+
     const { container } = renderAdminPath('/admin/payments')
     expect(await screen.findByText('MOCK_TXN_20261207_41')).toBeInTheDocument()
     expect(screen.getByText('MOCK_TXN_20261207_42')).toBeInTheDocument()
@@ -144,6 +172,20 @@ describe('Admin Operations Part 2 (5.10 Show Cancel + 5.11-5.13 + 5.15-5.19)', (
 
     // Failed row displays Paid: —
     expect(screen.getByText('Paid: —')).toBeInTheDocument()
+
+    // Server-side transactionRef & paymentMode filtering
+    expect((screen.getByLabelText('Payment Mode') as HTMLSelectElement).value).toBe('MOCK')
+    fireEvent.change(screen.getByLabelText('Transaction Reference'), {
+      target: { value: 'MOCK_TXN_20261207_42' },
+    })
+    await waitFor(() =>
+      expect(screen.queryByText('MOCK_TXN_20261207_41')).not.toBeInTheDocument(),
+    )
+    expect(screen.getByText('MOCK_TXN_20261207_42')).toBeInTheDocument()
+    expect(capturedPaymentQueries.some((q) => q.includes('transactionRef=MOCK_TXN_20261207_42') && q.includes('paymentMode=MOCK'))).toBe(true)
+
+    fireEvent.change(screen.getByLabelText('Transaction Reference'), { target: { value: '' } })
+    expect(await screen.findByText('MOCK_TXN_20261207_41')).toBeInTheDocument()
 
     const copyBtn = screen.getByRole('button', {
       name: 'Copy transaction reference MOCK_TXN_20261207_41',
@@ -178,6 +220,7 @@ describe('Admin Operations Part 2 (5.10 Show Cancel + 5.11-5.13 + 5.15-5.19)', (
 
     renderAdminPath('/admin/refunds')
     expect(await screen.findByText('MOCK_REF_20261207_11')).toBeInTheDocument()
+    expect((screen.getByLabelText('Refund Mode') as HTMLSelectElement).value).toBe('MOCK')
 
     // Only 1 FAILED row gets a Retry button (PROCESSED row does not)
     const retryButtons = screen.getAllByRole('button', { name: 'Retry' })
@@ -249,10 +292,36 @@ describe('Admin Operations Part 2 (5.10 Show Cancel + 5.11-5.13 + 5.15-5.19)', (
     )
     unmountReviews()
 
-    // Audit Logs
+    // Audit Logs (server-side action filter)
+    const auditQueries: string[] = []
+    server.use(
+      http.get('*/api/v1/admin/audit-logs', ({ request }) => {
+        auditQueries.push(new URL(request.url).search)
+        const url = new URL(request.url)
+        const action = url.searchParams.get('action')?.trim().toUpperCase()
+        const rows = action
+          ? MOCK_AUDIT_LOGS.filter((r) => r.action.toUpperCase().startsWith(action))
+          : MOCK_AUDIT_LOGS
+        return HttpResponse.json({
+          content: rows,
+          page: 0,
+          size: 20,
+          totalElements: rows.length,
+          totalPages: 1,
+          last: true,
+        })
+      }),
+    )
+
     const { unmount } = renderAdminPath('/admin/audit-logs')
     expect(await screen.findByText('ADMIN_SHOW_CANCELLED')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Edit|Delete/i })).not.toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Action Filter'), { target: { value: 'ADMIN_SHOW' } })
+    await waitFor(() =>
+      expect(auditQueries.some((q) => q.includes('action=ADMIN_SHOW'))).toBe(true),
+    )
+
     fireEvent.click(screen.getByRole('button', { name: 'View JSON' }))
     const auditDrawer = await screen.findByRole('dialog', { name: /Audit Log #901/i })
     expect(within(auditDrawer).getByText(/Projector maintenance/)).toBeInTheDocument()
@@ -318,7 +387,24 @@ describe('Admin Operations Part 2 (5.10 Show Cancel + 5.11-5.13 + 5.15-5.19)', (
   it('5.19 renders config without secrets, all 12 statuses, 5 metric definitions, MOCK safety, DELIVERY_UNKNOWN duplicate-risk retry, and passes axe', async () => {
     mockAdminSession()
     let retryBody: unknown = null
+    const notifQueries: string[] = []
     server.use(
+      http.get('*/api/v1/admin/notifications', ({ request }) => {
+        notifQueries.push(new URL(request.url).search)
+        const url = new URL(request.url)
+        const channel = url.searchParams.get('channel')
+        const rows = channel
+          ? MOCK_ADMIN_NOTIFICATIONS_RESPONSE.notifications.content.filter((r) => r.channel === channel)
+          : MOCK_ADMIN_NOTIFICATIONS_RESPONSE.notifications.content
+        return HttpResponse.json({
+          ...MOCK_ADMIN_NOTIFICATIONS_RESPONSE,
+          notifications: {
+            ...MOCK_ADMIN_NOTIFICATIONS_RESPONSE.notifications,
+            content: rows,
+            totalElements: rows.length,
+          },
+        })
+      }),
       http.post('*/api/v1/admin/notifications/:id/retry', async ({ params, request }) => {
         retryBody = await request.json()
         return HttpResponse.json({
@@ -380,6 +466,13 @@ describe('Admin Operations Part 2 (5.10 Show Cancel + 5.11-5.13 + 5.15-5.19)', (
       reason: 'Customer confirmed they did not receive message',
       confirmDuplicateRisk: true,
     })
+
+    // Server-side `channel` query param forwarding on AdminNotificationsPage
+    fireEvent.change(screen.getByLabelText('Channel'), { target: { value: 'WHATSAPP' } })
+    await waitFor(() =>
+      expect(notifQueries.some((q) => q.includes('channel=WHATSAPP'))).toBe(true),
+    )
+    fireEvent.change(screen.getByLabelText('Channel'), { target: { value: '' } })
 
     const results = await axe.run(container)
     expect(results.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')).toEqual([])

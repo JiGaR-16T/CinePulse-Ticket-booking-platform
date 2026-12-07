@@ -28,7 +28,9 @@ public class AdminPaymentController {
     @GetMapping
     public ResponseEntity<PageResponse<AdminPaymentDto>> listPayments(
             @RequestParam(name = "paymentStatus", required = false) String paymentStatus,
+            @RequestParam(name = "paymentMode", required = false) String paymentMode,
             @RequestParam(name = "method", required = false) String method,
+            @RequestParam(name = "transactionRef", required = false) String transactionRef,
             @RequestParam(name = "from", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(name = "to", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(name = "page", defaultValue = "0") int page,
@@ -36,7 +38,9 @@ public class AdminPaymentController {
     ) {
         return ResponseEntity.ok(adminPaymentService.listAdminPayments(
                 paymentStatus,
+                paymentMode,
                 method,
+                transactionRef,
                 from,
                 to,
                 page,

@@ -32,6 +32,32 @@ CinePulse/
 └── .gitignore
 ```
 
+## Run the app locally
+
+Run one command from the repository root to start Postgres 16 + Redis 7 in Docker Compose, generate missing local DB/JWT/HMAC secrets into git-ignored `infra/secrets/`, start the Spring Boot backend (`dev` profile, `PAYMENT_MODE=MOCK`, `WHATSAPP_MODE=MOCK` on port `8080`), wait for `/actuator/health`, start Vite on `http://localhost:5173`, and print the URLs + demo logins:
+
+```powershell
+# Windows PowerShell
+.\scripts\dev-up.ps1
+```
+
+```bash
+# Git Bash / Linux / macOS
+./scripts/dev-up.sh
+```
+
+Stop both dev servers and Docker Compose containers (preserving database volumes):
+
+```powershell
+# Windows PowerShell
+.\scripts\dev-down.ps1
+```
+
+```bash
+# Git Bash / Linux / macOS
+./scripts/dev-down.sh
+```
+
 ## Verification Commands
 
 ### Backend (`backend/`)
@@ -101,3 +127,51 @@ npm run build
 - **Notifications, WhatsApp Outbox, Signed Webhooks, Sequential Reconciler & Admin Monitor (Prompts #13–#14):** Customer `GET /api/v1/notifications/me` and `PATCH /api/v1/notifications/{id}/read`; `MetaWhatsAppClient` (`TEST` mode Meta Cloud API `text` + 8-var `template`, finite timeouts, zero `MOCK` network calls); `OutboxWorker` + `LeaseRecoveryJob`; public CORS-disabled rate-limited `GET`/`POST /api/v1/webhooks/whatsapp` (raw-byte HMAC-SHA256 verification, 413 cap, synchronous `audit_logs` `WHATSAPP_WEBHOOK_EVENT` persistence before `200`, `500` on DB error); Java `WhatsAppWebhookReconciler` (one-event-at-a-time deterministic reconciliation, 9-state forward-only transitions, `#72–#82`); and `GET /api/v1/admin/notifications` (5 separated metrics, zero `lease_token`/secrets) + `POST /api/v1/admin/notifications/{id}/retry` (reconciliation-first, `confirmDuplicateRisk`, monotonic sequence).
 - **Reviews, Admin Operations, Fan-Out-Safe Analytics & CSV Export (Prompt #15):** Public/customer `GET`/`POST`/`PUT`/`DELETE /api/v1/movies/{id}/reviews` (trigger-only `movies.rating`/`votes_count`, email privacy, cache eviction), admin review moderation (`GET`/`DELETE /api/v1/admin/reviews` + `ADMIN_REVIEW_DELETE` audit), `GET /api/v1/admin/payments` (`MOCK` ledger), sanitized `GET /api/v1/admin/audit-logs`, fan-out-safe CTE `GET /api/v1/admin/dashboard/stats`, `GET /api/v1/admin/reports/{shows-revenue,occupancy,export}` (BOM-free RFC 4180 UTF-8 CSV with single-`'` formula neutralization), and verified 100% Section 7 REST API endpoint parity (`SpecSection7EndpointCoverageIT`).
 - **Dev Seed Migration & Active Ticket Bootstrap (Prompt #16):** Dev-only `V100__dev_seed_data.sql` (`8` cities, `24` movies [`20`+`2`+`2`], `72` cast rows, `12` theatres, `26` screens x `96` seats, `> 60` shows incl. cross-midnight, `4` active coupons, `36` trigger-synced reviews, full scenario matrix `CP-DEMO-*`) plus idempotent `@Profile("dev | local") DemoTicketBootstrapRunner` generating real HMAC-signed `ACTIVE` `M_TICKET` passes while keeping `common` / `prod` strictly isolated.
+
+
+## Android (Capacitor 8 — `com.cinepulse.app`)
+
+CinePulse wraps the same React SPA in Capacitor 8 (`server.androidScheme: 'https'`, WebView origin `https://localhost`).
+
+### Prerequisites
+- **JDK 21** on `JAVA_HOME`
+- **Node.js >= 22 LTS** & `npm ci` in `frontend/`
+- **Android Studio / Android SDK**: Compile & Target API `36`, Min API `24` (Android 7.0+), Android SDK Platform-Tools (`adb`)
+
+### Debug Builds (`CAP_ENV=debug` Only)
+1. **Android Emulator (default):**
+   ```powershell
+   cd frontend
+   $env:VITE_API_BASE_URL = 'http://10.0.2.2:8080/api/v1'
+   npm run android:debug
+   ```
+2. **Physical USB Device (`adb reverse`):**
+   ```powershell
+   adb reverse tcp:8080 tcp:8080
+   cd frontend
+   $env:VITE_API_BASE_URL = 'http://localhost:8080/api/v1'
+   npm run android:debug
+   ```
+3. **Physical Device over Wi-Fi (LAN IP):**
+   - Temporarily add `<domain includeSubdomains="false"><YOUR_LAN_IP></domain>` inside `frontend/android/app/src/debug/res/xml/network_security_config.xml` (do not commit personal LAN IPs).
+   - Build with `$env:VITE_API_BASE_URL = 'http://<YOUR_LAN_IP>:8080/api/v1'` and `npm run android:debug`.
+
+Debug builds enable `android.allowMixedContent` / `server.cleartext` strictly under `CAP_ENV=debug` and `src/debug/AndroidManifest.xml` for `10.0.2.2`, `localhost`, and `127.0.0.1`.
+
+### Release HTTPS Policy & Static Verification
+- Release APKs forbid cleartext traffic (`usesCleartextTraffic="false"`, `allowMixedContent: false`, `cleartext: false`) and ship **zero** debug network security XML.
+- Release builds fail at Vite build time unless `VITE_API_BASE_URL` begins with `https://`:
+  ```powershell
+  cd frontend
+  $env:VITE_API_BASE_URL = 'https://api.example.com/api/v1'
+  npm run android:release:check
+  ```
+- Install a debug APK on an attached device/emulator:
+  ```powershell
+  adb install -r frontend/android/app/build/outputs/apk/debug/app-debug.apk
+  ```
+- For Play Store distribution, generate an upload keystore offline (never commit `*.jks`/`*.keystore` files) and configure `signingConfigs.release` via local environment properties before running `.\gradlew.bat bundleRelease`.
+
+### Mobile Security & Honest Limitation
+- Access tokens remain strictly in JS memory; only the rotating refresh token is stored in Android Keystore AES-GCM storage (`@aparajita/capacitor-secure-storage@8.0.1`) via `/api/v1/mobile/auth/{login,refresh,logout}`.
+- **Honest Limitation:** Checking the WebView `Origin` (`https://localhost`) on `/api/v1/mobile/auth/**` blocks browser XSS origins, but HTTP `Origin` headers alone cannot cryptographically attest a genuine unmodified APK binary (Play Integrity / SafetyNet attestation is outside scope; mobile session security relies on refresh-token rotation, reuse/replay revocation, and Keystore storage).

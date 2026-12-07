@@ -11,7 +11,7 @@ import {
   refreshWebSession,
   resetApiClientFailureFlag,
 } from '../api'
-import { fieldErrors, normalizeApiError } from '../lib/errors'
+import { fieldErrors, normalizeApiError, SERVER_UNREACHABLE_MESSAGE } from '../lib/errors'
 import { WebAuthStorage } from '../lib/storage'
 import { server } from './mswServer'
 
@@ -246,7 +246,68 @@ describe('API client & error normalization', () => {
     const networkErr = normalizeApiError(caughtNetwork)
     expect(networkErr.status).toBe(0)
     expect(networkErr.code).toBe('NETWORK_ERROR')
+    expect(networkErr.detail).toBe(SERVER_UNREACHABLE_MESSAGE)
     expect(networkErr.isNetworkError).toBe(true)
     expect(axios.isAxiosError(caughtNetwork)).toBe(false)
+  })
+
+  it('shows server unreachable message on proxy 502/503/504 and ECONNREFUSED, while preserving generic message for real 500s', async () => {
+    server.use(
+      http.get('*/api/v1/proxy-502', () => new HttpResponse(null, { status: 502 })),
+      http.get('*/api/v1/proxy-503', () => new HttpResponse('Bad Gateway', { status: 503 })),
+      http.get('*/api/v1/proxy-504', () => new HttpResponse('', { status: 504 })),
+      http.get('*/api/v1/real-500', () => new HttpResponse(null, { status: 500 })),
+      http.get('*/api/v1/real-503-problem', () =>
+        HttpResponse.json(
+          {
+            status: 503,
+            code: 'POOL_SHEDDING',
+            title: 'Service Unavailable',
+            detail: 'Seat hold traffic is temporarily high.',
+          },
+          { status: 503 },
+        ),
+      ),
+    )
+
+    for (const path of ['/proxy-502', '/proxy-503', '/proxy-504']) {
+      let caught: unknown
+      try {
+        await apiClient.get(path)
+      } catch (err) {
+        caught = err
+      }
+      const apiErr = normalizeApiError(caught)
+      expect(apiErr.detail).toBe(SERVER_UNREACHABLE_MESSAGE)
+      expect(apiErr.isNetworkError).toBe(true)
+    }
+
+    const econnRefusedErr = normalizeApiError(
+      new axios.AxiosError('connect ECONNREFUSED 127.0.0.1:8080', 'ECONNREFUSED'),
+    )
+    expect(econnRefusedErr.detail).toBe(SERVER_UNREACHABLE_MESSAGE)
+    expect(econnRefusedErr.isNetworkError).toBe(true)
+
+    let caught500: unknown
+    try {
+      await apiClient.get('/real-500')
+    } catch (err) {
+      caught500 = err
+    }
+    const real500 = normalizeApiError(caught500)
+    expect(real500.status).toBe(500)
+    expect(real500.detail).toBe('An unexpected error occurred while processing your request.')
+    expect(real500.isNetworkError).toBe(false)
+
+    let caughtProblem503: unknown
+    try {
+      await apiClient.get('/real-503-problem')
+    } catch (err) {
+      caughtProblem503 = err
+    }
+    const realProblem503 = normalizeApiError(caughtProblem503)
+    expect(realProblem503.status).toBe(503)
+    expect(realProblem503.detail).toBe('Seat hold traffic is temporarily high.')
+    expect(realProblem503.isNetworkError).toBe(false)
   })
 })

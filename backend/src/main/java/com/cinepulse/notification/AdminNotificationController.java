@@ -34,6 +34,7 @@ public class AdminNotificationController {
     public ResponseEntity<AdminNotificationsResponse> listNotifications(
             @RequestParam(name = "deliveryMode", required = false) String deliveryMode,
             @RequestParam(name = "status", required = false) String status,
+            @RequestParam(name = "channel", required = false) String channel,
             @RequestParam(name = "bookingReference", required = false) String bookingReference,
             @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "size", defaultValue = "20") int size
@@ -41,6 +42,7 @@ public class AdminNotificationController {
         return ResponseEntity.ok(adminNotificationService.listAdminNotifications(
                 deliveryMode,
                 status,
+                channel,
                 bookingReference,
                 page,
                 size

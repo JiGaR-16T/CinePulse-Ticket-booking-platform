@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useState, type FormEvent } from 'react'
 import { listAdminNotifications, retryAdminNotification } from '../../api'
 import { useToast } from '../../app/toast-context'
 import { ErrorState } from '../../components/common/ErrorState'
@@ -88,23 +88,31 @@ export function AdminNotificationsPage() {
           {
             deliveryMode: (filters.deliveryMode as WhatsAppMode) || undefined,
             status: (filters.status as NotificationStatus) || undefined,
+            channel: (filters.channel as NotificationChannel) || undefined,
             bookingReference: filters.bookingReference?.trim() || undefined,
             page,
             size,
           },
           signal,
         ),
-      [filters.bookingReference, filters.deliveryMode, filters.status, page, size],
+      [
+        filters.bookingReference,
+        filters.channel,
+        filters.deliveryMode,
+        filters.status,
+        page,
+        size,
+      ],
     ),
-    [filters.bookingReference, filters.deliveryMode, filters.status, page, size],
+    [
+      filters.bookingReference,
+      filters.channel,
+      filters.deliveryMode,
+      filters.status,
+      page,
+      size,
+    ],
   )
-
-  const filteredRows = useMemo(() => {
-    const rows = notificationsState.data?.notifications.content ?? []
-    const channelFilter = filters.channel as NotificationChannel | ''
-    if (!channelFilter) return rows
-    return rows.filter((row) => row.channel === channelFilter)
-  }, [filters.channel, notificationsState.data?.notifications.content])
 
   const openRetryModal = (row: AdminNotificationItemDto) => {
     setRetryRow(row)
@@ -424,7 +432,7 @@ export function AdminNotificationsPage() {
 
       <AdminDataTable
         caption="Notification outbox and WhatsApp delivery monitor"
-        rows={filteredRows}
+        rows={pageData?.content ?? []}
         columns={columns}
         getRowKey={(row) => row.id}
         loading={notificationsState.loading && !notificationsState.data}

@@ -1,8 +1,8 @@
-# CinePulse — New Windows Machine Setup Guide (Prompts #1–#10 Baseline)
+# CinePulse — New Windows Machine Setup Guide (Prompts #1–#21)
 
 Follow these steps **in exact order** on the new Windows 10/11 (64-bit) laptop after cloning `https://github.com/JiGaR-16T/CinePulse-Ticket-booking-platform.git`.
 
-> **Important Rule:** Do **NOT** copy `.m2`, `node_modules`, `backend/target`, `infra/secrets/*.txt`, or Docker volumes from the old laptop. Everything below cleanly restores every dependency and verifies the full Prompts #1–#10 baseline.
+> **Important Rule:** Before switching laptops, commit and push all work in Git on the old laptop. Do **NOT** copy `.m2`, `node_modules`, `backend/target`, `frontend/dist`, `infra/secrets/*.txt`, or Docker volumes from the old laptop. Everything below cleanly restores every dependency and verifies the full Prompts #1–#21 baseline (backend + seed data + complete React web application).
 
 ---
 
@@ -27,7 +27,7 @@ Docker Desktop with Linux containers (`postgres:16-alpine`, `redis:7-alpine`, Te
 ## Step 2 — Install Git for Windows
 
 1. Download from: https://git-scm.com/download/win (or `winget install --id Git.Git -e --source winget`).
-2. Keep defaults (Git Credential Manager included, OpenSSL included, checkout Windows-style / commit Unix-style). Rep o `.gitattributes` automatically enforces `LF` on `*.sh` and `CRLF` on `*.cmd` / `*.bat`.
+2. Keep defaults (Git Credential Manager included, OpenSSL included, checkout Windows-style / commit Unix-style). Repo `.gitattributes` automatically enforces `LF` on `*.sh` and `CRLF` on `*.cmd` / `*.bat`.
 3. Configure identity on the new machine:
    ```powershell
    git config --global user.name "<Your Name>"
@@ -38,7 +38,7 @@ Docker Desktop with Linux containers (`postgres:16-alpine`, `redis:7-alpine`, Te
    git --version
    git status --short
    ```
-   Expected: Git `>= 2.40` (current machine: `2.54.0.windows.1`), clean working tree on `main` (`01a843b` or newer).
+   Expected: Git `>= 2.40` (current machine: `2.54.0.windows.1`), clean working tree on your pushed branch (`main`).
 
 ---
 
@@ -95,7 +95,7 @@ Docker Desktop with Linux containers (`postgres:16-alpine`, `redis:7-alpine`, Te
 
 - **Antigravity IDE:** Sign in with your new laptop's Antigravity account and open the cloned CinePulse folder.
 - **Visual Studio Code (optional):** https://code.visualstudio.com/download (`code` CLI). Repo already contains `.vscode/settings.json`.
-- **Do NOT install yet:** Standalone PostgreSQL, standalone Redis, MySQL, Android Studio, Gradle, or `@capacitor/*` packages.
+- **Do NOT install yet (unless starting Prompt #22 Capacitor Android APK):** Standalone PostgreSQL, standalone Redis, MySQL, Android Studio, Gradle, or `@capacitor/*` packages. (When executing Prompt #22 later, you will install Android Studio + Android SDK / Platform-Tools + `ANDROID_HOME`.)
 
 ---
 
@@ -109,7 +109,7 @@ These files are intentionally gitignored and **not** in GitHub:
    ```
    Creates `postgres_password.txt`, `migrator_password.txt`, `app_password.txt`, `role_manager_password.txt`, `jwt_secret.txt`, `refresh_token_pepper.txt`, and `ticket_hmac_key_1.txt` with random 32-byte hex secrets and restricted Windows user ACLs.
 2. *(Optional for IDE/Compose reference)* Copy env templates if needed by external tools (keep out of Git):
-   - Copy `frontend/.env.example` -> `frontend/.env` (`VITE_API_BASE_URL=http://localhost:8080/api/v1`)
+   - Copy `frontend/.env.example` -> `frontend/.env` (defaults to `VITE_API_BASE_URL=/api/v1`, routing browser requests through Vite's same-origin `/api` proxy to `http://localhost:8080` so auth/CSRF cookies work cleanly).
    - For Spring Boot `dev` runs, dot-source `.\infra\scripts\dev-env.ps1` which reads `infra/secrets/*.txt` into memory (`DB_*`, `FLYWAY_*`, `ROLE_MANAGER_DB_*`, `REDIS_*`, `JWT_SECRET`, `REFRESH_TOKEN_PEPPER`, `APP_TICKET_HMAC_KEYS`, `APP_TICKET_ACTIVE_KEY_VERSION`) without writing plaintext secrets to `.env`.
 
 ---
@@ -137,30 +137,37 @@ cd backend
 .\mvnw.cmd -B clean verify
 ```
 Expected on first run: downloads Maven `3.9.9` (`wrapper 3.3.2`) and Maven Central artifacts (`~186.5 MB+`), pulls `testcontainers/ryuk:0.14.0` if absent, then runs:
-- **Surefire:** all unit, ArchUnit, validation, security, and pricing tests pass (`49/49` at Prompt #10).
-- **Failsafe:** all PostgreSQL 16 + Redis 7 Testcontainers `*IT` suites pass (`109/109` or current total, `0` failures).
+- **Surefire:** all unit, ArchUnit, validation, security, notification, and pricing tests pass (`79/79` at Prompt #21).
+- **Failsafe:** all PostgreSQL 16 + Redis 7 Testcontainers `*IT` suites pass (`199/199` at Prompt #21; `278/278` combined, `0` failures).
 
-### 8.4 Frontend Clean Install, Lint, Test & Production Build
+### 8.4 Frontend Clean Install, Typecheck, Lint, Test & Production Build
 ```powershell
 cd ..\frontend
 npm ci
+npx tsc -b --noEmit
 npm run lint
 npm run test -- --run
 npm run build
 ```
-Expected: `npm ci` installs cleanly from `package-lock.json`; lint passes; `src/test/App.test.tsx` (`1/1`) passes; `tsc -b && vite build` builds `dist/` cleanly.
+Expected: `npm ci` installs cleanly from `package-lock.json` (`349` packages, including `jsqr`, `msw`, and `axe-core`); TypeScript & ESLint pass with `0` errors; Vitest passes all `18` test files (`72/72` tests); `tsc -b && vite build` builds `dist/` cleanly.
 
-### 8.5 *(Optional)* Spring Boot `dev` Profile Migration Smoke Test
+### 8.5 *(Optional)* Seeded `dev` Profile Backend + OpenAPI DTO Parity Check
 From repo root with Compose running (`docker compose -f infra/docker-compose.yml up -d --wait`):
 ```powershell
 . .\infra\scripts\dev-env.ps1
 cd backend
 .\mvnw.cmd spring-boot:run -Dspring-boot.run.profiles=dev
 ```
-Wait for `Started CinepulseApplication` and Flyway `V1` + `V2` migration, verify `http://localhost:8080/actuator/health` returns `UP`, then stop with `Ctrl+C`.
+Wait for `Started CinepulseApplication` (runs Flyway `V1`, `V2`, and `V100__dev_seed_data.sql` plus `DemoTicketBootstrapRunner`), verify `http://127.0.0.1:8080/actuator/health` returns `UP`, then in a second terminal run the live OpenAPI DTO sync check:
+```powershell
+cd frontend
+$env:OPENAPI_URL = 'http://127.0.0.1:8080/v3/api-docs'
+npm run gen:types-check
+```
+Expected: `Zero OpenAPI DTO schema drift detected` (`129` OpenAPI schemas / `142` TS DTO types at Prompt #21). Stop the Spring Boot process with `Ctrl+C` when done.
 
 ---
 
-## Step 9 — Ready for Further Prompts
+## Step 9 — Ready for Prompt #22 (Capacitor Android APK)
 
-Once Steps 1–8 pass and `verify-new-machine.ps1` reports zero `FAIL`s, the new laptop matches the verified Prompts #1–#10 baseline.
+Once Steps 1–8 pass and `verify-new-machine.ps1` reports zero `FAIL`s, the new laptop reproduces the complete **Prompts #1–#21** baseline (`backend` + `dev` seed data + full customer & admin web frontend). To continue to Prompt #22, install Android Studio + Android SDK / Platform-Tools and set `ANDROID_HOME`.

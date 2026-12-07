@@ -2,6 +2,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react
 import { useNavigate } from 'react-router-dom'
 import {
   configureApiClientHandlers,
+  getAuthStorage,
   loginWeb,
   logoutWeb,
   refreshWebSession,
@@ -10,6 +11,15 @@ import {
   setAuthStorage,
 } from '../api'
 import type { AuthStorage } from '../lib/storage'
+import {
+  CapacitorAuthStorage,
+  getSharedCapacitorAuthStorage,
+  isNative,
+  loginMobile,
+  logoutMobile,
+  refreshMobileSession,
+  toWebLoginShape,
+} from '../platform'
 import type {
   ApiError,
   LoginRequest,
@@ -35,8 +45,14 @@ export function AuthProvider({
   const navigate = useNavigate()
   const { showToast } = useToast()
 
-  if (storage) {
-    setAuthStorage(storage)
+  const nativePlatform = isNative()
+  const activeStorage =
+    storage ?? (nativePlatform ? getSharedCapacitorAuthStorage() : undefined)
+  const useMobileAuth =
+    nativePlatform || activeStorage instanceof CapacitorAuthStorage
+
+  if (activeStorage) {
+    setAuthStorage(activeStorage)
   }
 
   const [state, setState] = useState<AuthState>(() => ({
@@ -46,15 +62,18 @@ export function AuthProvider({
     csrfToken: null,
   }))
 
-  const applySession = useCallback((res: WebLoginResponse) => {
-    setAuthStorageIfPresent(storage, res.accessToken, res.csrfToken)
-    setState({
-      status: 'authenticated',
-      user: res.user,
-      accessToken: res.accessToken,
-      csrfToken: res.csrfToken,
-    })
-  }, [storage])
+  const applySession = useCallback(
+    (res: WebLoginResponse) => {
+      setAuthStorageIfPresent(activeStorage, res.accessToken, res.csrfToken)
+      setState({
+        status: 'authenticated',
+        user: res.user,
+        accessToken: res.accessToken,
+        csrfToken: res.csrfToken,
+      })
+    },
+    [activeStorage],
+  )
 
   useEffect(() => {
     configureApiClientHandlers({
@@ -103,7 +122,16 @@ export function AuthProvider({
       return
     }
     let cancelled = false
-    refreshWebSession({ skipErrorToast: true })
+    const bootRefresh = useMobileAuth
+      ? refreshMobileSession(
+          activeStorage instanceof CapacitorAuthStorage
+            ? activeStorage
+            : getSharedCapacitorAuthStorage(),
+          { skipErrorToast: true },
+        ).then(toWebLoginShape)
+      : refreshWebSession({ skipErrorToast: true })
+
+    bootRefresh
       .then((res) => {
         if (!cancelled) {
           applySession(res)
@@ -122,16 +150,26 @@ export function AuthProvider({
     return () => {
       cancelled = true
     }
-  }, [applySession, skipBootRefresh])
+  }, [activeStorage, applySession, skipBootRefresh, useMobileAuth])
 
   const login = useCallback(
     async (payload: LoginRequest): Promise<WebLoginResponse> => {
       resetApiClientFailureFlag()
+      if (useMobileAuth) {
+        const nativeStore =
+          activeStorage instanceof CapacitorAuthStorage
+            ? activeStorage
+            : getSharedCapacitorAuthStorage()
+        const mobileRes = await loginMobile(payload, nativeStore)
+        const webShape = toWebLoginShape(mobileRes)
+        applySession(webShape)
+        return webShape
+      }
       const res = await loginWeb(payload)
       applySession(res)
       return res
     },
-    [applySession],
+    [activeStorage, applySession, useMobileAuth],
   )
 
   const register = useCallback(async (payload: RegisterRequest): Promise<RegisterResponse> => {
@@ -141,11 +179,23 @@ export function AuthProvider({
   const logout = useCallback(
     async (allSessions = false, options?: LogoutOptions): Promise<void> => {
       try {
-        await logoutWeb(allSessions)
+        if (useMobileAuth) {
+          const nativeStore =
+            activeStorage instanceof CapacitorAuthStorage
+              ? activeStorage
+              : getSharedCapacitorAuthStorage()
+          await logoutMobile(nativeStore)
+        } else {
+          await logoutWeb(allSessions)
+        }
       } catch {
         // Clear local session regardless of server failure
       } finally {
-        storage?.clear()
+        if (activeStorage instanceof CapacitorAuthStorage) {
+          await activeStorage.clearAll()
+        } else {
+          activeStorage?.clear()
+        }
         setAuthStorageClear()
         setState({
           status: 'anonymous',
@@ -159,7 +209,7 @@ export function AuthProvider({
         }
       }
     },
-    [navigate, storage],
+    [activeStorage, navigate, useMobileAuth],
   )
 
   const hasRole = useCallback(
@@ -180,8 +230,6 @@ export function AuthProvider({
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
-
-import { getAuthStorage } from '../api'
 
 function setAuthStorageIfPresent(
   customStorage: AuthStorage | undefined,

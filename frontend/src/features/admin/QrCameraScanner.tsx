@@ -1,6 +1,7 @@
 import jsQR from 'jsqr'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '../../components/ui/Button'
+import { prepareScannerCameraAccess } from '../../platform'
 
 interface BarcodeDetectorLike {
   detect: (source: ImageBitmapSource) => Promise<Array<{ rawValue?: string }>>
@@ -122,6 +123,18 @@ export function QrCameraScanner({
     const start = async () => {
       setCameraStatus('starting')
       setStatusMessage(null)
+
+      const permCheck = await prepareScannerCameraAccess()
+      if (cancelled) return
+      if (!permCheck.allowed) {
+        const msg =
+          permCheck.message ??
+          'Camera permission denied or unavailable. Use manual QR paste or USB keyboard-wedge input.'
+        setCameraStatus(permCheck.state === 'denied' ? 'denied' : 'unavailable')
+        setStatusMessage(msg)
+        onErrorRef.current?.(msg)
+        return
+      }
 
       const mediaDevices = navigator.mediaDevices
       if (!mediaDevices || typeof mediaDevices.getUserMedia !== 'function') {

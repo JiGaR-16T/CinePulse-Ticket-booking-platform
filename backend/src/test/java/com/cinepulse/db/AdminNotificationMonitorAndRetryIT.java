@@ -224,10 +224,44 @@ class AdminNotificationMonitorAndRetryIT extends AbstractPostgresIT {
         mockMvc.perform(get("/api/v1/admin/notifications")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
                         .param("bookingReference", bkMock.bookingReference())
-                        .param("deliveryMode", "MOCK"))
+                        .param("deliveryMode", "MOCK")
+                        .param("channel", "WHATSAPP"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.notifications.content[0].knownOutboundAttemptCount").value(0))
                 .andExpect(jsonPath("$.notifications.content[0].attempts.length()").value(0));
+
+        // Verify server-side `channel` filter: match, combo, no-match, invalid value 400, pagination
+        mockMvc.perform(get("/api/v1/admin/notifications")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .param("bookingReference", bk1.bookingReference())
+                        .param("channel", "IN_APP"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.notifications.totalElements").value(1))
+                .andExpect(jsonPath("$.notifications.content[0].channel").value("IN_APP"));
+
+        mockMvc.perform(get("/api/v1/admin/notifications")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .param("bookingReference", bk1.bookingReference())
+                        .param("deliveryMode", "TEST")
+                        .param("channel", "IN_APP"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.notifications.totalElements").value(0));
+
+        mockMvc.perform(get("/api/v1/admin/notifications")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .param("channel", "SMS"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_NOTIFICATION_CHANNEL"));
+
+        mockMvc.perform(get("/api/v1/admin/notifications")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .param("bookingReference", bk1.bookingReference())
+                        .param("page", "0")
+                        .param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.notifications.totalElements").value(2))
+                .andExpect(jsonPath("$.notifications.totalPages").value(2))
+                .andExpect(jsonPath("$.notifications.content.length()").value(1));
     }
 
     @Test

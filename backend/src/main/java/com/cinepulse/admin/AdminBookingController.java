@@ -11,6 +11,7 @@ import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -41,12 +42,14 @@ public class AdminBookingController {
             @RequestParam(name = "status", required = false) String status,
             @RequestParam(name = "showId", required = false) Long showId,
             @RequestParam(name = "ref", required = false) String ref,
+            @RequestParam(name = "bookingReference", required = false) String bookingReference,
             @RequestParam(name = "from", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(name = "to", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "size", defaultValue = "12") int size
     ) {
-        return ResponseEntity.ok(bookingLifecycleService.listAdminBookings(status, showId, ref, from, to, page, size));
+        String effectiveRef = StringUtils.hasText(ref) ? ref : bookingReference;
+        return ResponseEntity.ok(bookingLifecycleService.listAdminBookings(status, showId, effectiveRef, from, to, page, size));
     }
 
     @PutMapping("/{id}/cancel")

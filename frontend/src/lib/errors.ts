@@ -10,6 +10,23 @@ interface ProblemDetailShape {
   requestId?: unknown
 }
 
+export const SERVER_UNREACHABLE_MESSAGE =
+  'Cannot reach the CinePulse server. Make sure the backend and Docker are running, then try again.'
+
+function isProxyUnreachableStatus(status: number): boolean {
+  return status === 502 || status === 503 || status === 504
+}
+
+function hasStructuredProblemDetail(data: unknown): data is ProblemDetailShape {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    return false
+  }
+  const candidate = data as ProblemDetailShape
+  const hasDetail = typeof candidate.detail === 'string' && candidate.detail.trim().length > 0
+  const hasCode = typeof candidate.code === 'string' && candidate.code.trim().length > 0
+  return hasDetail || hasCode
+}
+
 function parseValidationErrors(raw: unknown): ValidationFieldError[] {
   if (!Array.isArray(raw)) return []
   const result: ValidationFieldError[] = []
@@ -38,14 +55,14 @@ export function normalizeApiError(error: unknown): ApiError {
 
   if (axios.isAxiosError(error)) {
     if (!error.response) {
+      const isTimeout = error.code === 'ECONNABORTED'
       return {
         status: 0,
-        code: error.code === 'ECONNABORTED' ? 'REQUEST_TIMEOUT' : 'NETWORK_ERROR',
-        title: 'Network Error',
-        detail:
-          error.code === 'ECONNABORTED'
-            ? 'The request timed out. Please check your connection and try again.'
-            : 'Unable to reach CinePulse server. Please check your internet connection and retry.',
+        code: isTimeout ? 'REQUEST_TIMEOUT' : error.code === 'ECONNREFUSED' ? 'ECONNREFUSED' : 'NETWORK_ERROR',
+        title: isTimeout ? 'Request Timeout' : 'Server Unreachable',
+        detail: isTimeout
+          ? 'The request timed out. Please check your connection and try again.'
+          : SERVER_UNREACHABLE_MESSAGE,
         errors: [],
         isNetworkError: true,
       }
@@ -53,6 +70,21 @@ export function normalizeApiError(error: unknown): ApiError {
 
     const status = error.response.status
     const data = error.response.data as ProblemDetailShape | string | null | undefined
+
+    if (
+      error.code === 'ECONNREFUSED' ||
+      (isProxyUnreachableStatus(status) && !hasStructuredProblemDetail(data)) ||
+      (typeof data === 'string' && /ECONNREFUSED/i.test(data))
+    ) {
+      return {
+        status,
+        code: error.code === 'ECONNREFUSED' ? 'ECONNREFUSED' : `HTTP_${status}`,
+        title: 'Server Unreachable',
+        detail: SERVER_UNREACHABLE_MESSAGE,
+        errors: [],
+        isNetworkError: true,
+      }
+    }
 
     if (data && typeof data === 'object') {
       const code =
