@@ -58,7 +58,12 @@ public class RefreshTokenService implements SessionInvalidationPort {
         StringRedisTemplate redis = requireRedis();
         String rawToken = generateOpaqueToken();
         String hash = hashToken(rawToken);
-        storeActiveHash(redis, userId, hash);
+        try {
+            storeActiveHash(redis, userId, hash);
+        } catch (DataAccessException | io.lettuce.core.RedisException ex) {
+            log.warn("Failed to store issued refresh token in Redis ({})", ex.getClass().getSimpleName());
+            throw new ServiceUnavailableException("Session store temporarily unavailable");
+        }
         return rawToken;
     }
 
@@ -70,11 +75,17 @@ public class RefreshTokenService implements SessionInvalidationPort {
         String oldHash = hashToken(rawToken);
         long ttlSeconds = Duration.ofDays(authSettings.refreshTokenDays()).toSeconds();
 
-        String consumeResult = redisScripts.executeConsumeRefreshForRotation(
-                RedisKeys.refreshToken(oldHash),
-                RedisKeys.usedRefreshToken(oldHash),
-                ttlSeconds
-        );
+        final String consumeResult;
+        try {
+            consumeResult = redisScripts.executeConsumeRefreshForRotation(
+                    RedisKeys.refreshToken(oldHash),
+                    RedisKeys.usedRefreshToken(oldHash),
+                    ttlSeconds
+            );
+        } catch (DataAccessException | io.lettuce.core.RedisException | IllegalStateException ex) {
+            log.warn("Failed to rotate refresh token in Redis ({})", ex.getClass().getSimpleName());
+            throw new ServiceUnavailableException("Session store temporarily unavailable");
+        }
         if (consumeResult == null) {
             throw new UnauthorizedException("INVALID_REFRESH_TOKEN", "Invalid or expired refresh token");
         }
@@ -104,7 +115,12 @@ public class RefreshTokenService implements SessionInvalidationPort {
 
         String newRawToken = generateOpaqueToken();
         String newHash = hashToken(newRawToken);
-        storeActiveHash(redis, userId, newHash);
+        try {
+            storeActiveHash(redis, userId, newHash);
+        } catch (DataAccessException | io.lettuce.core.RedisException ex) {
+            log.warn("Failed to persist rotated refresh token in Redis for userId={} ({})", userId, ex.getClass().getSimpleName());
+            throw new ServiceUnavailableException("Session store temporarily unavailable");
+        }
         return new RotatedSession(userId, current.role(), current.authzVersion(), newRawToken);
     }
 
@@ -115,12 +131,22 @@ public class RefreshTokenService implements SessionInvalidationPort {
         StringRedisTemplate redis = requireRedis();
         String hash = hashToken(rawToken);
         String key = RedisKeys.refreshToken(hash);
-        String uidStr = redis.opsForValue().getAndDelete(key);
+        final String uidStr;
+        try {
+            uidStr = redis.opsForValue().getAndDelete(key);
+        } catch (DataAccessException | io.lettuce.core.RedisException ex) {
+            log.warn("Failed to revoke refresh token in Redis ({})", ex.getClass().getSimpleName());
+            throw new ServiceUnavailableException("Session store temporarily unavailable");
+        }
         if (uidStr == null) {
             return null;
         }
         long userId = Long.parseLong(uidStr);
-        redis.opsForSet().remove(RedisKeys.userTokens(userId), hash);
+        try {
+            redis.opsForSet().remove(RedisKeys.userTokens(userId), hash);
+        } catch (DataAccessException | io.lettuce.core.RedisException ex) {
+            log.warn("Failed to remove revoked refresh hash from user set for userId={}", userId);
+        }
         return userId;
     }
 

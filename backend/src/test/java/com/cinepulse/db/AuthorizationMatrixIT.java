@@ -106,6 +106,18 @@ class AuthorizationMatrixIT extends AbstractSpringFoundationIT {
         // Unknown or missing mappings fail the test immediately
         assertThat(actualKeys).containsExactlyInAnyOrderElementsOf(EXPECTED_ROUTES.keySet());
 
+        // Integration check: webhook path is the ONLY unauthenticated write path besides auth endpoints
+        for (RouteSpec spec : EXPECTED_ROUTES.values()) {
+            if (spec.access() == AccessLevel.PUBLIC && spec.method() != HttpMethod.GET) {
+                boolean isAuthWrite = spec.pattern().startsWith("/api/v1/users/")
+                        || spec.pattern().startsWith("/api/v1/mobile/auth/");
+                boolean isWebhookWrite = spec.pattern().equals("/api/v1/webhooks/whatsapp");
+                assertThat(isAuthWrite || isWebhookWrite)
+                        .as("Unexpected public non-GET endpoint: %s", spec.key())
+                        .isTrue();
+            }
+        }
+
         for (RouteSpec spec : EXPECTED_ROUTES.values()) {
             String concretePath = instantiatePathParams(spec.pattern());
 
@@ -164,6 +176,7 @@ class AuthorizationMatrixIT extends AbstractSpringFoundationIT {
     private static String instantiatePathParams(String pattern) {
         return pattern
                 .replace("{id}", "9999999")
+                .replace("{reviewId}", "9999999")
                 .replace("{cityId}", "9999999")
                 .replace("{movieId}", "9999999")
                 .replace("{theaterId}", "9999999")
@@ -285,7 +298,55 @@ class AuthorizationMatrixIT extends AbstractSpringFoundationIT {
 
                 // Bookings & Seat Holds (Prompt #10)
                 new RouteSpec(HttpMethod.POST, "/api/v1/bookings/hold", AccessLevel.AUTHENTICATED),
-                new RouteSpec(HttpMethod.PUT, "/api/v1/bookings/{id}/cancel-hold", AccessLevel.AUTHENTICATED)
+                new RouteSpec(HttpMethod.PUT, "/api/v1/bookings/{id}/cancel-hold", AccessLevel.AUTHENTICATED),
+
+                // Coupons, Offers & Simulated Payments (Prompt #11)
+                new RouteSpec(HttpMethod.GET, "/api/v1/offers", AccessLevel.PUBLIC),
+                new RouteSpec(HttpMethod.POST, "/api/v1/coupons/validate", AccessLevel.AUTHENTICATED),
+                new RouteSpec(HttpMethod.GET, "/api/v1/admin/coupons", AccessLevel.ADMIN),
+                new RouteSpec(HttpMethod.GET, "/api/v1/admin/coupons/{id}", AccessLevel.ADMIN),
+                new RouteSpec(HttpMethod.POST, "/api/v1/admin/coupons", AccessLevel.ADMIN),
+                new RouteSpec(HttpMethod.PUT, "/api/v1/admin/coupons/{id}", AccessLevel.ADMIN),
+                new RouteSpec(HttpMethod.DELETE, "/api/v1/admin/coupons/{id}", AccessLevel.ADMIN),
+                new RouteSpec(HttpMethod.POST, "/api/v1/payments/simulate", AccessLevel.AUTHENTICATED),
+                new RouteSpec(HttpMethod.GET, "/api/v1/payments/{id}", AccessLevel.AUTHENTICATED),
+
+                // Post-Payment Bookings, Cancellation, Tickets, Refunds & Show Cancel (Prompt #12)
+                new RouteSpec(HttpMethod.GET, "/api/v1/bookings/user/me", AccessLevel.AUTHENTICATED),
+                new RouteSpec(HttpMethod.GET, "/api/v1/bookings/{id}", AccessLevel.AUTHENTICATED),
+                new RouteSpec(HttpMethod.GET, "/api/v1/bookings/{id}/ticket", AccessLevel.AUTHENTICATED),
+                new RouteSpec(HttpMethod.PUT, "/api/v1/bookings/{id}/cancel", AccessLevel.AUTHENTICATED),
+                new RouteSpec(HttpMethod.GET, "/api/v1/admin/bookings", AccessLevel.ADMIN),
+                new RouteSpec(HttpMethod.PUT, "/api/v1/admin/bookings/{id}/cancel", AccessLevel.ADMIN),
+                new RouteSpec(HttpMethod.GET, "/api/v1/admin/refunds", AccessLevel.ADMIN),
+                new RouteSpec(HttpMethod.POST, "/api/v1/admin/refunds/{id}/retry", AccessLevel.ADMIN),
+                new RouteSpec(HttpMethod.POST, "/api/v1/admin/tickets/validate", AccessLevel.ADMIN),
+                new RouteSpec(HttpMethod.POST, "/api/v1/admin/tickets/manual-verify", AccessLevel.ADMIN),
+                new RouteSpec(HttpMethod.PUT, "/api/v1/admin/shows/{id}/cancel", AccessLevel.ADMIN),
+
+                // Customer Notifications (Prompt #13)
+                new RouteSpec(HttpMethod.GET, "/api/v1/notifications/me", AccessLevel.AUTHENTICATED),
+                new RouteSpec(HttpMethod.PATCH, "/api/v1/notifications/{id}/read", AccessLevel.AUTHENTICATED),
+
+                // Public Webhooks & Admin Notifications (Prompt #14)
+                new RouteSpec(HttpMethod.GET, "/api/v1/webhooks/whatsapp", AccessLevel.PUBLIC),
+                new RouteSpec(HttpMethod.POST, "/api/v1/webhooks/whatsapp", AccessLevel.PUBLIC),
+                new RouteSpec(HttpMethod.GET, "/api/v1/admin/notifications", AccessLevel.ADMIN),
+                new RouteSpec(HttpMethod.POST, "/api/v1/admin/notifications/{id}/retry", AccessLevel.ADMIN),
+
+                // Reviews, Admin Dashboard, Payments Monitor, Audit Logs & Reports (Prompt #15)
+                new RouteSpec(HttpMethod.GET, "/api/v1/movies/{id}/reviews", AccessLevel.PUBLIC),
+                new RouteSpec(HttpMethod.POST, "/api/v1/movies/{id}/reviews", AccessLevel.AUTHENTICATED),
+                new RouteSpec(HttpMethod.PUT, "/api/v1/movies/{id}/reviews/{reviewId}", AccessLevel.AUTHENTICATED),
+                new RouteSpec(HttpMethod.DELETE, "/api/v1/movies/{id}/reviews/{reviewId}", AccessLevel.AUTHENTICATED),
+                new RouteSpec(HttpMethod.GET, "/api/v1/admin/reviews", AccessLevel.ADMIN),
+                new RouteSpec(HttpMethod.DELETE, "/api/v1/admin/reviews/{id}", AccessLevel.ADMIN),
+                new RouteSpec(HttpMethod.GET, "/api/v1/admin/dashboard/stats", AccessLevel.ADMIN),
+                new RouteSpec(HttpMethod.GET, "/api/v1/admin/payments", AccessLevel.ADMIN),
+                new RouteSpec(HttpMethod.GET, "/api/v1/admin/audit-logs", AccessLevel.ADMIN),
+                new RouteSpec(HttpMethod.GET, "/api/v1/admin/reports/shows-revenue", AccessLevel.ADMIN),
+                new RouteSpec(HttpMethod.GET, "/api/v1/admin/reports/occupancy", AccessLevel.ADMIN),
+                new RouteSpec(HttpMethod.GET, "/api/v1/admin/reports/export", AccessLevel.ADMIN)
         };
         for (RouteSpec s : specs) {
             map.put(s.key(), s);

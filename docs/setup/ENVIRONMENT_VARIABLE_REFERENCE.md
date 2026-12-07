@@ -18,7 +18,7 @@
 
 Source templates: `infra/.env.example`, `infra/scripts/dev-env.ps1`, `infra/scripts/dev-env.sh`, `backend/src/main/resources/application.yml`.
 
-### 2.1 Active Now (Prompts #1–#5 / Docker Compose / Spring Boot `dev` Startup)
+### 2.1 Active for Local Compose & Spring Boot `dev` Startup (`dev-env.ps1` / `dev-env.sh`)
 
 | Variable | Loaded by `dev-env.ps1`? | Example / Dev Value | Consumed By |
 |---|---|---|---|
@@ -27,28 +27,31 @@ Source templates: `infra/.env.example`, `infra/scripts/dev-env.ps1`, `infra/scri
 | `DB_PASSWORD` | Yes *(from `app_password.txt`)* | `<generated 64-char hex>` | `application.yml` (`spring.datasource.password`) |
 | `FLYWAY_USER` | Yes | `cinepulse_migrator` | `application.yml` (`spring.flyway.user` — schema owner) |
 | `FLYWAY_PASSWORD` | Yes *(from `migrator_password.txt`)* | `<generated 64-char hex>` | `application.yml` (`spring.flyway.password`) |
-| `ROLE_MANAGER_DB_URL` | Yes | `jdbc:postgresql://127.0.0.1:5432/cinepulse_db` | Secondary DataSource / Prompt #6 role management (`fn_admin_change_user_role`) |
+| `ROLE_MANAGER_DB_URL` | Yes | `jdbc:postgresql://127.0.0.1:5432/cinepulse_db` | Secondary DataSource / `AdminRoleService` (`fn_admin_change_user_role`) |
 | `ROLE_MANAGER_DB_USER` | Yes | `cinepulse_role_manager` | Secondary role-manager role |
 | `ROLE_MANAGER_DB_PASSWORD` | Yes *(from `role_manager_password.txt`)* | `<generated 64-char hex>` | Secondary role-manager password |
-| `REDIS_HOST` | Yes | `127.0.0.1` *(or `localhost`)* | Redis 7 host (`application.yml` wiring scheduled in Prompt #6; until then override `SPRING_DATA_REDIS_HOST` if non-default) |
-| `REDIS_PORT` | Yes | `6379` | Redis 7 port (`SPRING_DATA_REDIS_PORT` override if non-default before Prompt #6) |
+| `REDIS_HOST` | Yes | `127.0.0.1` *(or `localhost`)* | `application.yml` (`spring.data.redis.host`) |
+| `REDIS_PORT` | Yes | `6379` | `application.yml` (`spring.data.redis.port`) |
+| `JWT_SECRET` | Yes *(from `jwt_secret.txt`)* | `<generated 64-char hex>` | `application.yml` (`cinepulse.security.jwt-secret`, >= 32 bytes) |
+| `REFRESH_TOKEN_PEPPER` | Yes *(from `refresh_token_pepper.txt`)* | `<generated 64-char hex>` | `application.yml` (`cinepulse.security.refresh-token-pepper`, >= 32 bytes) |
+| `APP_TICKET_HMAC_KEYS` | Yes *(from `ticket_hmac_key_1.txt`)* | `{"1":"<generated 64-char hex>"}` | `application.yml` (`cinepulse.security.ticket-hmac-keys`) |
+| `APP_TICKET_ACTIVE_KEY_VERSION` | Yes | `1` | `application.yml` (`cinepulse.security.ticket-active-key-version`) |
 | `SPRING_PROFILES_ACTIVE` | Optional CLI flag `-Dspring-boot.run.profiles=dev` | `dev` (or `prod`) | Selects `application-dev.yml` (`common` + `dev` Flyway locations) vs `application-prod.yml` (`common` only) |
 
-### 2.2 Placeholder Variables Defined for Prompt #6+ (`infra/.env.example`)
+### 2.2 Optional / Mode Override Variables (`infra/.env.example` & `application.yml`)
 
-These exist as commented or default placeholders in `infra/.env.example` and are **not** required to pass Prompts #1–#5 tests:
-
-| Variable | Placeholder / Default | Future Role (Prompt #6+) |
+| Variable | Default | Purpose |
 |---|---|---|
-| `PAYMENT_MODE` | `MOCK` | Safe payment simulation mode |
-| `WHATSAPP_MODE` | `MOCK` | Safe WhatsApp simulation mode |
-| `WHATSAPP_TEST_ENABLED` | `false` | Test webhook guard |
-| `WHATSAPP_LIVE_ENABLED` | `false` | Live WhatsApp guard |
+| `PAYMENT_MODE` | `MOCK` | Enforced `MOCK`-only payment simulation (`FailFastModeValidator`) |
+| `WHATSAPP_MODE` | `MOCK` | Safe WhatsApp simulation mode (`MOCK` or `TEST`) |
+| `WHATSAPP_TEST_ENABLED` | `false` | Meta developer sandbox guard |
+| `WHATSAPP_LIVE_ENABLED` | `false` | Permanently `false` (`FailFastModeValidator` fails if `true`) |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:5173,https://localhost,http://localhost` | Vite dev + Capacitor 8 Android WebView origins |
-| `JWT_SECRET` | *(commented, min 256-bit)* | Server-only JWT signing secret |
-| `REFRESH_TOKEN_PEPPER` | *(commented, min 256-bit)* | Server-only refresh-token pepper |
-| `APP_TICKET_HMAC_KEYS` | *(commented JSON map `{"1":""}`)* | Versioned HMAC keys for ticket QR verification |
-| `APP_TICKET_ACTIVE_KEY_VERSION` | `1` | Active ticket HMAC key version |
+| `HOLD_RATE_LIMIT_PER_MINUTE` | `20` | Customer `POST /bookings/hold` per-minute rate limit |
+| `HOLD_SWEEP_FIXED_DELAY_MS` | `30000` | `HoldExpiryScheduler` fixed delay (ms) |
+| `HOLD_SWEEP_BATCH_SIZE` | `100` | Batch size passed to `fn_release_expired_holds` |
+| `HOLD_SWEEP_ENABLED` | `true` | Enables/disables `HoldExpiryScheduler` |
+| `DB_POOL_SHED_THRESHOLD` | `0.85` | Hikari utilization ceiling before 503 shedding when `redisSeatLock` is OPEN |
 
 ---
 

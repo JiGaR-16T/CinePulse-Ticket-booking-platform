@@ -296,6 +296,16 @@ class CatalogAdminCrudIT extends AbstractSpringFoundationIT {
                 .andExpect(jsonPath("$.cast.length()").value(1))
                 .andExpect(jsonPath("$.cast[0].personName").value("Director X"));
 
+        // Admin movie listing allows size=50 and rejects size=51 (per spec / decisions.md)
+        mockMvc.perform(get("/api/v1/admin/movies?page=0&size=50")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/admin/movies?page=0&size=51")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_PAGINATION"));
+
         // Theater + Screen + Screen duplicate 409 + Format in use by show 409
         long theaterId = idOf(mockMvc.perform(post("/api/v1/admin/theaters")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
@@ -466,6 +476,6 @@ class CatalogAdminCrudIT extends AbstractSpringFoundationIT {
                         .content("{\"email\":\"" + email + "\",\"password\":\"Password123\"}"))
                 .andExpect(status().isOk())
                 .andReturn();
-        return jsonMapper.readTree(res.getResponse().getContentAsString()).get("accessToken").asText();
+        return jsonMapper.readTree(res.getResponse().getContentAsString()).get("accessToken").asString();
     }
 }

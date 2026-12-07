@@ -41,6 +41,7 @@ public abstract class AbstractPostgresIT {
         Path initScript = resolveInitScriptPath();
 
         POSTGRES = new PostgreSQLContainer("postgres:16-alpine")
+                .withCommand("postgres", "-c", "max_connections=300")
                 .withDatabaseName("cinepulse_db")
                 .withUsername("postgres")
                 .withPassword(POSTGRES_PASSWORD)

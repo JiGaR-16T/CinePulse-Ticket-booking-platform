@@ -47,6 +47,7 @@ import com.cinepulse.show.ShowDtos.TierPriceSummaryDto;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
 import org.springframework.context.annotation.Profile;
+import org.springframework.jdbc.core.BatchPreparedStatementSetter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -129,8 +130,7 @@ public class ShowService {
             CatalogCacheService cacheService,
             AuditService auditService,
             AppProperties appProperties,
-            Clock clock
-    ) {
+            Clock clock) {
         this.entityManager = entityManager;
         this.jdbcTemplate = jdbcTemplate;
         this.showRepository = showRepository;
@@ -229,13 +229,20 @@ public class ShowService {
             }
             jdbcTemplate.batchUpdate(
                     INSERT_SHOW_SEAT_SQL,
-                    rowsToInsert,
-                    rowsToInsert.size(),
-                    (PreparedStatement ps, SeatPriceRow row) -> {
-                        ps.setLong(1, row.showId());
-                        ps.setLong(2, row.seatId());
-                        ps.setLong(3, row.screenId());
-                        ps.setBigDecimal(4, row.price());
+                    new BatchPreparedStatementSetter() {
+                        @Override
+                        public void setValues(PreparedStatement ps, int i) throws java.sql.SQLException {
+                            SeatPriceRow row = rowsToInsert.get(i);
+                            ps.setLong(1, row.showId());
+                            ps.setLong(2, row.seatId());
+                            ps.setLong(3, row.screenId());
+                            ps.setBigDecimal(4, row.price());
+                        }
+
+                        @Override
+                        public int getBatchSize() {
+                            return rowsToInsert.size();
+                        }
                     }
             );
         }
@@ -269,8 +276,7 @@ public class ShowService {
             String fromParam,
             String toParam,
             int page,
-            int size
-    ) {
+            int size) {
         validatePagination(page, size);
         validatePositiveOptionalId(movieId, "movieId");
         validatePositiveOptionalId(theaterId, "theaterId");
@@ -426,8 +432,7 @@ public class ShowService {
             Long languageId,
             BigDecimal minPrice,
             BigDecimal maxPrice,
-            Boolean cancellableOnly
-    ) {
+            Boolean cancellableOnly) {
         if (movieId <= 0) {
             throw new BadRequestException("INVALID_PARAMETER", "movieId must be positive");
         }
@@ -541,8 +546,7 @@ public class ShowService {
                     (String) row[3],
                     timezone,
                     allowsCancellation,
-                    new ArrayList<>()
-            ));
+                    new ArrayList<>()));
 
             long showId = ((Number) row[6]).longValue();
             long screenId = ((Number) row[7]).longValue();
@@ -569,8 +573,7 @@ public class ShowService {
                     availableSeats,
                     totalSeats,
                     computeStatusColor(availableSeats, totalSeats, appProperties.show().fillingFastPercent()),
-                    tiersByShow.getOrDefault(showId, List.of())
-            ));
+                    tiersByShow.getOrDefault(showId, List.of())));
         }
 
         return grouped.values().stream()
@@ -581,8 +584,7 @@ public class ShowService {
                         t.address(),
                         t.timezone(),
                         t.allowsCancellation(),
-                        t.shows()
-                ))
+                        t.shows()))
                 .toList();
     }
 
@@ -651,8 +653,7 @@ public class ShowService {
                     ((Number) row[3]).intValue(),
                     (String) row[4],
                     toBigDecimal(row[5]),
-                    new ArrayList<>()
-            ));
+                    new ArrayList<>()));
 
             long showId = ((Number) row[6]).longValue();
             long screenId = ((Number) row[7]).longValue();
@@ -678,8 +679,7 @@ public class ShowService {
                     availableSeats,
                     totalSeats,
                     computeStatusColor(availableSeats, totalSeats, appProperties.show().fillingFastPercent()),
-                    tiersByShow.getOrDefault(showId, List.of())
-            ));
+                    tiersByShow.getOrDefault(showId, List.of())));
         }
 
         return grouped.values().stream()
@@ -690,8 +690,7 @@ public class ShowService {
                         m.durationMinutes(),
                         m.posterUrl(),
                         m.rating(),
-                        m.shows()
-                ))
+                        m.shows()))
                 .toList();
     }
 
@@ -778,8 +777,7 @@ public class ShowService {
             int displayOrder = ((Number) row[11]).intValue();
 
             EffectiveSeatStatus effectiveStatus = computeEffectiveSeatStatus(
-                    rawStatus, heldByUserId, holdExpiresAt, dbNow, callerUserId
-            );
+                    rawStatus, heldByUserId, holdExpiresAt, dbNow, callerUserId);
             if (effectiveStatus == EffectiveSeatStatus.AVAILABLE) {
                 availableSeats++;
             }
@@ -796,8 +794,7 @@ public class ShowService {
                         categoryName,
                         displayOrder,
                         acc.minPrice().min(price),
-                        acc.maxPrice().max(price)
-                );
+                        acc.maxPrice().max(price));
             });
             seatItems.add(new SeatLayoutItemDto(
                     seatId,
@@ -809,8 +806,7 @@ public class ShowService {
                     categoryName,
                     effectiveStatus,
                     price,
-                    screenId
-            ));
+                    screenId));
         }
 
         List<SeatTierDto> tiers = tierMap.values().stream()
@@ -854,8 +850,7 @@ public class ShowService {
                 List.copyOf(rowLabels),
                 maxColumns,
                 tiers,
-                seatItems
-        );
+                seatItems);
     }
 
     /**
@@ -881,6 +876,40 @@ public class ShowService {
     }
 
     /**
+     * Step 1 of idempotent show cancellation: locks the show row, marks {@code CANCELLED},
+     * writes an {@code ADMIN_SHOW_CANCEL} audit entry when transitioning from {@code SCHEDULED},
+     * and evicts catalog discovery caches post-commit.
+     */
+    @Transactional
+    public ShowStatus cancelShowHeaderAndEvictCache(long actorAdminId, long showId) {
+        if (showId <= 0) {
+            throw new BadRequestException("INVALID_SHOW_ID", "showId must be positive");
+        }
+        Show show = showRepository.findByIdForUpdate(showId)
+                .orElseThrow(() -> new NotFoundException("SHOW_NOT_FOUND", "Show not found"));
+        if (show.getStatus() == ShowStatus.COMPLETED) {
+            throw new ConflictException("SHOW_ALREADY_COMPLETED", "Completed show cannot be cancelled");
+        }
+        if (show.getStatus() == ShowStatus.SCHEDULED) {
+            show.markCancelled();
+            showRepository.saveAndFlush(show);
+            auditService.record(
+                    actorAdminId,
+                    "ADMIN_SHOW_CANCEL",
+                    "SHOW",
+                    show.getId(),
+                    Map.of(
+                            "showId", show.getId(),
+                            "previousStatus", ShowStatus.SCHEDULED.name(),
+                            "newStatus", ShowStatus.CANCELLED.name()
+                    )
+            );
+        }
+        cacheService.evictCatalogCachesAfterCommit();
+        return show.getStatus();
+    }
+
+    /**
      * Spec Section 9.3 effective seat status mapping:
      * AVAILABLE -> AVAILABLE;
      * HOLD with holdExpiresAt <= now -> AVAILABLE (auto-healed on display);
@@ -893,8 +922,7 @@ public class ShowService {
             Long heldByUserId,
             Instant holdExpiresAt,
             Instant referenceNow,
-            Long callerUserId
-    ) {
+            Long callerUserId) {
         return switch (rawStatus) {
             case AVAILABLE -> EffectiveSeatStatus.AVAILABLE;
             case BOOKED -> EffectiveSeatStatus.BOOKED;
@@ -911,9 +939,11 @@ public class ShowService {
     }
 
     /**
-     * Spec Section 4.11 availability bucket color without floating-point rounding drift:
+     * Spec Section 4.11 availability bucket color without floating-point rounding
+     * drift:
      * available == 0 (or total == 0) -> SOLD_OUT;
-     * available >= fillingFastPercent% of total (available * 100 >= total * fillingFastPercent) -> GREEN;
+     * available >= fillingFastPercent% of total (available * 100 >= total *
+     * fillingFastPercent) -> GREEN;
      * otherwise (0 < available < fillingFastPercent% of total) -> AMBER.
      */
     public static ShowAvailabilityColor computeStatusColor(int availableSeats, int totalSeats) {
@@ -923,8 +953,7 @@ public class ShowService {
     public static ShowAvailabilityColor computeStatusColor(
             int availableSeats,
             int totalSeats,
-            int fillingFastPercent
-    ) {
+            int fillingFastPercent) {
         if (totalSeats <= 0 || availableSeats <= 0) {
             return ShowAvailabilityColor.SOLD_OUT;
         }
@@ -950,21 +979,19 @@ public class ShowService {
         } catch (DateTimeParseException ex) {
             throw new BadRequestException(
                     "INVALID_START_TIME",
-                    "startAt must be a valid ISO-8601 date-time with or without timezone offset"
-            );
+                    "startAt must be a valid ISO-8601 date-time with or without timezone offset");
         }
         List<ZoneOffset> validOffsets = theaterZone.getRules().getValidOffsets(localDateTime);
         if (validOffsets.isEmpty()) {
             throw new BadRequestException(
                     "INVALID_LOCAL_TIME",
-                    "Local startAt does not exist in theater timezone " + theaterZone.getId()
-            );
+                    "Local startAt does not exist in theater timezone " + theaterZone.getId());
         }
         if (validOffsets.size() > 1) {
             throw new BadRequestException(
                     "AMBIGUOUS_LOCAL_TIME",
-                    "Local startAt is ambiguous in theater timezone " + theaterZone.getId() + "; provide an explicit offset"
-            );
+                    "Local startAt is ambiguous in theater timezone " + theaterZone.getId()
+                            + "; provide an explicit offset");
         }
         return localDateTime.atZone(theaterZone).toInstant();
     }
@@ -974,8 +1001,7 @@ public class ShowService {
         if (value < MIN_BUFFER_MINUTES || value > MAX_BUFFER_MINUTES) {
             throw new BadRequestException(
                     "INVALID_BUFFER_MINUTES",
-                    "bufferMinutes must be between " + MIN_BUFFER_MINUTES + " and " + MAX_BUFFER_MINUTES
-            );
+                    "bufferMinutes must be between " + MIN_BUFFER_MINUTES + " and " + MAX_BUFFER_MINUTES);
         }
         return value;
     }
@@ -1018,16 +1044,14 @@ public class ShowService {
                     .add(new TierPriceSummaryDto(
                             (String) row[1],
                             toBigDecimal(row[2]),
-                            toBigDecimal(row[3])
-                    ));
+                            toBigDecimal(row[3])));
         }
         return map;
     }
 
     private static AdminShowDto mapAdminShowRow(
             Object[] row,
-            Map<Long, List<TierPriceSummaryDto>> tiersByShow
-    ) {
+            Map<Long, List<TierPriceSummaryDto>> tiersByShow) {
         long showId = ((Number) row[0]).longValue();
         Instant startAtUtc = toInstant(row[1]);
         Instant endAt = toInstant(row[2]);
@@ -1040,7 +1064,8 @@ public class ShowService {
         ShowScreenRef screen = new ShowScreenRef(((Number) row[9]).longValue(), (String) row[10]);
         String timezone = (String) row[13];
         ShowTheaterRef theater = new ShowTheaterRef(((Number) row[11]).longValue(), (String) row[12], timezone);
-        ShowLanguageRef language = new ShowLanguageRef(((Number) row[14]).longValue(), (String) row[15], (String) row[16]);
+        ShowLanguageRef language = new ShowLanguageRef(((Number) row[14]).longValue(), (String) row[15],
+                (String) row[16]);
         ShowFormatRef format = new ShowFormatRef(((Number) row[17]).longValue(), (String) row[18], (String) row[19]);
 
         int totalSeats = ((Number) row[20]).intValue();
@@ -1068,8 +1093,7 @@ public class ShowService {
                 availableSeats,
                 heldSeats,
                 bookedSeats,
-                tiersByShow.getOrDefault(showId, List.of())
-        );
+                tiersByShow.getOrDefault(showId, List.of()));
     }
 
     private static void bindAdminShowParams(
@@ -1079,8 +1103,7 @@ public class ShowService {
             Long screenId,
             ShowStatus statusFilter,
             Instant from,
-            Instant to
-    ) {
+            Instant to) {
         if (movieId != null) {
             query.setParameter("movieId", movieId);
         }
@@ -1125,8 +1148,7 @@ public class ShowService {
         } catch (IllegalArgumentException ex) {
             throw new BadRequestException(
                     "INVALID_SHOW_STATUS",
-                    "status must be one of SCHEDULED, CANCELLED, COMPLETED"
-            );
+                    "status must be one of SCHEDULED, CANCELLED, COMPLETED");
         }
     }
 
@@ -1139,8 +1161,7 @@ public class ShowService {
         } catch (DateTimeParseException ex) {
             throw new BadRequestException(
                     "INVALID_DATE_TIME",
-                    paramName + " must be a valid ISO-8601 timestamp with timezone offset"
-            );
+                    paramName + " must be a valid ISO-8601 timestamp with timezone offset");
         }
     }
 
@@ -1201,8 +1222,7 @@ public class ShowService {
             String address,
             String timezone,
             boolean allowsCancellation,
-            List<PublicShowSummaryDto> shows
-    ) {
+            List<PublicShowSummaryDto> shows) {
     }
 
     private record MovieAccumulator(
@@ -1212,8 +1232,7 @@ public class ShowService {
             Integer durationMinutes,
             String posterUrl,
             BigDecimal rating,
-            List<PublicShowSummaryDto> shows
-    ) {
+            List<PublicShowSummaryDto> shows) {
     }
 
     private record TierAccumulator(
@@ -1221,7 +1240,6 @@ public class ShowService {
             String name,
             int displayOrder,
             BigDecimal minPrice,
-            BigDecimal maxPrice
-    ) {
+            BigDecimal maxPrice) {
     }
 }

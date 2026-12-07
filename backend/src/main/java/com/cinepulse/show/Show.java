@@ -132,4 +132,8 @@ public class Show {
     public ShowStatus getStatus() {
         return status;
     }
+
+    public void markCancelled() {
+        this.status = ShowStatus.CANCELLED;
+    }
 }

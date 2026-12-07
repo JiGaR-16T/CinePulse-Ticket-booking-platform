@@ -1,6 +1,8 @@
 package com.cinepulse.show;
 
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -18,4 +20,8 @@ public interface ShowRepository extends JpaRepository<Show, Long> {
             WHERE sh.id = :id
             """)
     Optional<Show> findByIdWithRelations(@Param("id") Long id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT sh FROM Show sh WHERE sh.id = :id")
+    Optional<Show> findByIdForUpdate(@Param("id") Long id);
 }

@@ -4,6 +4,7 @@ import com.cinepulse.common.AuthenticatedUser;
 import com.cinepulse.common.PageResponse;
 import com.cinepulse.show.ShowDtos.AdminShowDto;
 import com.cinepulse.show.ShowDtos.CreateShowRequest;
+import com.cinepulse.show.ShowDtos.ShowCancelResponse;
 import jakarta.validation.Valid;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
@@ -13,14 +14,14 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Administrative show scheduling and inventory inspection endpoints ({@code ROLE_ADMIN}).
- * Show cancellation is deferred until {@code RefundService} is built in a later prompt.
+ * Administrative show scheduling, cancellation, and inventory inspection endpoints ({@code ROLE_ADMIN}).
  */
 @RestController
 @RequestMapping("/api/v1/admin/shows")
@@ -29,9 +30,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminShowController {
 
     private final ShowService showService;
+    private final ShowCancellationPort showCancellationPort;
 
-    public AdminShowController(ShowService showService) {
+    public AdminShowController(ShowService showService, ShowCancellationPort showCancellationPort) {
         this.showService = showService;
+        this.showCancellationPort = showCancellationPort;
     }
 
     @PostMapping
@@ -62,5 +65,13 @@ public class AdminShowController {
     @GetMapping("/{id}")
     public ResponseEntity<AdminShowDto> getShow(@PathVariable("id") long id) {
         return ResponseEntity.ok(showService.getAdminShow(id));
+    }
+
+    @PutMapping("/{id}/cancel")
+    public ResponseEntity<ShowCancelResponse> cancelShow(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable("id") long id
+    ) {
+        return ResponseEntity.ok(showCancellationPort.cancelShow(actor.uid(), id));
     }
 }

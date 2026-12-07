@@ -70,8 +70,7 @@ public class MovieService {
             MovieFormatRepository movieFormatRepository,
             MovieCastRepository movieCastRepository,
             CatalogCacheService cacheService,
-            AuditService auditService
-    ) {
+            AuditService auditService) {
         this.entityManager = entityManager;
         this.movieRepository = movieRepository;
         this.genreRepository = genreRepository;
@@ -96,8 +95,7 @@ public class MovieService {
             BigDecimal minRating,
             String sortParam,
             int page,
-            int size
-    ) {
+            int size) {
         CatalogValidation.validatePagination(page, size, CatalogValidation.MAX_MOVIE_FILTER_PAGE_SIZE);
         validatePositiveOptionalId(cityId, "cityId");
         validatePositiveOptionalId(genreId, "genreId");
@@ -127,9 +125,7 @@ public class MovieService {
                     cityId,
                     page,
                     () -> executeMovieFilterQuery(
-                            cityId, statusFilter, null, null, null, null, null, sortOption, page, size
-                    )
-            );
+                            cityId, statusFilter, null, null, null, null, null, sortOption, page, size));
         }
 
         return executeMovieFilterQuery(
@@ -142,8 +138,7 @@ public class MovieService {
                 minRating,
                 sortOption,
                 page,
-                size
-        );
+                size);
     }
 
     @Transactional(readOnly = true)
@@ -153,13 +148,13 @@ public class MovieService {
         String cityScopeClause = cityId != null ? "AND t.city_id = :cityId" : "";
         String tzCte = cityId != null
                 ? """
-                  SELECT COALESCE(
-                    (SELECT t.timezone FROM public.theaters t
-                     WHERE t.city_id = :cityId AND t.is_active = TRUE
-                     ORDER BY t.id ASC LIMIT 1),
-                    'Asia/Kolkata'
-                  ) AS tz
-                  """
+                        SELECT COALESCE(
+                          (SELECT t.timezone FROM public.theaters t
+                           WHERE t.city_id = :cityId AND t.is_active = TRUE
+                           ORDER BY t.id ASC LIMIT 1),
+                          'Asia/Kolkata'
+                        ) AS tz
+                        """
                 : "SELECT 'Asia/Kolkata'::varchar AS tz";
 
         String sql = """
@@ -225,19 +220,19 @@ public class MovieService {
                 languagesByMovie.getOrDefault(movieId, List.of()),
                 formatsByMovie.getOrDefault(movieId, List.of()),
                 genresByMovie.getOrDefault(movieId, List.of()),
-                cast
-        );
+                cast);
     }
 
     @Transactional(readOnly = true)
     public PageResponse<AdminMovieDto> listAdminMovies(String search, int page, int size) {
-        CatalogValidation.validatePagination(page, size, CatalogValidation.MAX_MOVIE_FILTER_PAGE_SIZE);
+        CatalogValidation.validatePagination(page, size);
         Sort sort = Sort.by(Sort.Order.desc("id"));
         String pattern = CatalogValidation.toLowerLikePattern(search);
         Page<Movie> result = movieRepository.searchAdmin(pattern, PageRequest.of(page, size, sort));
         List<Movie> movies = result.getContent();
         if (movies.isEmpty()) {
-            return new PageResponse<>(List.of(), page, size, result.getTotalElements(), result.getTotalPages(), result.isLast());
+            return new PageResponse<>(List.of(), page, size, result.getTotalElements(), result.getTotalPages(),
+                    result.isLast());
         }
 
         List<Long> movieIds = movies.stream().map(Movie::getId).toList();
@@ -252,10 +247,10 @@ public class MovieService {
                         genresMap.getOrDefault(m.getId(), List.of()),
                         languagesMap.getOrDefault(m.getId(), List.of()),
                         formatsMap.getOrDefault(m.getId(), List.of()),
-                        castMap.getOrDefault(m.getId(), List.of())
-                ))
+                        castMap.getOrDefault(m.getId(), List.of())))
                 .toList();
-        return new PageResponse<>(content, page, size, result.getTotalElements(), result.getTotalPages(), result.isLast());
+        return new PageResponse<>(content, page, size, result.getTotalElements(), result.getTotalPages(),
+                result.isLast());
     }
 
     @Transactional(readOnly = true)
@@ -267,8 +262,7 @@ public class MovieService {
                 loadAdminGenres(ids).getOrDefault(id, List.of()),
                 loadAdminLanguages(ids).getOrDefault(id, List.of()),
                 loadAdminFormats(ids).getOrDefault(id, List.of()),
-                loadCastByMovieIds(ids).getOrDefault(id, List.of())
-        );
+                loadCastByMovieIds(ids).getOrDefault(id, List.of()));
     }
 
     @Transactional
@@ -284,8 +278,7 @@ public class MovieService {
                 req.releaseDate(),
                 lookups.posterUrl(),
                 lookups.trailerUrl(),
-                req.isActive() == null || req.isActive()
-        );
+                req.isActive() == null || req.isActive());
         Movie saved = movieRepository.saveAndFlush(movie);
         saveAssociations(saved, lookups.genres(), lookups.languages(), lookups.formats(), req.cast());
         auditService.record(
@@ -293,8 +286,7 @@ public class MovieService {
                 "ADMIN_MOVIE_CREATE",
                 "movies",
                 saved.getId(),
-                Map.of("title", saved.getTitle(), "isActive", saved.isActive())
-        );
+                Map.of("title", saved.getTitle(), "isActive", saved.isActive()));
         cacheService.evictCatalogCachesAfterCommit();
         return getAdminMovie(saved.getId());
     }
@@ -311,8 +303,7 @@ public class MovieService {
                 req.releaseDate(),
                 lookups.posterUrl(),
                 lookups.trailerUrl(),
-                req.isActive() == null || req.isActive()
-        );
+                req.isActive() == null || req.isActive());
         movieRepository.flush();
 
         movieGenreRepository.deleteByMovieId(id);
@@ -327,8 +318,7 @@ public class MovieService {
                 "ADMIN_MOVIE_UPDATE",
                 "movies",
                 movie.getId(),
-                Map.of("title", movie.getTitle(), "isActive", movie.isActive())
-        );
+                Map.of("title", movie.getTitle(), "isActive", movie.isActive()));
         cacheService.evictCatalogCachesAfterCommit();
         return getAdminMovie(movie.getId());
     }
@@ -343,8 +333,7 @@ public class MovieService {
                 "ADMIN_MOVIE_DELETE",
                 "movies",
                 id,
-                Map.of("title", movie.getTitle())
-        );
+                Map.of("title", movie.getTitle()));
         cacheService.evictCatalogCachesAfterCommit();
     }
 
@@ -358,17 +347,19 @@ public class MovieService {
             BigDecimal minRating,
             MovieSortOption sortOption,
             int page,
-            int size
-    ) {
+            int size) {
         StringBuilder predicates = new StringBuilder();
         if (genreId != null) {
-            predicates.append(" AND EXISTS (SELECT 1 FROM public.movie_genres mg WHERE mg.movie_id = m.id AND mg.genre_id = :genreId)");
+            predicates.append(
+                    " AND EXISTS (SELECT 1 FROM public.movie_genres mg WHERE mg.movie_id = m.id AND mg.genre_id = :genreId)");
         }
         if (languageId != null) {
-            predicates.append(" AND EXISTS (SELECT 1 FROM public.movie_languages ml WHERE ml.movie_id = m.id AND ml.language_id = :languageId)");
+            predicates.append(
+                    " AND EXISTS (SELECT 1 FROM public.movie_languages ml WHERE ml.movie_id = m.id AND ml.language_id = :languageId)");
         }
         if (formatId != null) {
-            predicates.append(" AND EXISTS (SELECT 1 FROM public.movie_formats mf WHERE mf.movie_id = m.id AND mf.format_id = :formatId)");
+            predicates.append(
+                    " AND EXISTS (SELECT 1 FROM public.movie_formats mf WHERE mf.movie_id = m.id AND mf.format_id = :formatId)");
         }
         if (titlePattern != null) {
             predicates.append(" AND m.title ILIKE :titlePattern ESCAPE '\\'");
@@ -380,13 +371,13 @@ public class MovieService {
         String cityScopeClause = cityId != null ? "AND t.city_id = :cityId" : "";
         String tzCte = cityId != null
                 ? """
-                  SELECT COALESCE(
-                    (SELECT t.timezone FROM public.theaters t
-                     WHERE t.city_id = :cityId AND t.is_active = TRUE
-                     ORDER BY t.id ASC LIMIT 1),
-                    'Asia/Kolkata'
-                  ) AS tz
-                  """
+                        SELECT COALESCE(
+                          (SELECT t.timezone FROM public.theaters t
+                           WHERE t.city_id = :cityId AND t.is_active = TRUE
+                           ORDER BY t.id ASC LIMIT 1),
+                          'Asia/Kolkata'
+                        ) AS tz
+                        """
                 : "SELECT 'Asia/Kolkata'::varchar AS tz";
 
         String statusWhere = statusFilter == MovieStatusFilter.ALL
@@ -451,7 +442,8 @@ public class MovieService {
             if (page > 0) {
                 String countSql = baseCte + " SELECT COUNT(*) FROM candidates " + statusWhere;
                 Query countQuery = entityManager.createNativeQuery(countSql);
-                bindFilterParameters(countQuery, cityId, statusFilter, genreId, languageId, formatId, titlePattern, minRating);
+                bindFilterParameters(countQuery, cityId, statusFilter, genreId, languageId, formatId, titlePattern,
+                        minRating);
                 totalElements = ((Number) countQuery.getSingleResult()).longValue();
             }
             int totalPages = totalElements == 0 ? 0 : (int) Math.ceil((double) totalElements / size);
@@ -487,8 +479,7 @@ public class MovieService {
                     DerivedMovieStatus.valueOf((String) row[8]),
                     languagesMap.getOrDefault(id, List.of()),
                     formatsMap.getOrDefault(id, List.of()),
-                    genresMap.getOrDefault(id, List.of())
-            ));
+                    genresMap.getOrDefault(id, List.of())));
         }
         return new PageResponse<>(content, page, size, totalElements, totalPages, last);
     }
@@ -501,8 +492,7 @@ public class MovieService {
             Long languageId,
             Long formatId,
             String titlePattern,
-            BigDecimal minRating
-    ) {
+            BigDecimal minRating) {
         if (cityId != null) {
             query.setParameter("cityId", cityId);
         }
@@ -563,8 +553,7 @@ public class MovieService {
             List<Genre> genres,
             List<Language> languages,
             List<Format> formats,
-            List<MovieCastRequest> castRequests
-    ) {
+            List<MovieCastRequest> castRequests) {
         if (!genres.isEmpty()) {
             movieGenreRepository.saveAll(genres.stream().map(g -> new MovieGenre(movie, g)).toList());
         }
@@ -584,8 +573,7 @@ public class MovieService {
                         item.personName(),
                         item.roleType(),
                         item.characterName(),
-                        order
-                ));
+                        order));
             }
             movieCastRepository.saveAll(castEntities);
         }
@@ -665,8 +653,7 @@ public class MovieService {
         } catch (IllegalArgumentException ex) {
             throw new BadRequestException(
                     "INVALID_STATUS_FILTER",
-                    "status must be one of NOW_SHOWING, COMING_SOON, ALL"
-            );
+                    "status must be one of NOW_SHOWING, COMING_SOON, ALL");
         }
     }
 
@@ -679,8 +666,7 @@ public class MovieService {
         } catch (IllegalArgumentException ex) {
             throw new BadRequestException(
                     "INVALID_SORT_OPTION",
-                    "sort must be one of POPULARITY, RATING_DESC, RELEASE_DESC"
-            );
+                    "sort must be one of POPULARITY, RATING_DESC, RELEASE_DESC");
         }
     }
 
@@ -718,8 +704,7 @@ public class MovieService {
                 mc.getPersonName(),
                 mc.getRoleType(),
                 mc.getCharacterName(),
-                mc.getDisplayOrder()
-        );
+                mc.getDisplayOrder());
     }
 
     private static AdminMovieDto toAdminDto(
@@ -727,8 +712,7 @@ public class MovieService {
             List<GenreDto> genres,
             List<LanguageDto> languages,
             List<FormatDto> formats,
-            List<MovieCastDto> cast
-    ) {
+            List<MovieCastDto> cast) {
         return new AdminMovieDto(
                 m.getId(),
                 m.getTitle(),
@@ -744,8 +728,7 @@ public class MovieService {
                 genres,
                 languages,
                 formats,
-                cast
-        );
+                cast);
     }
 
     private record ValidatedLookups(
@@ -753,7 +736,6 @@ public class MovieService {
             List<Language> languages,
             List<Format> formats,
             String posterUrl,
-            String trailerUrl
-    ) {
+            String trailerUrl) {
     }
 }

@@ -90,21 +90,134 @@ public record AppProperties(
             @DefaultValue("") String appSecret,
             @DefaultValue("false") boolean useTemplate,
             @DefaultValue("cinepulse_booking_confirmed_v1") @NotBlank String templateName,
-            @DefaultValue("5000") @Min(500) @Max(60000) int connectTimeoutMs,
-            @DefaultValue("20000") @Min(1000) @Max(120000) int readTimeoutMs,
-            @DefaultValue("120") @Min(10) @Max(600) int outboxLeaseSeconds
+            @DefaultValue("5000") @Min(100) @Max(60000) int connectTimeoutMs,
+            @DefaultValue("20000") @Min(100) @Max(120000) int readTimeoutMs,
+            @DefaultValue("120") @Min(1) @Max(600) int outboxLeaseSeconds,
+            @DefaultValue("10000") @Min(100) @Max(60000) int writeTimeoutMs,
+            @DefaultValue("https://graph.facebook.com") @NotBlank String graphBaseUrl,
+            @DefaultValue("true") boolean workerEnabled,
+            @DefaultValue("5000") @Min(50) @Max(600000) long workerFixedDelayMs,
+            @DefaultValue("10") @Min(1) @Max(100) int workerBatchSize,
+            @DefaultValue("true") boolean leaseRecoveryEnabled,
+            @DefaultValue("30000") @Min(50) @Max(600000) long leaseRecoveryFixedDelayMs,
+            @DefaultValue({"1", "5", "15"}) @NotNull List<Integer> retryBackoffMinutes,
+            @DefaultValue("262144") @Min(1024) @Max(2097152) int webhookMaxBodyBytes,
+            @DefaultValue("120") @Min(1) @Max(10000) int webhookRateLimitPerMinute
     ) {
+        @ConstructorBinding
+        public Whatsapp {
+            retryBackoffMinutes = retryBackoffMinutes == null || retryBackoffMinutes.isEmpty()
+                    ? List.of(1, 5, 15)
+                    : List.copyOf(retryBackoffMinutes);
+        }
+
+        public Whatsapp(
+                String mode,
+                boolean testEnabled,
+                boolean liveEnabled,
+                String graphApiVersion,
+                String phoneNumberId,
+                String accessToken,
+                String verifyToken,
+                String appSecret,
+                boolean useTemplate,
+                String templateName,
+                int connectTimeoutMs,
+                int readTimeoutMs,
+                int outboxLeaseSeconds
+        ) {
+            this(
+                    mode,
+                    testEnabled,
+                    liveEnabled,
+                    graphApiVersion,
+                    phoneNumberId,
+                    accessToken,
+                    verifyToken,
+                    appSecret,
+                    useTemplate,
+                    templateName,
+                    connectTimeoutMs,
+                    readTimeoutMs,
+                    outboxLeaseSeconds,
+                    10000,
+                    "https://graph.facebook.com",
+                    true,
+                    5000L,
+                    10,
+                    true,
+                    30000L,
+                    List.of(1, 5, 15),
+                    262144,
+                    120
+            );
+        }
+
+        public Whatsapp(
+                String mode,
+                boolean testEnabled,
+                boolean liveEnabled,
+                String graphApiVersion,
+                String phoneNumberId,
+                String accessToken,
+                String verifyToken,
+                String appSecret,
+                boolean useTemplate,
+                String templateName,
+                int connectTimeoutMs,
+                int readTimeoutMs,
+                int outboxLeaseSeconds,
+                int writeTimeoutMs,
+                String graphBaseUrl,
+                boolean workerEnabled,
+                long workerFixedDelayMs,
+                int workerBatchSize,
+                boolean leaseRecoveryEnabled,
+                long leaseRecoveryFixedDelayMs,
+                List<Integer> retryBackoffMinutes
+        ) {
+            this(
+                    mode,
+                    testEnabled,
+                    liveEnabled,
+                    graphApiVersion,
+                    phoneNumberId,
+                    accessToken,
+                    verifyToken,
+                    appSecret,
+                    useTemplate,
+                    templateName,
+                    connectTimeoutMs,
+                    readTimeoutMs,
+                    outboxLeaseSeconds,
+                    writeTimeoutMs,
+                    graphBaseUrl,
+                    workerEnabled,
+                    workerFixedDelayMs,
+                    workerBatchSize,
+                    leaseRecoveryEnabled,
+                    leaseRecoveryFixedDelayMs,
+                    retryBackoffMinutes,
+                    262144,
+                    120
+            );
+        }
+
         @Override
         public String toString() {
             return "Whatsapp[mode=" + mode
                     + ", testEnabled=" + testEnabled
                     + ", liveEnabled=" + liveEnabled
                     + ", graphApiVersion=" + graphApiVersion
+                    + ", graphBaseUrl=" + graphBaseUrl
                     + ", useTemplate=" + useTemplate
                     + ", templateName=" + templateName
                     + ", connectTimeoutMs=" + connectTimeoutMs
+                    + ", writeTimeoutMs=" + writeTimeoutMs
                     + ", readTimeoutMs=" + readTimeoutMs
                     + ", outboxLeaseSeconds=" + outboxLeaseSeconds
+                    + ", workerEnabled=" + workerEnabled
+                    + ", leaseRecoveryEnabled=" + leaseRecoveryEnabled
                     + ", credentials=[REDACTED]]";
         }
     }

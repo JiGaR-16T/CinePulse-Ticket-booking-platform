@@ -11,6 +11,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.http.MediaType;
 import org.springframework.orm.jpa.JpaSystemException;
 import org.springframework.test.context.ActiveProfiles;
@@ -138,6 +139,11 @@ class ErrorModelWebMvcTest {
             );
         }
 
+        @GetMapping("/test/errors/redis-down")
+        void redisDown() {
+            throw new RedisConnectionFailureException("Unable to connect to redis://127.0.0.1:6379");
+        }
+
         @GetMapping("/test/errors/runtime")
         void runtime() {
             throw new RuntimeException("SENSITIVE_DB_SQL_LEAK SELECT * FROM users");
@@ -237,6 +243,15 @@ class ErrorModelWebMvcTest {
                 .andExpect(jsonPath("$.code").value("BUSINESS_RULE_CONFLICT"))
                 .andExpect(jsonPath("$.detail").value("Booking confirmation requires a settled successful payment"))
                 .andExpect(content().string(not(containsString("booking 99"))));
+    }
+
+    @Test
+    void redisConnectionFailuresMapTo503WithoutConnectionDetails() throws Exception {
+        mockMvc.perform(get("/test/errors/redis-down"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"))
+                .andExpect(content().string(not(containsString("6379"))));
     }
 
     @Test

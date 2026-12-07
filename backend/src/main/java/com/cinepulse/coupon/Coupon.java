@@ -63,6 +63,59 @@ public class Coupon {
     protected Coupon() {
     }
 
+    public Coupon(
+            String code,
+            String description,
+            DiscountType discountType,
+            BigDecimal discountValue,
+            BigDecimal maxDiscount,
+            BigDecimal minOrderAmount,
+            Instant validFrom,
+            Instant validUntil,
+            Integer usageLimit,
+            Integer maxUsesPerUser,
+            boolean active
+    ) {
+        this.code = code;
+        this.description = description;
+        this.discountType = discountType;
+        this.discountValue = discountValue;
+        this.maxDiscount = maxDiscount;
+        this.minOrderAmount = minOrderAmount;
+        this.validFrom = validFrom;
+        this.validUntil = validUntil;
+        this.usageLimit = usageLimit;
+        this.usedCount = 0;
+        this.maxUsesPerUser = maxUsesPerUser;
+        this.active = active;
+    }
+
+    public void updateDetails(
+            String code,
+            String description,
+            DiscountType discountType,
+            BigDecimal discountValue,
+            BigDecimal maxDiscount,
+            BigDecimal minOrderAmount,
+            Instant validFrom,
+            Instant validUntil,
+            Integer usageLimit,
+            Integer maxUsesPerUser,
+            boolean active
+    ) {
+        this.code = code;
+        this.description = description;
+        this.discountType = discountType;
+        this.discountValue = discountValue;
+        this.maxDiscount = maxDiscount;
+        this.minOrderAmount = minOrderAmount;
+        this.validFrom = validFrom;
+        this.validUntil = validUntil;
+        this.usageLimit = usageLimit;
+        this.maxUsesPerUser = maxUsesPerUser;
+        this.active = active;
+    }
+
     public Long getId() {
         return id;
     }

@@ -20,7 +20,8 @@ import java.time.Instant;
 
 /**
  * Per-show seat inventory mapped to {@code public.show_seats}.
- * Per V1 K1 column grants, {@code show_id}, {@code seat_id}, and {@code screen_id} are non-updatable.
+ * Per V1 K1 column grants, {@code show_id}, {@code seat_id}, and
+ * {@code screen_id} are non-updatable.
  */
 @Entity
 @Table(name = "show_seats")

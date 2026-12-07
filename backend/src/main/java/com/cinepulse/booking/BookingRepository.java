@@ -61,4 +61,34 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
             @Param("seatIds") Collection<Long> seatIds,
             @Param("dbNow") Instant dbNow
     );
+
+    @Query("""
+            SELECT b
+            FROM Booking b
+            JOIN FETCH b.user u
+            JOIN FETCH b.show sh
+            JOIN FETCH sh.movie m
+            JOIN FETCH sh.screen sc
+            JOIN FETCH sc.theater t
+            JOIN FETCH sh.language l
+            JOIN FETCH sh.format f
+            LEFT JOIN FETCH b.coupon c
+            WHERE b.id = :id
+            """)
+    Optional<Booking> findDetailedById(@Param("id") Long id);
+
+    @Query("""
+            SELECT b.id
+            FROM Booking b
+            WHERE b.show.id = :showId
+              AND b.status IN :statuses
+            ORDER BY b.id ASC
+            """)
+    List<Long> findIdsByShowIdAndStatusInOrderByIdAsc(
+            @Param("showId") Long showId,
+            @Param("statuses") Collection<BookingStatus> statuses
+    );
+
+    @Query("SELECT b.id FROM Booking b WHERE UPPER(b.bookingReference) = UPPER(:bookingReference)")
+    Optional<Long> findIdByBookingReferenceIgnoreCase(@Param("bookingReference") String bookingReference);
 }

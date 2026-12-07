@@ -68,6 +68,37 @@ public class Refund {
     protected Refund() {
     }
 
+    public Refund(
+            Payment payment,
+            Booking booking,
+            BigDecimal amount,
+            String reason,
+            String refundRef,
+            User initiatedByUser,
+            Instant createdAt
+    ) {
+        this.payment = payment;
+        this.booking = booking;
+        this.refundMode = PaymentMode.MOCK;
+        this.amount = amount;
+        this.refundStatus = RefundStatus.INITIATED;
+        this.reason = reason;
+        this.refundRef = refundRef;
+        this.initiatedByUser = initiatedByUser;
+        this.createdAt = createdAt;
+        this.completedAt = null;
+    }
+
+    public void markProcessed(Instant completedAt) {
+        this.refundStatus = RefundStatus.PROCESSED;
+        this.completedAt = completedAt;
+    }
+
+    public void markFailed() {
+        this.refundStatus = RefundStatus.FAILED;
+        this.completedAt = null;
+    }
+
     public Long getId() {
         return id;
     }

@@ -183,6 +183,8 @@ class AuthWebCookieAndCsrfIT extends AbstractSpringFoundationIT {
         Cookie xsrfCookie1 = loginResult.getResponse().getCookie(AuthController.XSRF_COOKIE_NAME);
         assertThat(refreshCookie1).isNotNull();
         assertThat(xsrfCookie1).isNotNull();
+        JsonNode loginJson = jsonMapper.readTree(loginResult.getResponse().getContentAsString());
+        assertThat(loginJson.get("csrfToken").asString()).isEqualTo(xsrfCookie1.getValue());
 
         // Missing XSRF header -> 403
         mockMvc.perform(post("/api/v1/users/refresh")
@@ -226,6 +228,8 @@ class AuthWebCookieAndCsrfIT extends AbstractSpringFoundationIT {
         assertThat(refreshCookie2).isNotNull();
         assertThat(refreshCookie2.getValue()).isNotEqualTo(refreshCookie1.getValue());
         assertThat(xsrfCookie2).isNotNull();
+        JsonNode refreshJson = jsonMapper.readTree(refreshResult.getResponse().getContentAsString());
+        assertThat(refreshJson.get("csrfToken").asString()).isEqualTo(xsrfCookie2.getValue());
 
         // Replay of OLD token -> 401 and revokes entire family (so refreshCookie2 is also rejected!)
         mockMvc.perform(post("/api/v1/users/refresh")

@@ -22,6 +22,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.lang.reflect.Method;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -106,8 +107,10 @@ class BookingHoldAndSchedulerIT extends AbstractSpringFoundationIT {
 
         JsonNode singleJson = jsonMapper.readTree(singleRes.getResponse().getContentAsString());
         long booking1Id = singleJson.get("bookingId").asLong();
-        Instant created1 = Instant.parse(singleJson.get("createdAt").asText());
-        Instant expires1 = Instant.parse(singleJson.get("holdExpiresAt").asText());
+        Instant created1 = Instant.parse(singleJson.get("createdAt").asString());
+        Instant expires1 = Instant.parse(singleJson.get("holdExpiresAt").asString());
+        Instant server1 = Instant.parse(singleJson.get("serverTime").asString());
+        assertThat(server1).isAfterOrEqualTo(created1).isBefore(expires1);
         assertThat(ChronoUnit.SECONDS.between(created1, expires1)).isBetween(595L, 605L);
 
         // Verify PostgreSQL tables & append-only status history
@@ -290,8 +293,15 @@ class BookingHoldAndSchedulerIT extends AbstractSpringFoundationIT {
                         .content(holdJson(show1.showId(), List.of(show1.seatIds().get(0)))))
                 .andExpect(status().isOk())
                 .andReturn();
-        assertThat(jsonMapper.readTree(replay.getResponse().getContentAsString()))
-                .isEqualTo(jsonMapper.readTree(firstBody));
+        JsonNode firstTree = jsonMapper.readTree(firstBody);
+        JsonNode replayTree = jsonMapper.readTree(replay.getResponse().getContentAsString());
+        assertThat(Instant.parse(replayTree.get("serverTime").asString()))
+                .isAfterOrEqualTo(Instant.parse(firstTree.get("serverTime").asString()));
+        var firstComparable = ((tools.jackson.databind.node.ObjectNode) firstTree).deepCopy();
+        firstComparable.remove("serverTime");
+        var replayComparable = ((tools.jackson.databind.node.ObjectNode) replayTree).deepCopy();
+        replayComparable.remove("serverTime");
+        assertThat(replayComparable).isEqualTo(firstComparable);
 
         // Reuse by different user -> 409 IDEMPOTENCY_KEY_REUSED
         mockMvc.perform(post("/api/v1/bookings/hold")
@@ -331,7 +341,7 @@ class BookingHoldAndSchedulerIT extends AbstractSpringFoundationIT {
 
         // Edge 2: seat[1] already held in Redis by external token -> [0, 1, 2] fails 409 and cleans [0]
         String foreignKey1 = RedisKeys.holdSeat(show.showId(), show.seatIds().get(1));
-        stringRedisTemplate.opsForValue().set(foreignKey1, "99999:" + UUID.randomUUID(), 600, TimeUnit.SECONDS);
+        stringRedisTemplate.opsForValue().set(foreignKey1, "99999:" + UUID.randomUUID(), Duration.ofSeconds(600));
 
         mockMvc.perform(post("/api/v1/bookings/hold")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + userAToken)
@@ -381,7 +391,7 @@ class BookingHoldAndSchedulerIT extends AbstractSpringFoundationIT {
         );
         String staleRedisSeat1 = RedisKeys.holdSeat(show.showId(), show.seatIds().get(1));
         stringRedisTemplate.opsForValue().set(
-                staleRedisSeat1, RedisKeys.holdValue(userAId, staleHold.idempotencyKey()), 300, TimeUnit.SECONDS
+                staleRedisSeat1, RedisKeys.holdValue(userAId, staleHold.idempotencyKey()), Duration.ofSeconds(300)
         );
 
         // User B requests only seat[0] -> must reclaim seat[0], expire stale booking, release seat[1] in PG & Redis
@@ -545,7 +555,7 @@ class BookingHoldAndSchedulerIT extends AbstractSpringFoundationIT {
                     BigDecimal.ZERO, null, Instant.now().minus(5, ChronoUnit.MINUTES)
             );
             String k = RedisKeys.holdSeat(show.showId(), show.seatIds().get(i));
-            stringRedisTemplate.opsForValue().set(k, RedisKeys.holdValue(userAId, h.idempotencyKey()), 300, TimeUnit.SECONDS);
+            stringRedisTemplate.opsForValue().set(k, RedisKeys.holdValue(userAId, h.idempotencyKey()), Duration.ofSeconds(300));
             redisKeys.add(k);
         }
 
@@ -742,6 +752,6 @@ class BookingHoldAndSchedulerIT extends AbstractSpringFoundationIT {
                         .content("{\"email\":\"" + email + "\",\"password\":\"Password123\"}"))
                 .andExpect(status().isOk())
                 .andReturn();
-        return jsonMapper.readTree(res.getResponse().getContentAsString()).get("accessToken").asText();
+        return jsonMapper.readTree(res.getResponse().getContentAsString()).get("accessToken").asString();
     }
 }

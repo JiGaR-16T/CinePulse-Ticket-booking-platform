@@ -49,7 +49,7 @@ function Resolve-ToolPath([string]$CommandName, [string[]]$FallbackPaths) {
 }
 
 Write-Host "====================================================================="
-Write-Host " CinePulse Pre-Prompt #6 Environment Readiness Verification"
+Write-Host " CinePulse New-Machine Environment Readiness Verification"
 Write-Host " Repo Root: $repoRoot"
 Write-Host "====================================================================="
 
@@ -207,10 +207,18 @@ if ($missingTracked.Count -eq 0) {
     Report-Fail "Repo Files" "Missing expected files: $($missingTracked -join ', ')"
 }
 
-$secretNames = @("postgres_password.txt", "migrator_password.txt", "app_password.txt", "role_manager_password.txt")
+$secretNames = @(
+    "postgres_password.txt",
+    "migrator_password.txt",
+    "app_password.txt",
+    "role_manager_password.txt",
+    "jwt_secret.txt",
+    "refresh_token_pepper.txt",
+    "ticket_hmac_key_1.txt"
+)
 $missingSecrets = $secretNames | Where-Object { -not (Test-Path (Join-Path $repoRoot "infra\secrets\$_")) }
 if ($missingSecrets.Count -eq 0) {
-    Report-Pass "Dev Secrets" "All 4 infra\secrets\*.txt files exist (contents not read)"
+    Report-Pass "Dev Secrets" "All 7 infra\secrets\*.txt files exist (contents not read)"
 } else {
     Report-NotConfigured "Dev Secrets" "Missing: $($missingSecrets -join ', '). Run: .\infra\scripts\create-dev-secrets.ps1"
 }

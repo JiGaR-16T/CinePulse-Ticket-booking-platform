@@ -1,0 +1,197 @@
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import {
+  configureApiClientHandlers,
+  loginWeb,
+  logoutWeb,
+  refreshWebSession,
+  registerUser,
+  resetApiClientFailureFlag,
+  setAuthStorage,
+} from '../api'
+import type { AuthStorage } from '../lib/storage'
+import type {
+  ApiError,
+  LoginRequest,
+  RegisterRequest,
+  RegisterResponse,
+  UserRole,
+  WebLoginResponse,
+} from '../types'
+import { AuthContext, type AuthState, type LogoutOptions } from './auth-context'
+import { useToast } from './toast-context'
+
+export interface AuthProviderProps {
+  children: ReactNode
+  storage?: AuthStorage
+  skipBootRefresh?: boolean
+}
+
+export function AuthProvider({
+  children,
+  storage,
+  skipBootRefresh = false,
+}: AuthProviderProps) {
+  const navigate = useNavigate()
+  const { showToast } = useToast()
+
+  if (storage) {
+    setAuthStorage(storage)
+  }
+
+  const [state, setState] = useState<AuthState>(() => ({
+    status: skipBootRefresh ? 'anonymous' : 'loading',
+    user: null,
+    accessToken: null,
+    csrfToken: null,
+  }))
+
+  const applySession = useCallback((res: WebLoginResponse) => {
+    setAuthStorageIfPresent(storage, res.accessToken, res.csrfToken)
+    setState({
+      status: 'authenticated',
+      user: res.user,
+      accessToken: res.accessToken,
+      csrfToken: res.csrfToken,
+    })
+  }, [storage])
+
+  useEffect(() => {
+    configureApiClientHandlers({
+      onSessionRefreshed: (res) => {
+        setState({
+          status: 'authenticated',
+          user: res.user,
+          accessToken: res.accessToken,
+          csrfToken: res.csrfToken,
+        })
+      },
+      onAuthFailure: (returnPath) => {
+        setState({
+          status: 'anonymous',
+          user: null,
+          accessToken: null,
+          csrfToken: null,
+        })
+        const isAdminPath = Boolean(returnPath && returnPath.startsWith('/admin'))
+        if (isAdminPath && returnPath !== '/admin/login') {
+          navigate(`/admin/login?next=${encodeURIComponent(returnPath!)}`, { replace: true })
+          return
+        }
+        const target =
+          returnPath && returnPath !== '/' && returnPath !== '/admin/login'
+            ? `/login?next=${encodeURIComponent(returnPath)}`
+            : '/login'
+        navigate(target, { replace: true })
+      },
+      onUnexpectedServerError: (err: ApiError) => {
+        showToast({
+          title: err.title || 'Server Error',
+          description: err.detail,
+          variant: 'danger',
+          requestId: err.requestId,
+        })
+      },
+    })
+    return () => {
+      configureApiClientHandlers({})
+    }
+  }, [navigate, showToast])
+
+  useEffect(() => {
+    if (skipBootRefresh) {
+      return
+    }
+    let cancelled = false
+    refreshWebSession({ skipErrorToast: true })
+      .then((res) => {
+        if (!cancelled) {
+          applySession(res)
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setState({
+            status: 'anonymous',
+            user: null,
+            accessToken: null,
+            csrfToken: null,
+          })
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [applySession, skipBootRefresh])
+
+  const login = useCallback(
+    async (payload: LoginRequest): Promise<WebLoginResponse> => {
+      resetApiClientFailureFlag()
+      const res = await loginWeb(payload)
+      applySession(res)
+      return res
+    },
+    [applySession],
+  )
+
+  const register = useCallback(async (payload: RegisterRequest): Promise<RegisterResponse> => {
+    return registerUser(payload)
+  }, [])
+
+  const logout = useCallback(
+    async (allSessions = false, options?: LogoutOptions): Promise<void> => {
+      try {
+        await logoutWeb(allSessions)
+      } catch {
+        // Clear local session regardless of server failure
+      } finally {
+        storage?.clear()
+        setAuthStorageClear()
+        setState({
+          status: 'anonymous',
+          user: null,
+          accessToken: null,
+          csrfToken: null,
+        })
+        const redirectTo = options?.redirectTo === undefined ? '/login' : options.redirectTo
+        if (redirectTo) {
+          navigate(redirectTo, { replace: true })
+        }
+      }
+    },
+    [navigate, storage],
+  )
+
+  const hasRole = useCallback(
+    (role: UserRole): boolean => state.user?.role === role,
+    [state.user],
+  )
+
+  const value = useMemo(
+    () => ({
+      ...state,
+      login,
+      register,
+      logout,
+      hasRole,
+    }),
+    [state, login, register, logout, hasRole],
+  )
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+}
+
+import { getAuthStorage } from '../api'
+
+function setAuthStorageIfPresent(
+  customStorage: AuthStorage | undefined,
+  accessToken: string,
+  csrfToken: string,
+): void {
+  const target = customStorage ?? getAuthStorage()
+  target.setSession(accessToken, csrfToken)
+}
+
+function setAuthStorageClear(): void {
+  getAuthStorage().clear()
+}

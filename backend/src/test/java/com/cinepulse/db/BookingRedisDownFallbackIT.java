@@ -206,7 +206,7 @@ class BookingRedisDownFallbackIT extends AbstractPostgresIT {
                         .content("{\"email\":\"" + email + "\",\"password\":\"Password123\"}"))
                 .andExpect(status().isOk())
                 .andReturn();
-        return jsonMapper.readTree(res.getResponse().getContentAsString()).get("accessToken").asText();
+        return jsonMapper.readTree(res.getResponse().getContentAsString()).get("accessToken").asString();
     }
 
     private static String randomHex32() {

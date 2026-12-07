@@ -44,6 +44,20 @@ public class CouponUsage {
     protected CouponUsage() {
     }
 
+    public CouponUsage(
+            Coupon coupon,
+            Long userId,
+            Long bookingId,
+            BigDecimal discountApplied,
+            Instant usedAt
+    ) {
+        this.coupon = coupon;
+        this.userId = userId;
+        this.bookingId = bookingId;
+        this.discountApplied = discountApplied;
+        this.usedAt = usedAt;
+    }
+
     public Long getId() {
         return id;
     }

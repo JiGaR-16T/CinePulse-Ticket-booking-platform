@@ -10,7 +10,10 @@ $files = @(
     "postgres_password.txt",
     "migrator_password.txt",
     "app_password.txt",
-    "role_manager_password.txt"
+    "role_manager_password.txt",
+    "jwt_secret.txt",
+    "refresh_token_pepper.txt",
+    "ticket_hmac_key_1.txt"
 )
 
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)

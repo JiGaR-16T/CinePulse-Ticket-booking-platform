@@ -18,9 +18,9 @@ import org.springframework.test.web.servlet.MvcResult;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -70,7 +70,7 @@ class BookingFailureCleanupIT extends AbstractSpringFoundationIT {
                         .content("{\"email\":\"" + email + "\",\"password\":\"Password123\"}"))
                 .andExpect(status().isOk())
                 .andReturn();
-        String token = jsonMapper.readTree(loginRes.getResponse().getContentAsString()).get("accessToken").asText();
+        String token = jsonMapper.readTree(loginRes.getResponse().getContentAsString()).get("accessToken").asString();
 
         long seat0 = show.seatIds().get(0);
         long seat1 = show.seatIds().get(1);
@@ -82,7 +82,7 @@ class BookingFailureCleanupIT extends AbstractSpringFoundationIT {
         // a foreign token and abort the PG transaction.
         doAnswer(inv -> {
             assertThat(stringRedisTemplate.hasKey(key0)).isTrue();
-            stringRedisTemplate.opsForValue().set(key1, foreignToken, 600, TimeUnit.SECONDS);
+            stringRedisTemplate.opsForValue().set(key1, foreignToken, Duration.ofSeconds(600));
             throw new DataAccessResourceFailureException("Simulated PG failure after Redis lock");
         }).when(bookingRepository).save(any(Booking.class));
 

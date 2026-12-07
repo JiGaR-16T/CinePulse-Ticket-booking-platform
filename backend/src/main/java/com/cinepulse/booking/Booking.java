@@ -114,9 +114,30 @@ public class Booking {
         this.status = BookingStatus.EXPIRED;
     }
 
+    public void markFailed() {
+        this.status = BookingStatus.FAILED;
+    }
+
+    public void markConfirmed(Instant confirmedAt) {
+        this.status = BookingStatus.CONFIRMED;
+        this.confirmedAt = confirmedAt;
+    }
+
     public void markCancelled(Instant cancelledAt) {
         this.status = BookingStatus.CANCELLED;
         this.cancelledAt = cancelledAt;
+    }
+
+    public void applyCoupon(Coupon coupon, BigDecimal discountAmount, BigDecimal totalPrice) {
+        this.coupon = coupon;
+        this.discountAmount = discountAmount;
+        this.totalPrice = totalPrice;
+    }
+
+    public void clearCoupon(BigDecimal totalPrice) {
+        this.coupon = null;
+        this.discountAmount = BigDecimal.ZERO.setScale(2, java.math.RoundingMode.HALF_UP);
+        this.totalPrice = totalPrice;
     }
 
     public Long getId() {

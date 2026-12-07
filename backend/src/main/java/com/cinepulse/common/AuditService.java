@@ -20,9 +20,11 @@ public class AuditService {
 
     private static final String INSERT_SQL = """
             INSERT INTO public.audit_logs (
-                actor_user_id, action, entity_type, entity_id, event_dedup_key, details
+                actor_user_id, action, entity_type, entity_id,
+                provider_message_id, webhook_status, provider_event_at,
+                biz_opaque_ref, event_dedup_key, details
             )
-            VALUES (?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (event_dedup_key) WHERE event_dedup_key IS NOT NULL DO NOTHING
             """;
 
@@ -31,6 +33,10 @@ public class AuditService {
             Types.VARCHAR,
             Types.VARCHAR,
             Types.BIGINT,
+            Types.VARCHAR,
+            Types.VARCHAR,
+            Types.TIMESTAMP,
+            Types.VARCHAR,
             Types.VARCHAR,
             Types.VARCHAR
     };
@@ -89,6 +95,46 @@ public class AuditService {
         return insertAuditRow(actorUserId, action, entityType, entityId, details, dedupKey);
     }
 
+    @Transactional(propagation = Propagation.REQUIRED)
+    public boolean recordWebhookAudit(
+            Long actorUserId,
+            String action,
+            String entityType,
+            Long entityId,
+            String providerMessageId,
+            String webhookStatus,
+            java.time.Instant providerEventAt,
+            String bizOpaqueRef,
+            String dedupKey,
+            Map<String, ?> details
+    ) {
+        return insertAuditRow(
+                actorUserId,
+                action,
+                entityType,
+                entityId,
+                providerMessageId,
+                webhookStatus,
+                providerEventAt,
+                bizOpaqueRef,
+                details,
+                dedupKey
+        );
+    }
+
+    @Transactional(propagation = Propagation.REQUIRED)
+    public boolean recordWithProviderContext(
+            Long actorUserId,
+            String action,
+            String entityType,
+            Long entityId,
+            String providerMessageId,
+            String bizOpaqueRef,
+            Map<String, ?> details
+    ) {
+        return insertAuditRow(actorUserId, action, entityType, entityId, providerMessageId, null, null, bizOpaqueRef, details, null);
+    }
+
     private boolean insertAuditRow(
             Long actorUserId,
             String action,
@@ -97,10 +143,37 @@ public class AuditService {
             Map<String, ?> details,
             String dedupKey
     ) {
+        return insertAuditRow(actorUserId, action, entityType, entityId, null, null, null, null, details, dedupKey);
+    }
+
+    private boolean insertAuditRow(
+            Long actorUserId,
+            String action,
+            String entityType,
+            Long entityId,
+            String providerMessageId,
+            String webhookStatus,
+            java.time.Instant providerEventAt,
+            String bizOpaqueRef,
+            Map<String, ?> details,
+            String dedupKey
+    ) {
         String serializedDetails = serializeDetails(details);
+        java.sql.Timestamp ts = providerEventAt == null ? null : java.sql.Timestamp.from(providerEventAt);
         int affected = jdbcTemplate.update(
                 INSERT_SQL,
-                new Object[]{actorUserId, action, entityType, entityId, dedupKey, serializedDetails},
+                new Object[]{
+                        actorUserId,
+                        action,
+                        entityType,
+                        entityId,
+                        providerMessageId,
+                        webhookStatus,
+                        ts,
+                        bizOpaqueRef,
+                        dedupKey,
+                        serializedDetails
+                },
                 ARG_TYPES
         );
         return affected > 0;

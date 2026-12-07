@@ -13,6 +13,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
+import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -28,7 +29,8 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Core authentication workflows using primary ({@code cinepulse_app}) DataSource and Redis 7.
+ * Core authentication workflows using primary ({@code cinepulse_app})
+ * DataSource and Redis 7.
  */
 @Service
 @Profile("!foundation-smoke")
@@ -57,8 +59,7 @@ public class AuthService {
             String accessToken,
             String refreshToken,
             long expiresInSec,
-            AuthDtos.UserSummaryDto user
-    ) {
+            AuthDtos.UserSummaryDto user) {
     }
 
     private record UserAuthRow(
@@ -69,8 +70,7 @@ public class AuthService {
             TicketDeliveryMode ticketMode,
             boolean active,
             long authzVersion,
-            String roleName
-    ) {
+            String roleName) {
     }
 
     private final JdbcTemplate jdbcTemplate;
@@ -95,8 +95,7 @@ public class AuthService {
             RateLimiter rateLimiter,
             ObjectProvider<StringRedisTemplate> redisTemplateProvider,
             AuthSettings authSettings,
-            Environment environment
-    ) {
+            Environment environment) {
         this.jdbcTemplate = jdbcTemplate;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
@@ -117,16 +116,14 @@ public class AuthService {
 
         List<AuthDtos.RegisterResponse> rows = jdbcTemplate.query(
                 REGISTER_SQL,
-                new Object[]{req.name().trim(), req.email().trim().toLowerCase(Locale.ROOT), hash, cleanPhone},
-                new int[]{Types.VARCHAR, Types.VARCHAR, Types.VARCHAR, Types.VARCHAR},
+                new Object[] { req.name().trim(), req.email().trim().toLowerCase(Locale.ROOT), hash, cleanPhone },
+                new int[] { Types.VARCHAR, Types.VARCHAR, Types.VARCHAR, Types.VARCHAR },
                 (rs, rowNum) -> new AuthDtos.RegisterResponse(
                         rs.getLong("user_id"),
                         rs.getString("name"),
                         rs.getString("email"),
                         rs.getString("role_name"),
-                        TicketDeliveryMode.valueOf(rs.getString("ticket_mode"))
-                )
-        );
+                        TicketDeliveryMode.valueOf(rs.getString("ticket_mode"))));
         AuthDtos.RegisterResponse created = rows.getFirst();
         auditService.record(created.userId(), "USER_REGISTERED", "USER", created.userId(), Map.of("role", "USER"));
         return created;
@@ -145,10 +142,8 @@ public class AuthService {
                         TicketDeliveryMode.valueOf(rs.getString("ticket_mode")),
                         rs.getBoolean("is_active"),
                         rs.getLong("authz_version"),
-                        rs.getString("role_name")
-                ),
-                email
-        );
+                        rs.getString("role_name")),
+                email);
 
         if (rows.isEmpty()) {
             // Execute equivalent BCrypt work so timing does not enumerate email existence
@@ -160,37 +155,32 @@ public class AuthService {
         UserAuthRow user = rows.getFirst();
         if (!passwordEncoder.matches(rawPassword, user.passwordHash())) {
             auditService.recordInNewTransaction(
-                    user.id(), "LOGIN_FAILED", "USER", user.id(), Map.of("reason", "invalid_password")
-            );
+                    user.id(), "LOGIN_FAILED", "USER", user.id(), Map.of("reason", "invalid_password"));
             throw new UnauthorizedException("INVALID_CREDENTIALS", "Invalid email or password");
         }
         if (!user.active()) {
             auditService.recordInNewTransaction(
-                    user.id(), "LOGIN_FAILED", "USER", user.id(), Map.of("reason", "account_deactivated")
-            );
+                    user.id(), "LOGIN_FAILED", "USER", user.id(), Map.of("reason", "account_deactivated"));
             throw new ForbiddenException("ACCOUNT_DEACTIVATED", "Account is deactivated");
         }
 
         String accessToken = jwtService.issueAccessToken(user.id(), user.roleName(), user.authzVersion());
         String refreshToken = refreshTokenService.issueToken(user.id());
         auditService.record(
-                user.id(), "LOGIN_SUCCESS", "USER", user.id(), Map.of("channel", channel, "role", user.roleName())
-        );
+                user.id(), "LOGIN_SUCCESS", "USER", user.id(), Map.of("channel", channel, "role", user.roleName()));
 
         long expiresSec = Duration.ofMinutes(authSettings.accessTokenMinutes()).toSeconds();
         return new LoginBundle(
                 accessToken,
                 refreshToken,
                 expiresSec,
-                new AuthDtos.UserSummaryDto(user.id(), user.name(), user.email(), user.roleName(), user.ticketMode())
-        );
+                new AuthDtos.UserSummaryDto(user.id(), user.name(), user.email(), user.roleName(), user.ticketMode()));
     }
 
     public LoginBundle refresh(String rawRefreshToken, String channel) {
         RefreshTokenService.RotatedSession rotated = refreshTokenService.rotateToken(rawRefreshToken);
         String accessToken = jwtService.issueAccessToken(
-                rotated.userId(), rotated.role(), rotated.authzVersion()
-        );
+                rotated.userId(), rotated.role(), rotated.authzVersion());
         AuthDtos.UserSummaryDto summary = jdbcTemplate.query(
                 FIND_USER_SUMMARY_BY_ID_SQL,
                 (rs, rowNum) -> new AuthDtos.UserSummaryDto(
@@ -198,19 +188,16 @@ public class AuthService {
                         rs.getString("name"),
                         rs.getString("email"),
                         rs.getString("role_name"),
-                        TicketDeliveryMode.valueOf(rs.getString("ticket_mode"))
-                ),
-                rotated.userId()
-        ).stream().findFirst().orElseThrow(() ->
-                new UnauthorizedException("INVALID_REFRESH_TOKEN", "User account no longer exists"));
+                        TicketDeliveryMode.valueOf(rs.getString("ticket_mode"))),
+                rotated.userId()).stream().findFirst()
+                .orElseThrow(() -> new UnauthorizedException("INVALID_REFRESH_TOKEN", "User account no longer exists"));
 
         auditService.record(
                 rotated.userId(),
                 "TOKEN_REFRESH",
                 "USER",
                 rotated.userId(),
-                Map.of("channel", channel, "role", rotated.role())
-        );
+                Map.of("channel", channel, "role", rotated.role()));
 
         long expiresSec = Duration.ofMinutes(authSettings.accessTokenMinutes()).toSeconds();
         return new LoginBundle(accessToken, rotated.newRefreshToken(), expiresSec, summary);
@@ -223,11 +210,9 @@ public class AuthService {
             if (allSessions) {
                 jdbcTemplate.update(
                         "UPDATE public.users SET authz_version = authz_version + 1, updated_at = NOW() WHERE id = ?",
-                        userId
-                );
+                        userId);
                 auditService.record(
-                        userId, "LOGOUT_ALL_SESSIONS", "USER", userId, Map.of("channel", channel)
-                );
+                        userId, "LOGOUT_ALL_SESSIONS", "USER", userId, Map.of("channel", channel));
                 invalidateSessionsAfterCommit(userId);
             } else {
                 auditService.record(userId, "LOGOUT", "USER", userId, Map.of("channel", channel));
@@ -238,8 +223,7 @@ public class AuthService {
     public AuthDtos.ForgotPasswordResponse forgotPassword(AuthDtos.ForgotPasswordRequest req, String clientIp) {
         rateLimiter.check("forgot", clientIp, authSettings.forgotPasswordRateLimitPerMinute());
 
-        String uniformMessage =
-                "If an account exists for that email, password reset instructions have been issued";
+        String uniformMessage = "If an account exists for that email, password reset instructions have been issued";
         boolean isDev = environment.acceptsProfiles(Profiles.of("dev"));
         String devToken = null;
 
@@ -253,24 +237,24 @@ public class AuthService {
                         TicketDeliveryMode.valueOf(rs.getString("ticket_mode")),
                         rs.getBoolean("is_active"),
                         rs.getLong("authz_version"),
-                        rs.getString("role_name")
-                ),
-                req.email()
-        );
+                        rs.getString("role_name")),
+                req.email());
 
         if (!rows.isEmpty() && rows.getFirst().active()) {
             UserAuthRow user = rows.getFirst();
             String rawResetToken = RefreshTokenService.generateOpaqueToken();
             String hash = RefreshTokenService.sha256Hex(rawResetToken);
             StringRedisTemplate redis = requireRedis();
-            redis.opsForValue().set(
-                    RedisKeys.passwordReset(hash),
-                    String.valueOf(user.id()),
-                    Duration.ofSeconds(authSettings.passwordResetTtlSeconds())
-            );
+            try {
+                redis.opsForValue().set(
+                        RedisKeys.passwordReset(hash),
+                        String.valueOf(user.id()),
+                        Duration.ofSeconds(authSettings.passwordResetTtlSeconds()));
+            } catch (DataAccessException | io.lettuce.core.RedisException ex) {
+                throw new ServiceUnavailableException("Token store temporarily unavailable");
+            }
             auditService.record(
-                    user.id(), "PASSWORD_RESET_REQUESTED", "USER", user.id(), Map.of("channel", "WEB")
-            );
+                    user.id(), "PASSWORD_RESET_REQUESTED", "USER", user.id(), Map.of("channel", "WEB"));
             if (isDev) {
                 devToken = rawResetToken;
             }
@@ -283,12 +267,16 @@ public class AuthService {
     public AuthDtos.ResetPasswordResponse resetPassword(AuthDtos.ResetPasswordRequest req) {
         StringRedisTemplate redis = requireRedis();
         String hash = RefreshTokenService.sha256Hex(req.token().trim());
-        String uidStr = redis.opsForValue().getAndDelete(RedisKeys.passwordReset(hash));
+        final String uidStr;
+        try {
+            uidStr = redis.opsForValue().getAndDelete(RedisKeys.passwordReset(hash));
+        } catch (DataAccessException | io.lettuce.core.RedisException ex) {
+            throw new ServiceUnavailableException("Token store temporarily unavailable");
+        }
         if (uidStr == null) {
             throw new GoneException(
                     "INVALID_OR_EXPIRED_RESET_TOKEN",
-                    "Invalid or expired password reset token"
-            );
+                    "Invalid or expired password reset token");
         }
 
         long userId = Long.parseLong(uidStr);
@@ -296,13 +284,11 @@ public class AuthService {
         int updated = jdbcTemplate.update(
                 "UPDATE public.users SET password = ?, authz_version = authz_version + 1, updated_at = NOW() WHERE id = ?",
                 newHash,
-                userId
-        );
+                userId);
         if (updated == 0) {
             throw new GoneException(
                     "INVALID_OR_EXPIRED_RESET_TOKEN",
-                    "Invalid or expired password reset token"
-            );
+                    "Invalid or expired password reset token");
         }
 
         auditService.record(userId, "PASSWORD_RESET_COMPLETED", "USER", userId, Map.of());

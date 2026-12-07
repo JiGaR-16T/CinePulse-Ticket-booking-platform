@@ -1,11 +1,14 @@
 # CinePulse Infrastructure Secrets (Untracked)
 
-This directory holds local development secret files consumed by `infra/docker-compose.yml` via Docker Compose `secrets`:
+This directory holds local development secret files consumed by `infra/docker-compose.yml` and `infra/scripts/dev-env.*`:
 
 - `postgres_password.txt` — PostgreSQL superuser (`postgres`) password (used only for container bootstrap and `pg_isready` healthchecks)
 - `migrator_password.txt` — `cinepulse_migrator` password (`FLYWAY_PASSWORD`)
 - `app_password.txt` — `cinepulse_app` password (`DB_PASSWORD`)
 - `role_manager_password.txt` — `cinepulse_role_manager` password (`ROLE_MANAGER_DB_PASSWORD`)
+- `jwt_secret.txt` — symmetric HS256 JWT signing key (`JWT_SECRET`, min 32 bytes)
+- `refresh_token_pepper.txt` — server-side pepper for hashed refresh tokens (`REFRESH_TOKEN_PEPPER`, min 32 bytes)
+- `ticket_hmac_key_1.txt` — active key v1 for `APP_TICKET_HMAC_KEYS` (`APP_TICKET_ACTIVE_KEY_VERSION=1`)
 
 ## Generating Secrets
 

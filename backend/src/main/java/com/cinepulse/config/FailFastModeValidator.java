@@ -75,12 +75,13 @@ public class FailFastModeValidator {
                 );
             }
             if (!StringUtils.hasText(wa.graphApiVersion())
+                    || !StringUtils.hasText(wa.graphBaseUrl())
                     || !StringUtils.hasText(wa.phoneNumberId())
                     || !StringUtils.hasText(wa.accessToken())
                     || !StringUtils.hasText(wa.verifyToken())
                     || !StringUtils.hasText(wa.appSecret())) {
                 throw new IllegalStateException(
-                        "WHATSAPP_MODE=TEST requires non-blank graphApiVersion, phoneNumberId, "
+                        "WHATSAPP_MODE=TEST requires non-blank graphApiVersion, graphBaseUrl, phoneNumberId, "
                                 + "accessToken, verifyToken, and appSecret"
                 );
             }

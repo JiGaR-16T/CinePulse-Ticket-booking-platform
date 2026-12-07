@@ -1,8 +1,8 @@
-# CinePulse — New Windows Machine Setup Guide (Reproducing Prompts #1–#5 Stage)
+# CinePulse — New Windows Machine Setup Guide (Prompts #1–#10 Baseline)
 
 Follow these steps **in exact order** on the new Windows 10/11 (64-bit) laptop after cloning `https://github.com/JiGaR-16T/CinePulse-Ticket-booking-platform.git`.
 
-> **Important Rule:** Do **NOT** copy `.m2`, `node_modules`, `backend/target`, `infra/secrets/*.txt`, or Docker volumes from the old laptop. Everything below cleanly restores every dependency and verifies the exact pre-Prompt #6 baseline.
+> **Important Rule:** Do **NOT** copy `.m2`, `node_modules`, `backend/target`, `infra/secrets/*.txt`, or Docker volumes from the old laptop. Everything below cleanly restores every dependency and verifies the full Prompts #1–#10 baseline.
 
 ---
 
@@ -103,14 +103,14 @@ Docker Desktop with Linux containers (`postgres:16-alpine`, `redis:7-alpine`, Te
 
 These files are intentionally gitignored and **not** in GitHub:
 
-1. Generate the four PostgreSQL role secret files (`infra/secrets/*.txt`):
+1. Generate the local DB role and cryptographic secret files (`infra/secrets/*.txt`):
    ```powershell
    .\infra\scripts\create-dev-secrets.ps1
    ```
-   Creates `postgres_password.txt`, `migrator_password.txt`, `app_password.txt`, and `role_manager_password.txt` with random 32-byte hex passwords and restricted Windows user ACLs.
+   Creates `postgres_password.txt`, `migrator_password.txt`, `app_password.txt`, `role_manager_password.txt`, `jwt_secret.txt`, `refresh_token_pepper.txt`, and `ticket_hmac_key_1.txt` with random 32-byte hex secrets and restricted Windows user ACLs.
 2. *(Optional for IDE/Compose reference)* Copy env templates if needed by external tools (keep out of Git):
    - Copy `frontend/.env.example` -> `frontend/.env` (`VITE_API_BASE_URL=http://localhost:8080/api/v1`)
-   - For Spring Boot `dev` runs, prefer dot-sourcing `.\infra\scripts\dev-env.ps1` which reads `infra/secrets/*.txt` into memory without writing plaintext passwords to `.env`.
+   - For Spring Boot `dev` runs, dot-source `.\infra\scripts\dev-env.ps1` which reads `infra/secrets/*.txt` into memory (`DB_*`, `FLYWAY_*`, `ROLE_MANAGER_DB_*`, `REDIS_*`, `JWT_SECRET`, `REFRESH_TOKEN_PEPPER`, `APP_TICKET_HMAC_KEYS`, `APP_TICKET_ACTIVE_KEY_VERSION`) without writing plaintext secrets to `.env`.
 
 ---
 
@@ -136,9 +136,9 @@ Expected: Checks **a through j** all print `[PASS]`, `postgres:16-alpine` and `r
 cd backend
 .\mvnw.cmd -B clean verify
 ```
-Expected on first run: downloads Maven `3.9.9` (`wrapper 3.3.2`) and Maven Central artifacts (`~186.5 MB`), pulls `testcontainers/ryuk:0.14.0` if absent, then runs:
-- **Surefire:** `7/7` passed (`ContextLoadsTest`, `ArchitectureTest`, `DependencyCompatibilityTest`)
-- **Failsafe:** `57/57` passed across all `12` `*IT` classes against real PostgreSQL 16.
+Expected on first run: downloads Maven `3.9.9` (`wrapper 3.3.2`) and Maven Central artifacts (`~186.5 MB+`), pulls `testcontainers/ryuk:0.14.0` if absent, then runs:
+- **Surefire:** all unit, ArchUnit, validation, security, and pricing tests pass (`49/49` at Prompt #10).
+- **Failsafe:** all PostgreSQL 16 + Redis 7 Testcontainers `*IT` suites pass (`109/109` or current total, `0` failures).
 
 ### 8.4 Frontend Clean Install, Lint, Test & Production Build
 ```powershell
@@ -157,10 +157,10 @@ From repo root with Compose running (`docker compose -f infra/docker-compose.yml
 cd backend
 .\mvnw.cmd spring-boot:run -Dspring-boot.run.profiles=dev
 ```
-Wait for `Started CinepulseApplication` and Flyway `V1` + `V2` migration, verify `http://localhost:8080/actuator/health` returns `UP`, then stop with `Ctrl+C`. *(Note: prior to Prompt #6 config updates, if Redis runs on a non-default port, set `SPRING_DATA_REDIS_HOST` and `SPRING_DATA_REDIS_PORT` explicitly because `application.yml` does not yet map `${REDIS_HOST}`/`${REDIS_PORT}`.)*
+Wait for `Started CinepulseApplication` and Flyway `V1` + `V2` migration, verify `http://localhost:8080/actuator/health` returns `UP`, then stop with `Ctrl+C`.
 
 ---
 
-## Step 9 — Ready for Prompt #6
+## Step 9 — Ready for Further Prompts
 
-Once Steps 1–8 pass and `verify-new-machine.ps1` reports zero `FAIL`s, the new laptop is at the exact verified Pre-Prompt #6 baseline.
+Once Steps 1–8 pass and `verify-new-machine.ps1` reports zero `FAIL`s, the new laptop matches the verified Prompts #1–#10 baseline.

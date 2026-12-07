@@ -73,6 +73,26 @@ public class Ticket {
     protected Ticket() {
     }
 
+    public Ticket(
+            Booking booking,
+            String ticketCode,
+            String qrNonce,
+            Integer keyVersion,
+            String qrTokenHash,
+            TicketDeliveryMode deliveryMode,
+            TicketStatus status,
+            Instant issuedAt
+    ) {
+        this.booking = booking;
+        this.ticketCode = ticketCode;
+        this.qrNonce = qrNonce;
+        this.keyVersion = keyVersion;
+        this.qrTokenHash = qrTokenHash;
+        this.deliveryMode = deliveryMode;
+        this.status = status;
+        this.issuedAt = issuedAt;
+    }
+
     public Long getId() {
         return id;
     }
@@ -119,5 +139,16 @@ public class Ticket {
 
     public Instant getVoidedAt() {
         return voidedAt;
+    }
+
+    public void markVoided(Instant voidedAt) {
+        this.status = TicketStatus.VOIDED;
+        this.voidedAt = voidedAt;
+    }
+
+    public void markUsed(User scannedByUser, Instant scannedAt) {
+        this.status = TicketStatus.USED;
+        this.scannedByUser = scannedByUser;
+        this.scannedAt = scannedAt;
     }
 }

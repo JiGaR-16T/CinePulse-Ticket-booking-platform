@@ -13,6 +13,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.dao.QueryTimeoutException;
+import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -216,6 +217,17 @@ public class GlobalExceptionHandler {
             DataAccessException.class
     })
     public ResponseEntity<ProblemDetail> handlePersistenceExceptions(Exception ex, HttpServletRequest request) {
+        if (findCause(ex, RedisConnectionFailureException.class) != null
+                || findCause(ex, io.lettuce.core.RedisException.class) != null) {
+            log.warn("Redis service failure during request: {}", ex.getClass().getSimpleName());
+            ProblemDetail p = baseProblem(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "SERVICE_UNAVAILABLE",
+                    "Cache or token store temporarily unavailable",
+                    request
+            );
+            return problemResponse(HttpStatus.SERVICE_UNAVAILABLE, p);
+        }
         SQLException sqlEx = findCause(ex, SQLException.class);
         if (sqlEx != null && sqlEx.getSQLState() != null) {
             String state = sqlEx.getSQLState();

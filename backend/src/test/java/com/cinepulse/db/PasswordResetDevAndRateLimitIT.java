@@ -24,6 +24,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @ActiveProfiles("dev")
 @TestPropertySource(properties = {
+        "spring.flyway.locations=classpath:db/migration/common",
         "cinepulse.security.password-reset-ttl-seconds=2",
         "cinepulse.security.login-rate-limit-per-minute=3",
         "cinepulse.security.forgot-password-rate-limit-per-minute=2"

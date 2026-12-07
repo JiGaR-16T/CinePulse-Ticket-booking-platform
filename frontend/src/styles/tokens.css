@@ -1,0 +1,44 @@
+@theme {
+  --font-sans: "Inter", "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  /* Canvas & Surfaces */
+  --color-canvas: #F5F5F5;
+  --color-surface: #FFFFFF;
+  --color-surface-subtle: #F9FAFB;
+  --color-border: #E5E7EB;
+  --color-border-strong: #D1D5DB;
+
+  /* Header & Navigation Slate */
+  --color-slate-header: #333545;
+  --color-slate-subnav: #222539;
+  --color-slate-hover: #3F4257;
+
+  /* Brand Crimson */
+  --color-crimson: #F84464;
+  --color-crimson-hover: #E03454;
+  --color-crimson-soft: #FFF1F3;
+
+  /* Typography */
+  --color-text-primary: #1F2937;
+  --color-text-secondary: #6B7280;
+  --color-text-muted: #9CA3AF;
+  --color-text-inverse: #FFFFFF;
+
+  /* Seat & Availability Semantics */
+  --color-seat-available: #1EA83C;
+  --color-seat-filling-fast: #F59E0B;
+  --color-seat-hold-other: #CBD5E1;
+  --color-seat-hold-mine: #FDE68A;
+  --color-seat-booked: #E5E7EB;
+
+  /* Status & Feedback */
+  --color-success: #15803D;
+  --color-success-bg: #ECFDF5;
+  --color-warning: #B45309;
+  --color-warning-bg: #FFFBEB;
+  --color-danger: #DC2626;
+  --color-danger-hover: #B91C1C;
+  --color-danger-bg: #FEF2F2;
+  --color-info: #1D4ED8;
+  --color-info-bg: #EFF6FF;
+}

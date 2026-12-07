@@ -83,7 +83,7 @@ class BookingPoolSheddingAndScheduledSweepIT extends AbstractSpringFoundationIT 
                         .content("{\"email\":\"" + email + "\",\"password\":\"Password123\"}"))
                 .andExpect(status().isOk())
                 .andReturn();
-        String token = jsonMapper.readTree(loginRes.getResponse().getContentAsString()).get("accessToken").asText();
+        String token = jsonMapper.readTree(loginRes.getResponse().getContentAsString()).get("accessToken").asString();
 
         // Warm authz Redis cache for user before saturating the DB pool
         mockMvc.perform(post("/api/v1/bookings/hold")

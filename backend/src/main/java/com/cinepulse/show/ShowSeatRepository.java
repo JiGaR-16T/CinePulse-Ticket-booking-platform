@@ -34,6 +34,18 @@ public interface ShowSeatRepository extends JpaRepository<ShowSeat, Long> {
     @Modifying(flushAutomatically = true, clearAutomatically = false)
     @Query("""
             UPDATE ShowSeat ss
+            SET ss.status = com.cinepulse.show.ShowSeatStatus.BOOKED,
+                ss.heldByUserId = null,
+                ss.holdExpiresAt = null,
+                ss.version = ss.version + 1L
+            WHERE ss.id IN :showSeatIds
+              AND ss.status = com.cinepulse.show.ShowSeatStatus.HOLD
+            """)
+    int bookHeldShowSeatsByIds(@Param("showSeatIds") Collection<Long> showSeatIds);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = false)
+    @Query("""
+            UPDATE ShowSeat ss
             SET ss.status = com.cinepulse.show.ShowSeatStatus.AVAILABLE,
                 ss.heldByUserId = null,
                 ss.holdExpiresAt = null,
@@ -42,6 +54,18 @@ public interface ShowSeatRepository extends JpaRepository<ShowSeat, Long> {
               AND ss.status = com.cinepulse.show.ShowSeatStatus.HOLD
             """)
     int releaseHeldShowSeatsByIds(@Param("showSeatIds") Collection<Long> showSeatIds);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = false)
+    @Query("""
+            UPDATE ShowSeat ss
+            SET ss.status = com.cinepulse.show.ShowSeatStatus.AVAILABLE,
+                ss.heldByUserId = null,
+                ss.holdExpiresAt = null,
+                ss.version = ss.version + 1L
+            WHERE ss.id IN :showSeatIds
+              AND ss.status = com.cinepulse.show.ShowSeatStatus.BOOKED
+            """)
+    int releaseBookedShowSeatsByIds(@Param("showSeatIds") Collection<Long> showSeatIds);
 
     @Modifying(flushAutomatically = true, clearAutomatically = false)
     @Query("""

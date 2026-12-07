@@ -67,6 +67,33 @@ public class Payment {
     protected Payment() {
     }
 
+    public Payment(
+            Booking booking,
+            UUID idempotencyKey,
+            PaymentMode paymentMode,
+            PaymentProviderCode providerCode,
+            BigDecimal amount,
+            PaymentMethod paymentMethod,
+            String transactionRef,
+            Instant createdAt
+    ) {
+        this.booking = booking;
+        this.idempotencyKey = idempotencyKey;
+        this.paymentMode = paymentMode;
+        this.providerCode = providerCode;
+        this.amount = amount;
+        this.paymentMethod = paymentMethod;
+        this.paymentStatus = PaymentStatus.PENDING;
+        this.transactionRef = transactionRef;
+        this.createdAt = createdAt;
+        this.paidAt = null;
+    }
+
+    public void markOutcome(PaymentStatus terminalStatus, Instant paidAt) {
+        this.paymentStatus = terminalStatus;
+        this.paidAt = paidAt;
+    }
+
     public Long getId() {
         return id;
     }

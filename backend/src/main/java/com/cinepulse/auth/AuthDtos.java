@@ -88,11 +88,12 @@ public final class AuthDtos {
             String accessToken,
             String tokenType,
             long expiresInSec,
-            UserSummaryDto user
+            UserSummaryDto user,
+            String csrfToken
     ) {
         @Override
         public String toString() {
-            return "WebLoginResponse[user=" + user + ", accessToken=[REDACTED]]";
+            return "WebLoginResponse[user=" + user + ", accessToken=[REDACTED], csrfToken=[REDACTED]]";
         }
     }
 

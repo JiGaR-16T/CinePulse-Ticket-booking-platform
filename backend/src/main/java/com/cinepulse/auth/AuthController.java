@@ -71,12 +71,14 @@ public class AuthController {
                 servletRequest.getRemoteAddr(),
                 "WEB"
         );
-        writeAuthCookies(servletResponse, bundle.refreshToken());
+        String xsrfToken = random128BitHex();
+        writeAuthCookies(servletResponse, bundle.refreshToken(), xsrfToken);
         return ResponseEntity.ok(new AuthDtos.WebLoginResponse(
                 bundle.accessToken(),
                 "Bearer",
                 bundle.expiresInSec(),
-                bundle.user()
+                bundle.user(),
+                xsrfToken
         ));
     }
 
@@ -92,12 +94,14 @@ public class AuthController {
             throw new UnauthorizedException("MISSING_REFRESH_COOKIE", "Refresh token cookie is required");
         }
         AuthService.LoginBundle bundle = authService.refresh(refreshCookie, "WEB");
-        writeAuthCookies(servletResponse, bundle.refreshToken());
+        String xsrfToken = random128BitHex();
+        writeAuthCookies(servletResponse, bundle.refreshToken(), xsrfToken);
         return ResponseEntity.ok(new AuthDtos.WebLoginResponse(
                 bundle.accessToken(),
                 "Bearer",
                 bundle.expiresInSec(),
-                bundle.user()
+                bundle.user(),
+                xsrfToken
         ));
     }
 
@@ -170,7 +174,7 @@ public class AuthController {
         }
     }
 
-    private void writeAuthCookies(HttpServletResponse response, String rawRefreshToken) {
+    private void writeAuthCookies(HttpServletResponse response, String rawRefreshToken, String xsrfToken) {
         Duration maxAge = Duration.ofDays(authSettings.refreshTokenDays());
         ResponseCookie refreshCookie = ResponseCookie.from(REFRESH_COOKIE_NAME, rawRefreshToken)
                 .httpOnly(true)
@@ -180,7 +184,7 @@ public class AuthController {
                 .maxAge(maxAge)
                 .build();
 
-        ResponseCookie xsrfCookie = ResponseCookie.from(XSRF_COOKIE_NAME, random128BitHex())
+        ResponseCookie xsrfCookie = ResponseCookie.from(XSRF_COOKIE_NAME, xsrfToken)
                 .httpOnly(false)
                 .secure(authSettings.cookieSecure())
                 .sameSite("Lax")

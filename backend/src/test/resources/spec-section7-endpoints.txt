@@ -1,0 +1,121 @@
+# Canonical REST endpoint inventory from docs/research/bms_dbms.txt Section 7.1, 7.2, 7.3, 7.3A, 7.4
+# Format: HTTP_METHOD <space> NORMALIZED_PATH
+
+# 7.1 Authentication & Profile Endpoints
+POST /api/v1/users/register
+POST /api/v1/users/login
+POST /api/v1/users/refresh
+POST /api/v1/users/logout
+POST /api/v1/mobile/auth/login
+POST /api/v1/mobile/auth/refresh
+POST /api/v1/mobile/auth/logout
+POST /api/v1/users/forgot-password
+POST /api/v1/users/reset-password
+GET /api/v1/users/me
+PUT /api/v1/users/me
+PUT /api/v1/users/me/password
+
+# 7.2 Public Discovery, Metadata, Theatres & Shows Endpoints
+GET /api/v1/cities
+GET /api/v1/genres
+GET /api/v1/languages
+GET /api/v1/formats
+GET /api/v1/movies/filter
+GET /api/v1/movies/{id}
+GET /api/v1/theaters/city/{cityId}
+GET /api/v1/shows/movie/{movieId}/grouped
+GET /api/v1/shows/theater/{theaterId}/grouped
+GET /api/v1/shows/{showId}/seat-layout
+GET /api/v1/offers
+GET /api/v1/movies/{id}/reviews
+POST /api/v1/movies/{id}/reviews
+PUT /api/v1/movies/{id}/reviews/{reviewId}
+DELETE /api/v1/movies/{id}/reviews/{reviewId}
+
+# 7.3 Booking, Seat Holds, Demo Payments, Cancellation, Tickets & Notifications
+POST /api/v1/bookings/hold
+PUT /api/v1/bookings/{id}/cancel-hold
+POST /api/v1/coupons/validate
+POST /api/v1/payments/simulate
+GET /api/v1/payments/{id}
+GET /api/v1/bookings/{id}
+GET /api/v1/bookings/{id}/ticket
+GET /api/v1/bookings/user/me
+PUT /api/v1/bookings/{id}/cancel
+GET /api/v1/notifications/me
+PATCH /api/v1/notifications/{id}/read
+
+# 7.3A External Provider Webhook Callback
+GET /api/v1/webhooks/whatsapp
+POST /api/v1/webhooks/whatsapp
+
+# 7.4 Admin REST APIs
+GET /api/v1/admin/dashboard/stats
+GET /api/v1/admin/users
+PATCH /api/v1/admin/users/{id}/status
+PATCH /api/v1/admin/users/{id}/role
+GET /api/v1/admin/cities
+GET /api/v1/admin/cities/{id}
+POST /api/v1/admin/cities
+PUT /api/v1/admin/cities/{id}
+DELETE /api/v1/admin/cities/{id}
+GET /api/v1/admin/genres
+GET /api/v1/admin/genres/{id}
+POST /api/v1/admin/genres
+PUT /api/v1/admin/genres/{id}
+DELETE /api/v1/admin/genres/{id}
+GET /api/v1/admin/languages
+GET /api/v1/admin/languages/{id}
+POST /api/v1/admin/languages
+PUT /api/v1/admin/languages/{id}
+DELETE /api/v1/admin/languages/{id}
+GET /api/v1/admin/formats
+GET /api/v1/admin/formats/{id}
+POST /api/v1/admin/formats
+PUT /api/v1/admin/formats/{id}
+DELETE /api/v1/admin/formats/{id}
+GET /api/v1/admin/movies
+GET /api/v1/admin/movies/{id}
+POST /api/v1/admin/movies
+PUT /api/v1/admin/movies/{id}
+DELETE /api/v1/admin/movies/{id}
+GET /api/v1/admin/theaters
+GET /api/v1/admin/theaters/{id}
+POST /api/v1/admin/theaters
+PUT /api/v1/admin/theaters/{id}
+DELETE /api/v1/admin/theaters/{id}
+GET /api/v1/admin/screens
+GET /api/v1/admin/screens/{id}
+POST /api/v1/admin/screens
+PUT /api/v1/admin/screens/{id}
+DELETE /api/v1/admin/screens/{id}
+GET /api/v1/admin/seat-categories
+POST /api/v1/admin/seat-categories
+PUT /api/v1/admin/seat-categories/{id}
+GET /api/v1/admin/screens/{id}/seats
+POST /api/v1/admin/screens/{id}/seats/bulk
+PATCH /api/v1/admin/seats/{id}
+GET /api/v1/admin/shows
+GET /api/v1/admin/shows/{id}
+POST /api/v1/admin/shows
+PUT /api/v1/admin/shows/{id}/cancel
+GET /api/v1/admin/bookings
+PUT /api/v1/admin/bookings/{id}/cancel
+GET /api/v1/admin/payments
+GET /api/v1/admin/refunds
+POST /api/v1/admin/refunds/{id}/retry
+POST /api/v1/admin/tickets/validate
+POST /api/v1/admin/tickets/manual-verify
+GET /api/v1/admin/coupons
+GET /api/v1/admin/coupons/{id}
+POST /api/v1/admin/coupons
+PUT /api/v1/admin/coupons/{id}
+DELETE /api/v1/admin/coupons/{id}
+GET /api/v1/admin/reviews
+DELETE /api/v1/admin/reviews/{id}
+GET /api/v1/admin/audit-logs
+GET /api/v1/admin/reports/shows-revenue
+GET /api/v1/admin/reports/occupancy
+GET /api/v1/admin/reports/export
+GET /api/v1/admin/notifications
+POST /api/v1/admin/notifications/{id}/retry

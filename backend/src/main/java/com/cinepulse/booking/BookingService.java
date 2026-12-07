@@ -23,6 +23,7 @@ import com.cinepulse.user.User;
 import jakarta.persistence.EntityManager;
 import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.BatchPreparedStatementSetter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -287,7 +288,7 @@ public class BookingService {
                 );
             }
             List<BookingSeat> seats = bookingSeatRepository.findAllByBookingIdOrderBySeatIdAsc(existing.getId());
-            return toHoldResponse(existing, seats);
+            return toHoldResponse(existing, seats, dbNow);
         });
     }
 
@@ -298,6 +299,10 @@ public class BookingService {
             List<Long> sortedSeatIds
     ) {
         Instant dbNow = bookingRepository.selectDbNow();
+        Show showEntity = entityManager.find(Show.class, showId);
+        if (showEntity != null && showEntity.getStatus() != com.cinepulse.show.ShowStatus.SCHEDULED) {
+            throw new ConflictException("SHOW_CANCELLED", "Show is no longer available for booking");
+        }
 
         // 1. Unlocked candidate lookup for expired HOLD bookings touching any requested seat
         List<Long> candidateStaleIds =
@@ -449,15 +454,22 @@ public class BookingService {
 
         jdbcTemplate.batchUpdate(
                 INSERT_BOOKING_SEAT_SQL,
-                targetShowSeats,
-                targetShowSeats.size(),
-                (ps, ss) -> {
-                    ps.setLong(1, savedBooking.getId());
-                    ps.setLong(2, showId);
-                    ps.setLong(3, ss.getSeat().getId());
-                    ps.setBigDecimal(4, ss.getPrice());
-                    ps.setString(5, ss.getSeat().getSeatNumber());
-                    ps.setString(6, ss.getSeat().getSeatCategory().getName());
+                new BatchPreparedStatementSetter() {
+                    @Override
+                    public void setValues(java.sql.PreparedStatement ps, int i) throws SQLException {
+                        ShowSeat ss = targetShowSeats.get(i);
+                        ps.setLong(1, savedBooking.getId());
+                        ps.setLong(2, showId);
+                        ps.setLong(3, ss.getSeat().getId());
+                        ps.setBigDecimal(4, ss.getPrice());
+                        ps.setString(5, ss.getSeat().getSeatNumber());
+                        ps.setString(6, ss.getSeat().getSeatCategory().getName());
+                    }
+
+                    @Override
+                    public int getBatchSize() {
+                        return targetShowSeats.size();
+                    }
                 }
         );
 
@@ -485,6 +497,7 @@ public class BookingService {
                 BookingStatus.HOLD,
                 savedBooking.getCreatedAt(),
                 savedBooking.getHoldExpiresAt(),
+                dbNow,
                 ticketSubtotal,
                 convenienceFee,
                 totalPrice,
@@ -549,7 +562,7 @@ public class BookingService {
         );
     }
 
-    private static HoldResponse toHoldResponse(Booking booking, List<BookingSeat> bookingSeats) {
+    private static HoldResponse toHoldResponse(Booking booking, List<BookingSeat> bookingSeats, Instant serverTime) {
         List<HoldSeatDto> seatDtos = bookingSeats.stream()
                 .map(bs -> new HoldSeatDto(
                         bs.getId().getSeatId(),
@@ -565,6 +578,7 @@ public class BookingService {
                 booking.getStatus(),
                 booking.getCreatedAt(),
                 booking.getHoldExpiresAt(),
+                serverTime,
                 booking.getTicketSubtotal(),
                 booking.getConvenienceFee(),
                 booking.getTotalPrice(),

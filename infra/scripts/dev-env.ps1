@@ -8,7 +8,7 @@ $secretsDir = Resolve-Path (Join-Path $scriptDir "..\secrets")
 function Read-CinePulseSecret([string]$fileName) {
     $path = Join-Path $secretsDir $fileName
     if (-not (Test-Path $path)) {
-        throw "Missing secret file: infra\secrets\$fileName"
+        throw "Missing secret file: infra\secrets\$fileName. Run .\infra\scripts\create-dev-secrets.ps1 first."
     }
     return ([System.IO.File]::ReadAllText($path)).Trim("`r", "`n")
 }
@@ -26,6 +26,13 @@ $env:ROLE_MANAGER_DB_PASSWORD = Read-CinePulseSecret "role_manager_password.txt"
 
 $env:REDIS_HOST = "127.0.0.1"
 $env:REDIS_PORT = "6379"
+
+$env:JWT_SECRET = Read-CinePulseSecret "jwt_secret.txt"
+$env:REFRESH_TOKEN_PEPPER = Read-CinePulseSecret "refresh_token_pepper.txt"
+$ticketKey1 = Read-CinePulseSecret "ticket_hmac_key_1.txt"
+$env:APP_TICKET_HMAC_KEYS = "{`"1`":`"$ticketKey1`"}"
+$env:APP_TICKET_ACTIVE_KEY_VERSION = "1"
+Remove-Variable ticketKey1 -ErrorAction SilentlyContinue
 
 Remove-Item Function:Read-CinePulseSecret -ErrorAction SilentlyContinue
 Write-Output "CinePulse dev environment variables loaded (secrets kept hidden)."

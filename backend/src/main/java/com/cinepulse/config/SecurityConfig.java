@@ -53,6 +53,7 @@ public class SecurityConfig {
     private final Clock clock;
     private final Environment environment;
     private final AuthSettings authSettings;
+    private final AppProperties appProperties;
     private final ObjectProvider<JwtService> jwtServiceProvider;
     private final ObjectProvider<AuthzCacheService> authzCacheServiceProvider;
 
@@ -62,6 +63,7 @@ public class SecurityConfig {
             Clock clock,
             Environment environment,
             AuthSettings authSettings,
+            AppProperties appProperties,
             ObjectProvider<JwtService> jwtServiceProvider,
             ObjectProvider<AuthzCacheService> authzCacheServiceProvider
     ) {
@@ -70,6 +72,7 @@ public class SecurityConfig {
         this.clock = clock;
         this.environment = environment;
         this.authSettings = authSettings;
+        this.appProperties = appProperties;
         this.jwtServiceProvider = jwtServiceProvider;
         this.authzCacheServiceProvider = authzCacheServiceProvider;
     }
@@ -104,7 +107,11 @@ public class SecurityConfig {
                         .authenticationEntryPoint(entryPoint)
                         .accessDeniedHandler(deniedHandler)
                 )
-                .addFilterBefore(originGuardFilter, CorsFilter.class);
+                .addFilterBefore(originGuardFilter, CorsFilter.class)
+                .addFilterAfter(
+                        new WebhookRawBodyFilter(appProperties.whatsapp().webhookMaxBodyBytes(), jsonMapper, clock),
+                        OriginGuardFilter.class
+                );
 
         if (jwtFilter != null) {
             http.addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);

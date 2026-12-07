@@ -82,6 +82,11 @@ public class CorsConfig {
 
     public CorsConfigurationSource mobileCorsConfigurationSource() {
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        // Disable browser CORS on external webhook callbacks (server-to-server only).
+        source.registerCorsConfiguration(
+                "/api/v1/webhooks/**",
+                new CorsConfiguration()
+        );
         source.registerCorsConfiguration(
                 "/api/v1/mobile/**",
                 buildExplicitCorsConfiguration(properties.security().mobileAllowedOrigins(), false)
@@ -93,6 +98,11 @@ public class CorsConfig {
     @Primary
     public CorsConfigurationSource corsConfigurationSource() {
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        // Disable browser CORS on external webhook callbacks (server-to-server only).
+        source.registerCorsConfiguration(
+                "/api/v1/webhooks/**",
+                new CorsConfiguration()
+        );
         source.registerCorsConfiguration(
                 "/api/v1/mobile/**",
                 buildExplicitCorsConfiguration(properties.security().mobileAllowedOrigins(), false)

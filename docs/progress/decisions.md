@@ -266,3 +266,266 @@
 
 5. **ORM Frozen-Price Alignment (`ShowSeat.price`):**
    - Marked `ShowSeat.price` with `updatable = false` so Hibernate dirty-checking aligns with Prompt #5.1 Gap 2 (`cinepulse_app` column-restricted `GRANT UPDATE (status, held_by_user_id, hold_expires_at, version) ON show_seats`).
+
+## Prompt #11 Decisions
+
+1. **Coupon Discount Base & Zero-Amount Bookings:**
+   - Convenience fee is always computed from pre-discount `ticket_subtotal` (`LEAST(ROUND(ticket_subtotal * 0.10, 2, HALF_UP), convenience_fee_max_inr)`).
+   - `min_order_amount` is validated against `ticket_subtotal` per spec Section `4.15`.
+   - Computed discount applies against payable total (`ticket_subtotal + convenience_fee`), capped at `max_discount` (if present) and `payableBeforeDiscount` (`ticket_subtotal + convenience_fee`), yielding `total_price = GREATEST(0.00, ticket_subtotal + convenience_fee - discount_amount)` matching `chk_bk_total_math` and allowing `100%` `PERCENTAGE` and full `FLAT` coupons to settle zero-amount (`₹0.00`) bookings per spec Section `4.15`, Test `#71`, and Prompt #11 Step 4.
+   - Module DAG preservation: `CouponService` reads `public.bookings` via `JdbcTemplate` (`com.cinepulse.coupon` never imports `com.cinepulse.booking`), keeping `ArchitectureTest.topLevelModulesMustBeFreeOfCycles` green.
+
+2. **`MockPaymentProvider` `transactionRef` Format:**
+   - Spec Section `4.16` explicitly specifies `SIM-TXN-...` (`transaction_ref VARCHAR(64) NOT NULL UNIQUE`).
+   - Implemented as `"SIM-TXN-" + 12 uppercase CSPRNG Crockford Base32 characters` (`20` chars total), matching Section `4.16` while preserving CSPRNG Crockford uniqueness from Prompt #11 `DECISIONS SO FAR`.
+
+3. **Notification Outbox Columns, Package Visibility & Template Rendering:**
+   - Public port `BookingNotificationOutbox` in `com.cinepulse.notification` is implemented by package-private `@Service NotificationOutboxWriter`, rendering templates solely from DB entities (`bookings`, `booking_seats`, `shows`, `movies`, `theaters`, `users`).
+   - `IN_APP` outbox row uses `channel = 'IN_APP'`, `delivery_mode = 'MOCK'`, `status = 'DELIVERED'`, `delivered_at = dbNow`, `idempotency_key = "BOOKING_CONFIRMED:<bookingId>:IN_APP"`.
+   - `WHATSAPP` outbox row uses `channel = 'WHATSAPP'`, `delivery_mode = activeWhatsappMode` (`MOCK` or `TEST`), `template_name = cinepulse.whatsapp.template-name`, `destination_masked = UserService.maskWhatsappNumber(...)`, `idempotency_key = "BOOKING_CONFIRMED:<bookingId>:WHATSAPP"`, `status = 'MOCK_GENERATED'` in `MOCK` mode (appending `"Demo WhatsApp Preview — Not Externally Delivered"` below the verbatim Section `9.5.3` template) or `'QUEUED'` in `TEST` mode, and zero `notification_delivery_attempts` rows in `MOCK`.
+
+4. **Expired-Hold Settlement Persistence (`Edge 8`):**
+   - `PaymentService.simulate` executes writes inside `TransactionTemplate` (`ISOLATION_READ_COMMITTED`) returning a sealed `TxOutcome` (`Replay`, `HoldExpired`, `Completed`).
+   - When an active-looking `HOLD` has `hold_expires_at <= dbNow` or inconsistent seat ownership, the transaction transitions `HOLD -> EXPIRED`, releases only caller-owned `HOLD` seats to `AVAILABLE`, appends `booking_status_history`, and **commits cleanly** (`TxOutcome.HoldExpired`); post-commit, `PaymentService` performs Lua compare-and-delete on Redis keys and throws `409 ConflictException("HOLD_EXPIRED", ...)` outside the committed transaction.
+
+5. **Covered Research Test IDs (Prompt #11):**
+   - Core matrix & lifecycle cases from `#1–#56`: `#1`–`#3` (`PENDING`-only insert, `PENDING -> terminal`, terminal immutability), `#7` (`ACTIVE`-only ticket insert), `#12`–`#14` (append-only snapshots/history/non-deletion), `#22`–`#23` (`MOCK` mode zero HTTP & zero `notification_delivery_attempts`), `#25` (convenience fee boundary & `₹0.00` total), `#31`–`#34` (exact 10-step order, premature ticket `INSERT` rejected, failure-injection rollback across steps 3–9, retained `bookings.hold_expires_at` & cleared `show_seats` hold fields).
+   - Section `13.3` architecture-stage integrity cases: `#110`–`#112` (booking transition matrix, `CONFIRMED` requires `SUCCESS` payment, same-`UPDATE` financial protection) and `#115`–`#116` (concurrent global `usage_limit` & `max_uses_per_user` races, `coupons.used_count == COUNT(coupon_usage)` parity, `FAILED`/`CANCELLED`/`TIMED_OUT` non-consumption).
+   - Carried-over open items for later prompts: `C13` Java `WhatsAppWebhookReconciler` & outbox worker (`TEST` dispatch), confirmed-booking cancellation & `RefundService` (`MockRefundProvider` / Test `#71`), ticket retrieval/validation endpoints, show cancellation, and production SMTP email dispatch.
+
+---
+
+## Prompt #11.1 Addendum Decisions (2026-12-06)
+
+1. **Portable `byte-buddy-agent` JVM Argument in `backend/pom.xml`:**
+   - Replaced manual `-DargLine=-javaagent:<absolute-path>` overrides with `maven-dependency-plugin` (`properties` goal bound to `initialize`) resolving `${net.bytebuddy:byte-buddy-agent:jar}` directly from the active Maven local repository on any OS/machine, passed via `<argLine>-javaagent:${net.bytebuddy:byte-buddy-agent:jar}</argLine>` in both `maven-surefire-plugin` and `maven-failsafe-plugin`.
+   - Verified plain `mvnw.cmd -B clean verify` / `./mvnw -B clean verify` executes both Surefire and Failsafe suites cleanly with zero `-DargLine` or custom test flags.
+2. **Environment Note (Windows Sandbox & Docker Desktop Named Pipe):**
+   - No Docker or Windows host-specific settings exist inside `pom.xml`. Running Testcontainers integration tests on Windows requires standard host access to `\\.\pipe\docker_engine` (Docker Desktop running) and JDK 21 on `JAVA_HOME`.
+3. **Complete Payment/Coupon/QR/Outbox Coverage Proof (`docs/progress/part-11-coverage.md`):**
+   - Mapped all 17 Prompt #11.1 items (`COVERED`, zero `MISSING` rows) and strengthened tests covering secret non-leakage in `QrTokenServiceTest`, exact rendered Section 9.5.3 notification message comparison (`MOCK` and `TEST`), premature `ACTIVE` ticket rejection with an existing `PENDING` payment, rollback `booking_status_history` count, expired `HOLD` preview (`409 HOLD_EXPIRED`), `HALF_UP` rounding (`32.175 -> 32.18`), `FLAT > payableTotal` clamping, exhausted coupon omission from `GET /api/v1/offers`, `CANCELLED`/`TIMED_OUT` coupon non-consumption, coupon switching `A -> B -> none`, admin `HOLD`-reference delete protection (`409 COUPON_IN_USE`), client-tampered payment amount immunity, and zero `payments` rows for losing concurrent coupon race holds.
+
+---
+
+## Prompt #12 Decisions (2026-12-06)
+
+1. **Admin Show Cancellation Atomicity & Isolation (`PUT /api/v1/admin/shows/{id}/cancel`):**
+   - Implemented as a two-phase process in `ShowCancellationService` + `ShowService.cancelShowHeaderAndEvictCache` + `PerBookingShowCancellationExecutor`:
+     1. Phase 1 commits `shows.status = 'CANCELLED'` (preventing new seat holds via `409 SHOW_CANCELLED`), records `ADMIN_SHOW_CANCEL` in `audit_logs`, and evicts catalog Redis caches (`CatalogCacheService.evictCatalogCachesAfterCommit()`) inside its own transaction.
+     2. Phase 2 queries affected `HOLD` and `CONFIRMED` bookings on that show ascending by `bookings.id` and settles each booking inside its own `PROPAGATION_REQUIRES_NEW` (`ISOLATION_READ_COMMITTED`) transaction under Section 9.2 global lock order (`bookings -> show_seats -> tickets -> payments -> refunds`). `USED` tickets are left untouched and counted under `skippedUsedTickets`; `HOLD` bookings release held seats & clean Redis locks post-commit; individual booking failures roll back only that booking and populate `failures[]` so the endpoint stays safely idempotent and re-runnable.
+2. **Coupon Usage Retention on Booking Cancellation:**
+   - Verified against spec (`Section 10 Flow 2`, `Section 13 Test #70`) and `V1__baseline.sql` `fn_verify_coupon_usage_booking` (`bookings.status` with `coupon_usage` must remain in `('CONFIRMED', 'CANCELLED')`): applied coupons remain consumed (`coupons.used_count` and `coupon_usage` are NOT restored or deleted upon booking cancellation). Refunds reimburse only the net collected `payments.amount` (or skip refund creation cleanly with `NOT_APPLICABLE_ZERO_AMOUNT` when `payments.amount = 0.00`).
+3. **In-App Cancellation Notification Outbox (`BOOKING_CANCELLED:<bookingId>:IN_APP`):**
+   - `V1__baseline.sql` (`notifications.event_type` allows `'BOOKING_CANCELLED'`, `channel` allows `'IN_APP'`, `delivery_mode` `'MOCK'`, `status` `'DELIVERED'`) and spec Section 10 Flow 2 + Section 7.3 explicitly support cancellation notifications. Implemented `BookingNotificationOutbox.writeBookingCancelledInAppOutbox` inserting an idempotent `IN_APP` notification (`idempotency_key = "BOOKING_CANCELLED:<bookingId>:IN_APP"`, `ON CONFLICT (idempotency_key) DO NOTHING`) inside the `CONFIRMED -> CANCELLED` cancellation transaction with zero external WhatsApp dispatch.
+4. **Module DAG Ports (`BookingPostPaymentPort` & `ShowCancellationPort`) and Non-Locking `FOR UPDATE` Boundaries:**
+   - Kept `com.cinepulse.*` acyclic (`ArchitectureTest.topLevelModulesMustBeFreeOfCycles`): `BookingController` (`com.cinepulse.booking`) delegates view/cancel calls via `BookingPostPaymentPort` to `BookingLifecycleService` (`com.cinepulse.admin`), and `AdminShowController` (`com.cinepulse.show`) delegates show cancellation via `ShowCancellationPort` to `ShowCancellationService` (`com.cinepulse.admin`).
+   - Excluded catalog tables (`movies`, `screens`, `theaters`) and `bookings` (from `RefundService.retryRefund`, which locks `payments -> refunds` only) from `@Lock(LockModeType.PESSIMISTIC_WRITE)` joins so lock order never inverts or serializes unrelated operations on catalog entities.
+5. **Covered Research Test IDs (Prompt #12):**
+   - Core lifecycle & immutability cases from `#1–#56`: `#4` (`INITIATED`-only refund `INSERT`), `#5` (`INITIATED -> PROCESSED | FAILED` and `FAILED -> PROCESSED`), `#6` (`PROCESSED` refund immutability & zero-amount rule), `#7–#11` (`ACTIVE` ticket creation, `ACTIVE -> USED | VOIDED`, terminal ticket immutability, no core field updates or deletes), `#12–#14` (append-only `booking_seats`/`booking_status_history`/`audit_logs`, non-deletion), `#70` (coupon usage kept intact on `CANCELLED` booking).
+   - Security / parity ID `#71`: Zero-amount (`₹0.00`) cancellation parity across customer `PUT /api/v1/bookings/{id}/cancel`, `PUT /api/v1/admin/bookings/{id}/cancel`, and `PUT /api/v1/admin/shows/{id}/cancel` (`NOT_APPLICABLE_ZERO_AMOUNT`, zero `refunds` rows).
+   - Carried-over open items for later prompts: notification read APIs (`GET /api/v1/notifications/me`, `PATCH .../read`), `C13` `TEST`-mode WhatsApp outbox dispatch + lease recovery + `WhatsAppWebhookReconciler`, reviews, reports, admin dashboard stats, and admin audit/payment read views.
+
+---
+
+## Prompt #13 Decisions (2026-12-06)
+
+1. **HTTP `5xx` Retry Mapping Precedence (`OutboxWorker` / `MetaWhatsAppClient`):**
+   - Research spec Section `9.5.2` categorized `HTTP 5xx` alongside `DELIVERY_UNKNOWN`, whereas Prompt #13 explicitly directs `HTTP 429/5xx or connect failure -> FAILED with is_auto_retry_safe = TRUE` with exponential backoff (`1m, 5m, 15m`) capped at `retry_count < 3` (then `FAILED, is_auto_retry_safe = FALSE`), while `4xx -> FAILED` (`is_auto_retry_safe = FALSE`) and read-timeout-after-send / missing `wamid` -> `DELIVERY_UNKNOWN` (`is_auto_retry_safe = FALSE`). Prompt #13's explicit rule is implemented.
+2. **Automatic Retry Metric Separation (`retry_count` vs `last_reserved_attempt_seq` vs `attempt_number`):**
+   - Initial `QUEUED -> SENDING` dispatch is attempt #1 (`retry_count = 0`); if it suffers a retryable failure (`429`/`5xx`/`CONNECT_FAILED`), `retry_count` remains `0` with `next_retry_at = +1m`. Each automatic retry (`prior_status == FAILED`) increments `retry_count` (`1 -> +5m`, `2 -> +15m`, `3 -> is_auto_retry_safe = FALSE, next_retry_at = NULL`), cleanly separating automatic retries (`max 3`) from total outbound attempt reservations (`last_reserved_attempt_seq`, `1..4`) and recorded attempt results (`COUNT(notification_delivery_attempts)`).
+3. **Stale Worker & `WebhookReconciliationTrigger` Boundary:**
+   - When fenced completion (`WHERE id = ? AND status = 'SENDING' AND lease_token = ? AND locked_until >= NOW()`) updates `0` rows, `OutboxWorker` does NOT overwrite `notifications` and does NOT insert a new `notification_delivery_attempts` row (keeping existing attempts intact per spec Section `6.9` and `9.2`), instead appending `NOTIFICATION_STALE_WORKER_IGNORED` in `audit_logs` (with `provider_message_id` and `biz_opaque_ref`, never logging raw `lease_token`) and calling `WebhookReconciliationTrigger.reconcileAfterWamid(...)`. `NoOpWebhookReconciliationTrigger` serves as the temporary placeholder bean until Prompt #14 installs `WhatsAppWebhookReconciler`.
+4. **Configurable Graph Base URL & Test Worker Isolation:**
+   - Added `cinepulse.whatsapp.graph-base-url` (default `https://graph.facebook.com`), `write-timeout-ms` (`10000`), `worker-enabled` (`true`), `worker-fixed-delay-ms` (`5000`), `worker-batch-size` (`10`), `lease-recovery-enabled` (`true`), `lease-recovery-fixed-delay-ms` (`30000`), and `retry-backoff-minutes` (`[1, 5, 15]`) on `AppProperties.Whatsapp` (preserving a backwards-compatible 13-arg constructor). `PaymentWhatsappTestModeOutboxIT` disables background workers to keep its immediate post-payment `QUEUED` assertion deterministic, while `WhatsAppEventDrivenWorkerIT` tests `@TransactionalEventListener(AFTER_COMMIT)` automatic dispatch against WireMock.
+5. **Covered Research Cases & Open Items Carried Forward:**
+   - Covered `#22–#23` (`MOCK` offline & zero `notification_delivery_attempts`), `#19–#20` (monotonic pre-HTTP `last_reserved_attempt_seq` & post-crash continuity), and `#79` worker side (late `wamid` recorded via `NOTIFICATION_STALE_WORKER_IGNORED` without overwriting `DELIVERY_UNKNOWN`).
+   - Carried-over open items for Prompt #14+: `WHATSAPP` webhook receiver (`GET`/`POST /api/v1/webhooks/whatsapp`), `C13` `WhatsAppWebhookReconciler` (`#72–#82` webhook cases + `#15–#18`), and Admin notification monitor + manual retry (`#21`, `/api/v1/admin/notifications/**`).
+
+---
+
+## Prompt #14 Decisions (2026-12-06)
+
+1. **Confirmed Absence of `fn_reconcile_next_whatsapp_webhook` & Java `WhatsAppWebhookReconciler`:**
+   - Verified `V1__baseline.sql` contains zero occurrences of `fn_reconcile` / `reconcile`. Implemented the sequential one-event-at-a-time reconciler cleanly in Java (`WhatsAppWebhookReconciler` replacing Prompt #13's `NoOpWebhookReconciliationTrigger`), executing each reconciliation iteration in its own `ISOLATION_READ_COMMITTED` transaction:
+     1. Locks `public.notifications` row `FOR UPDATE` (`LOCK_NOTIFICATION_SQL`) so concurrent reconcilers for the same notification serialize cleanly without requiring `UPDATE` row-locks (`FOR UPDATE`) on Group D append-only `public.audit_logs`.
+     2. Selects strictly ONE unapplied `WHATSAPP_WEBHOOK_EVENT` matching `provider_message_id` (`wamid`) OR early-race `biz_opaque_ref` (`CP_NOTIF:<id>:<seq>`) when `notifications.provider_message_id IS NULL`, ordered deterministically by `ORDER BY COALESCE(ev.provider_event_at, ev.created_at) ASC, ev.id ASC LIMIT 1` where `NOT EXISTS` a matching `WA_RECONCILED:<event_dedup_key>` marker.
+     3. Evaluates the exact 9-state forward-only transition table (`QUEUED`, `SENDING`, `ACCEPTED_BY_PROVIDER`, `SENT`, `DELIVERED`, `READ`, `FAILED`, `DELIVERY_UNKNOWN`, `SKIPPED_NO_CONSENT`, plus ignoring `MOCK_GENERATED`/`PENDING`/`UNAVAILABLE`), never touching `bookings` or `payments` and never downgrading `DELIVERED` or `READ`.
+     4. Marks strictly that single event with `event_dedup_key = 'WA_RECONCILED:' || ev.event_dedup_key` as `WHATSAPP_WEBHOOK_APPLIED` or `WHATSAPP_WEBHOOK_IGNORED`; any failure during `UPDATE notifications` rolls back both the status update and the audit marker cleanly.
+2. **Deterministic PII-Free `event_dedup_key` Construction (`WhatsAppWebhookService`):**
+   - Because raw Meta `wamid` values plus timestamps can exceed `audit_logs.event_dedup_key VARCHAR(128)` and raw `recipient_id` contains phone PII, `event_dedup_key` is constructed deterministically as `"WA_EVT:" + sha256Hex(providerMessageId + "|" + normalizedStatus + "|" + rawTimestamp + "|" + recipientId + "|" + errorCode + "|" + bizOpaqueRef)` (`71` chars total, resulting in `85`-char `"WA_RECONCILED:" + eventDedupKey` markers strictly within `VARCHAR(128)` and zero raw phone leakage).
+3. **Webhook Transport Hardening & `MOCK` Mode Isolation (`WebhookRawBodyFilter`, `CorsConfig`, `WhatsAppWebhookController`):**
+   - `WebhookRawBodyFilter` buffers incoming `/api/v1/webhooks/**` `POST` bytes once up to `cinepulse.whatsapp.webhook-max-body-bytes` (default `262144` bytes; returning RFC 9457 `413` above limit) before any downstream JSON parsing.
+   - `WhatsAppWebhookController` enforces fail-open per-IP rate limiting via `RateLimiter` (`wa_webhook`), rejects `MOCK` mode with `404` on both `GET` and `POST`, verifies `hub.verify_token` (`GET`) and `X-Hub-Signature-256` `"sha256="` HMAC-SHA256 over raw bytes (`POST`) with constant-time `MessageDigest.isEqual` before parsing JSON, persists `WHATSAPP_WEBHOOK_EVENT` rows synchronously BEFORE returning `200`, and maps any DB persistence error to `500` (`WebhookPersistenceException`) so Meta retries. `CorsConfig` registers an empty `CorsConfiguration` on `/api/v1/webhooks/**` so cross-origin browser requests are blocked.
+4. **Admin Monitor & Manual Retry (`AdminNotificationController` / `AdminNotificationService`):**
+   - Exposes `GET /api/v1/admin/notifications` (set-based batch queries with zero N+1 returning active server config, global unmatched webhook count, and all 5 distinct metrics without `lease_token` or secrets) and `POST /api/v1/admin/notifications/{id}/retry` (runs reconciler first, blocks `MOCK`/`IN_APP` with `400`, requires non-blank `reason` and `confirmDuplicateRisk=true` for `DELIVERY_UNKNOWN`, blocks non-retryable or newly reconciled states with `409`, writes `NOTIFICATION_ADMIN_RETRY`, increments `last_reserved_attempt_seq` under fresh `lease_token`, and preserves automatic `retry_count`).
+5. **Covered Research Test IDs (Prompt #14):**
+   - WhatsApp Reconciliation & Notification Audit Cases `#72–#82`: `#72` (early `SENT`/`DELIVERED`/`READ` before `wamid` save), `#73` (out-of-order timestamp replay), `#74` (strict single-event marking per step), `#75` (idempotent duplicate webhook persistence/reconciliation), `#76–#77` (no `DELIVERED`/`READ` downgrades by late `SENT` or contradictory `FAILED`), `#78` (10 concurrent webhooks + 10 reconcilers), `#79` (stale worker late `wamid` recovery via `NOTIFICATION_STALE_WORKER_IGNORED`), `#80` (atomic rollback on `UPDATE notifications` failure), `#81` (unmatched unknown `wamid` & unrecognized status `"PAUSED"`), `#82` (equal-timestamp `id ASC` tie-breaker). Plus `#15–#18`, `#21`, `#22–#23` and `AuthorizationMatrixIT` confirming `/api/v1/webhooks/whatsapp` is the sole non-auth public write path.
+   - Carried-over open items for later prompts: Dev Seed (`V100` / `DemoTicketBootstrapRunner`), Frontend React + Capacitor 8 UI (`Prompts #16+`).
+
+---
+
+## Prompt #15 Decisions (2026-12-06)
+
+1. **Movie Reviews Eligibility & Trigger-Exclusive Rating Maintenance (`Section 4.9`, `trg_reviews_sync`):**
+   - Verified spec Section `4.9` imposes **no** prior-booking requirement before posting a review; authenticated customers may submit `1..10` integer ratings + optional `<= 1000`-char comments (`POST /api/v1/movies/{id}/reviews`), restricted to one review per `(user_id, movie_id)` (`409` on duplicate).
+   - `ReviewService` and `Movie` contain zero SQL/JPQL writes or setters for `movies.rating` / `movies.votes_count` (enforced by `ReviewValidationAndNoRatingWriteUnitTest`); PostgreSQL trigger `trg_reviews_sync` (`fn_sync_movie_rating()`) recalculates both columns atomically, while `ReviewService` evicts catalog caches post-commit via `CatalogCacheService.evictCatalogCachesAfterCommit()`.
+   - Public `GET /api/v1/movies/{id}/reviews` clamps `size <= 50`, omits reviewer emails cleanly, and computes `mine` solely when an authenticated principal matches `reviews.user_id`.
+
+2. **Date Windows, Theater Timezone Bucketing & CSV Formula Neutralization (`ReportService`, `CsvExportWriter`):**
+   - When `from` / `to` are omitted, `ReportService` defaults to the trailing 30-day window ending today in `Asia/Kolkata` (or the first active theater's timezone when `cityId` is provided), rejecting `from > to` or inclusive windows `> 366` days with `400`.
+   - Daily trends and movie/show revenue CTEs isolate `payments`, `refunds`, and `booking_seats` per `booking_id` prior to aggregation (eliminating Section `8.6` multi-seat fan-out multiplication) and bind timezones inside a derived subquery (`zoned_bookings.trend_day`) to satisfy PostgreSQL strict `GROUP BY` parameter equivalence.
+   - `CsvExportWriter` emits BOM-free UTF-8 RFC 4180 CSV with dot-separated `BigDecimal` formatting (`0.00`), prefixes cells beginning with `=`, `+`, `-`, `@` with a single `'` to block spreadsheet formula injection, and returns `Content-Disposition: attachment` filenames carrying the report type and date range.
+
+3. **Read-Only Audit Log Redaction & Simulated Payments Ledger (`AuditLogQueryService`, `AdminPaymentService`):**
+   - `GET /api/v1/admin/audit-logs` recursively strips JSON keys matching `token`, `secret`, `password`, `lease`, or `authorization` and redacts `Bearer ...` tokens and raw E.164 phone numbers even on malformed fallback text.
+   - `GET /api/v1/admin/payments` returns read-only simulated `MOCK` / `MOCK_GATEWAY` records (setting `paidAt = null` unless `paymentStatus == SUCCESS`).
+
+4. **Spec Section 7 Backend API Surface Verification (`SpecSection7EndpointCoverageIT`):**
+   - `SpecSection7EndpointCoverageIT` validates exact 1-to-1 parity (`109` registered handlers in `com.cinepulse..` controllers against `spec-section7-endpoints.txt` covering Sections `7.1`, `7.2`, `7.3`, `7.3A`, `7.4`) with zero missing, duplicate, or undocumented endpoints, and `AuthorizationMatrixIT` covers all `12` Prompt #15 routes (`1` public, `3` authenticated, `8` admin).
+
+---
+
+## Prompt #16 Decisions (2026-12-06)
+
+1. **Synthetic Poster & Theater Image URLs (`V100__dev_seed_data.sql`):**
+   - Uses non-resolving synthetic `.invalid` URLs (`https://placehold.invalid/posters/<slug>.svg` and `https://placehold.invalid/theaters/venue-<n>.svg`) so zero real brands, third-party CDNs, or copyrighted assets are referenced; the React frontend will handle image load failure cleanly with built-in gradient poster fallbacks.
+
+2. **Price Formula & Trigger-Compliant Scenario Sequencing (`PricingService` Parity):**
+   - `V100__dev_seed_data.sql` materializes all `show_seats.price` rows using `ROUND(shows.base_price * seat_categories.default_multiplier, 2)` matching `PricingService.calculateSeatPrice` (`HALF_UP` scale-2), and executes all seed scenarios strictly through `HOLD -> payment PENDING -> SUCCESS/FAILED/CANCELLED/TIMED_OUT -> CONFIRMED/CANCELLED/EXPIRED -> ticket ACTIVE -> VOIDED -> refund INITIATED -> PROCESSED` without disabling or bypassing any V1 triggers.
+
+3. **Optional Scenarios Included (`CP-DEMO-ZERO-E01`, Additional Customer Accounts & Monitor Samples):**
+   - Included `CP-DEMO-ZERO-E01` (`₹90.00` base show + `₹9.00` convenience fee with `FLAT100` clamped to `₹99.00` -> `₹0.00` `CONFIRMED` booking, zero `refunds` row) while keeping exact `4` active spec coupons (`WELCOME20`, `FLAT100`, `WEEKEND15`, `IMAX50`).
+   - Seeded `5` additional fictional customer accounts (`diya@`, `rohan@`, `meera@`, `kabir@`, `ananya@cinepulse.local`, all `whatsapp_opt_in = FALSE`) alongside `admin@cinepulse.local` and `aarav@cinepulse.local`, generating `36` deterministic reviews across `18` `NOW_SHOWING` movies plus `4` clearly labelled `DEMO-WA-SAMPLE-*` monitor notifications (`SENT`, `FAILED`, `DELIVERY_UNKNOWN`, `SKIPPED_NO_CONSENT`).
+
+4. **Module Boundary & Fail-Fast Key Guard (`DemoTicketBootstrapRunner`):**
+   - Placed `@Profile({"dev", "local"}) DemoTicketBootstrapRunner` in `com.cinepulse.ticket` using `JdbcTemplate` (querying settled `CONFIRMED` + `SUCCESS` bookings lacking `tickets`), `BookingRepository`, `TicketRepository`, and `QrTokenService`, avoiding any dependency on `com.cinepulse.payment` (`ArchitectureTest` acyclic check stays green).
+   - If `APP_TICKET_HMAC_KEYS` lacks the active key version when invoked directly (unit-tested in `DemoTicketBootstrapUnitTest`), the runner logs a clear `WARN` and skips cleanly without inventing keys (`FailFastModeValidator` separately enforces `32+` byte secrets during full non-smoke app boot).
+
+5. **Dev Seed Relative Date Window & Reseed Procedure:**
+   - All `shows` timestamps and `movies.release_date` values are computed relative to `NOW() AT TIME ZONE 'Asia/Kolkata'` during the initial `V100` migration (spanning today through `+5` days, including `22:45 -> 01:15+1` cross-midnight slots). Upcoming demo shows expire naturally after roughly 7 days; re-seeding requires tearing down the local database volume (`docker compose -f infra/docker-compose.yml down -v`) and restarting the dev stack.
+
+---
+
+## Prompt #14.1 Addendum Decisions (2026-12-06)
+
+1. **HTTP 5xx Outcome Classification ("spec wins over Prompt #13 text"):**
+   - Resolved the conflict between Prompt #13's HTTP 5xx wording and `research/bms_dbms.txt` Section 9.5.2 (line 2369), Section 6 module 9 (lines 581, 585), and Section 10 (line 2419): **spec wins over Prompt #13 text**.
+   - `MetaWhatsAppClient` now classifies HTTP `500..599` from Meta Graph API `POST /messages` as `NotificationStatus.DELIVERY_UNKNOWN` with `autoRetrySafe = false` (`providerStatus = "unknown"`), halting automatic retries cleanly without risking duplicate WhatsApp sends; HTTP `429` and proven pre-connect transport failures remain `FAILED` with `is_auto_retry_safe = true` while `retry_count < 3`.
+   - Verbatim spec comparison and before/after table documented in `docs/progress/part-14-addendum-quotes.md`.
+
+2. **Missing Admin List Filters Implemented:**
+   - `GET /api/v1/admin/bookings` (`AdminBookingController` + `BookingLifecycleService`): added optional `from` and `to` (`@DateTimeFormat(iso = ISO.DATE)`) interpreted as inclusive `Asia/Kolkata` local dates (`from 00:00:00 IST` through `to + 1 day 00:00:00 IST` exclusive), rejecting `from > to` with `400 BAD_REQUEST` (`INVALID_DATE_RANGE`).
+   - `GET /api/v1/admin/refunds` (`AdminRefundController` + `RefundService`): added optional `refundRef` (case-insensitive SQL LIKE prefix match with `\`, `%`, `_` escaped) and `refundMode` (`MOCK` only; any non-`MOCK` value rejects with `400 BAD_REQUEST` / `INVALID_REFUND_MODE`).
+
+3. **Prompt #12–#14 Coverage Matrices & Edge Assertions:**
+   - Mapped every Prompt #12, #13, and #14 requirement (`#1–#24`) to exact backend test classes, methods, and assertions in `docs/progress/part-12-coverage.md`, `docs/progress/part-13-coverage.md`, and `docs/progress/part-14-coverage.md` (`0` `MISSING` rows), backed by `AdminBookingAndRefundFiltersIT`, updated `WhatsAppClientUnitTest`/`WhatsAppTestWorkerFencingAndRecoveryIT`/`AdminNotificationMonitorAndRetryIT`, `BookingPostPaymentAndCancelIT`, and `NotificationReadUnitTest`.
+
+---
+
+## Prompt #17 Decisions (2026-12-07)
+
+1. **In-Memory Token Handling & Single-Flight Refresh (`WebAuthStorage`, `client.ts`, `AuthProvider`):**
+   - Access tokens and CSRF tokens live strictly in JS memory (`WebAuthStorage` implementing `AuthStorage`, ready for Prompt #22's `CapacitorAuthStorage`); zero auth tokens are written to `localStorage`, `sessionStorage`, or JS-readable cookies (`localStorage` stores only the non-sensitive `cinepulse_selected_city` object).
+   - `apiClient` (the single `axios.create` instance) performs single-flight silent refresh on `401` across concurrent requests (`refreshInFlight` promise queue), retries each failed caller once, and on refresh failure clears memory storage and routes to `/login?next=...` once per failure cycle.
+
+2. **CSRF Precedence & Cookie Fallback (`withXSRFToken: false`):**
+   - Disabled Axios's automatic browser `XSRF-TOKEN` cookie injection (`withXSRFToken: false`, empty `xsrfCookieName`/`xsrfHeaderName`) because Axios's XHR adapter otherwise overwrites `X-XSRF-TOKEN` with stale cookies after request interceptors run.
+   - `client.ts` request interceptor explicitly prefers the in-memory `csrfToken` received from `/users/login` or `/users/refresh` JSON and falls back to `document.cookie` (`XSRF-TOKEN`, `Path=/`) after page reload before the first refresh.
+
+3. **Two Minimal Backend Integration Fixes:**
+   - **CSRF JSON + `Path=/` (`AuthDtos.WebLoginResponse`, `AuthController`):** Added `csrfToken` matching the `XSRF-TOKEN` cookie (`Path=/` already verified and tested) to both `POST /api/v1/users/login` and `POST /api/v1/users/refresh` responses, redacted `csrfToken` from `WebLoginResponse.toString()`, and asserted parity in `AuthWebCookieAndCsrfIT`.
+   - **Clock-Drift-Safe Hold Countdown (`BookingDtos.HoldResponse`, `BookingDtos.BookingDetailDto`, `BookingService`, `BookingLifecycleService`):** Added `Instant serverTime` (using existing `dbNow` query — zero extra SQL) alongside `holdExpiresAt` on hold creation/replay and booking details so `useServerCountdown` calculates `holdExpiresAt - serverTime` without trusting client wall clock; verified in `BookingHoldAndSchedulerIT` and `BookingPostPaymentAndCancelIT`.
+
+4. **Test-Only `devDependencies` Added (`frontend/package.json`):**
+   - Added `msw` (HTTP request mocking via `msw/node` for Vitest single-flight, CSRF, auth, and notification tests) and `axe-core` (automated accessibility checks across layouts and UI primitives). Zero runtime dependencies added.
+
+5. **Route Table & `RoutePlaceholder` Inventory (`frontend/src/routes/routeTable.ts`):**
+   - Customer routes (`21` route patterns covering all 24 customer views; modals/sheets/inline steps attach to their parent routes):
+     - Prompt #18: `/`, `/login`, `/register`, `/forgot-password`, `/reset-password`, `/movies`, `/movies/:id`, `/movies/:id/showtimes`, `/cinemas`, `/cinemas/:theaterId/shows`, `/shows/:showId/seats`
+     - Prompt #19: `/checkout/:bookingId`, `/payment/:bookingId`, `/bookings`, `/bookings/:bookingId`, `/bookings/:bookingId/confirmation`, `/bookings/:bookingId/ticket`, `/profile`, `/offers`, `/notifications`, `/help`
+   - Admin routes (`19` module routes matching Spec Section 5.1–5.19 + `/admin` index redirect to `/admin/dashboard`):
+     - Prompt #20: `/admin/login`, `/admin/users`, `/admin/cities`, `/admin/metadata`, `/admin/movies`, `/admin/theaters`, `/admin/screens`, `/admin/seats`, `/admin/shows`
+     - Prompt #21: `/admin/dashboard`, `/admin/bookings`, `/admin/payments`, `/admin/refunds`, `/admin/tickets/validate`, `/admin/coupons`, `/admin/reviews`, `/admin/audit-logs`, `/admin/reports`, `/admin/notifications`
+
+---
+
+## Prompt #18 Decisions (2026-12-07)
+
+1. **`DATE_STRIP_DAYS = 7` Alignment:**
+   - Used `DATE_STRIP_DAYS = 7` in `frontend/src/lib/date.ts` (matching the `"Proposed"` 7-day DateStrip in spec Section `4.10`/`4.11` and backend `cinepulse.booking.date-strip-days: 7` rather than the `[Observed]` 6-day Android screenshot reference).
+   - Strip dates are formatted in `Asia/Kolkata` (`YYYY-MM-DD`) so day boundaries match the seeded theatre timezone.
+
+2. **`startSeatSelection(show)` Handoff Contract:**
+   - Implemented the final 1-argument `startSeatSelection(show)` signature in `frontend/src/features/showtimes/seatSelection.ts` accepting `{ showId, theatreName, movieTitle, startAtLocal, availableSeats, tierPriceSummary }`, wired to React Router via `registerSeatSelectionNavigator` inside `CustomerLayout`.
+   - Marked with `TODO(#19)` to navigate directly to `/shows/${show.showId}/seats?count=2` until Prompt #19 replaces its body to open `SeatQuantityModal` (Section `4.12`).
+
+3. **First-Visit City Requirement vs. Spec Auto-Default Ambiguity:**
+   - Spec Section `4.1` item 12 mentions defaulting to the first `isPopular` city, whereas Spec Section `4.2` item 12 and Prompt #18 Step 2 state that if no city is selected, `CitySelectorModal` opens first and cannot be dismissed via `(X)` until a city is selected.
+   - Followed Prompt #18 Step 2 + Spec Section `4.2`: `CityProvider` starts with `null` until chosen, `HomePage` opens `CitySelectorModal` immediately when `selectedCity === null`, and `CitySelectorModal` disables `(X)`/Escape/backdrop dismiss until the user picks a city (or confirms `"Detect Current Location"`).
+
+4. **Safe External Trailer Handling (`MovieDetailPage`):**
+   - Because dev seed data uses synthetic `.invalid` URLs and arbitrary external URLs should not be embedded in untrusted iframes, `"Watch Trailer"` opens an accessible modal with an external `"Open Trailer in New Tab"` link (`rel="noopener noreferrer"`) when `trailerUrl` is present, and stays disabled (`"Trailer unavailable"`) when null.
+
+---
+
+## Prompt #19 Decisions (2026-12-07)
+
+1. **In-Memory Idempotency Keys & Checkout Draft Isolation (`idempotency.ts`, `checkoutDraftStore.ts`, `guestSeatSelection.ts`):**
+   - UUID v4 idempotency keys (`crypto.randomUUID()` with `crypto.getRandomValues` fallback) are stored strictly in JS memory keyed per intended action (`hold:${showId}:${sortedSeatIds}` and `pay:${bookingId}:${method}:${couponCode}:${deliveryMode}:${outcome}`), reusing identical keys across retries/double-taps and clearing on completion or terminal outcome.
+   - Checkout draft selections (`deliveryMode`, `couponCode`, `paymentMethod`) are stored in an in-memory `Map` + router state rather than Web Storage; ONLY non-sensitive guest seat selection (`{ showId, seatIds, targetCount }`) touches `sessionStorage` during `/login?next=...` redirects, and is cleared immediately after restoration/re-validation or booking confirmation.
+
+2. **Bounded Live Polling & Shared Notification Badge Source (`SeatLayoutPage`, `BookingConfirmationPage`, `NotificationSyncContext`):**
+   - Seat layout refreshes every `15s` strictly while `document.visibilityState !== 'hidden'`, dropping conflicted selected seats with a toast.
+   - Confirmation page polls `GET /notifications/me?bookingId=...` every `3s` ONLY while the `WHATSAPP` row is in a non-final `TEST` state (`QUEUED`, `SENDING`, `ACCEPTED_BY_PROVIDER`, `SENT`), bounded to at most `10` poll cycles (`30s` max) and stopped immediately upon reaching a final status or unmount.
+   - `CustomerLayout` and `NotificationsPage` share `NotificationSyncContext` so marking an `IN_APP` notification read updates the navbar bell badge immediately with zero divergent counts.
+
+3. **FAQ Content Source (`HelpPage`) & Quick Cancel Trigger (`BookingsHistoryPage`):**
+   - Because Spec Section `4.24` lists the 4 FAQ topic headings (`Demo Payments`, `WhatsApp Test Setup`, `2h Cancellation & Mock Refunds`, `M-Ticket QR Entry`) without verbatim answer paragraphs, concise original Q&A text was written directly from Spec Sections `4.16`, `4.18`, `4.21`, `9.4`, and `9.5` without inventing any policies beyond the spec.
+   - Spec `4.19` notes a quick `"Cancel Booking"` trigger on eligible bookings, while `BookingSummaryDto` omits `canCancel` (which is computed on `BookingDetailDto` in `4.20`). `BookingsHistoryPage` surfaces quick `Cancel Booking` only on `UPCOMING` `CONFIRMED` bookings whose `ticketStatus === 'ACTIVE'`, letting `CancelBookingModal` invoke `PUT /bookings/{id}/cancel` cleanly and display exact backend eligibility errors (`400`/`409`) if venue/cutoff rules reject cancellation.
+
+4. **Inline Payment Route vs. Separate Checkout + Payment Routes:**
+   - Spec Sections `4.14` and `4.16` allow either an inline payment step or `/payment/:bookingId`. Implemented both `/checkout/:bookingId` (Booking Summary + `CouponBox`) and `/payment/:bookingId` (`PaymentPage`) cleanly per `routeTable.ts`, preserving the exact `useServerCountdown` hold timer across both steps.
+
+---
+
+## Prompt #20 Decisions (2026-12-07)
+
+1. **Admin Login Route & Non-Admin Session Handling (`/admin/login`):**
+   - Kept canonical `/admin/login` route (`AdminLoginPage` inside `AuthLayout`) using `POST /api/v1/users/login` + redirecting `ADMIN` users to safe internal `/admin/*` `next` targets (default `/admin/dashboard`), while updating `routeTable.ts` so `/admin/dashboard` (`5.2`) belongs to Prompt #20.
+   - Added `options?: { redirectTo?: string | null }` to `AuthProvider.logout` so logging in with a `USER` account on `/admin/login` immediately calls `POST /users/logout` (`redirectTo: null`), displays `"This account does not have administrator access"` without redirecting to customer `/login` or retaining a `USER` session pretending to be admin, and routes `AdminLayout` Sign Out directly to `/admin/login`. `onAuthFailure` in `AuthProvider` likewise preserves `/admin/login?next=...` for `/admin/*` return paths.
+
+2. **Show Scheduling `startAt` Timezone Payload Format (`AdminShowsPage`):**
+   - Per Prompt #9 (`ShowService.parseStartAt`), `AdminShowsPage` displays the selected theatre's IANA timezone explicitly (`e.g., Asia/Kolkata`), collects a local date-time value (`YYYY-MM-DDTHH:mm`), and submits `startAt` as an **offset-free ISO-8601 local date-time string (`YYYY-MM-DDTHH:mm:00`)** so the backend resolves `ZonedDateTime` directly in `theater.timezone` without ever relying on the browser's system timezone. Both `startAtLocal` and `startAtUtc` are displayed in the shows table.
+   - Client-side end/cleaning-end times and category-multiplier price badges prior to creation are strictly labelled `"Informational"` / `"(estimate)"`, while post-creation modal summarizes authoritative server-computed `tierPrices[]` and UTC timestamps.
+
+3. **Intentional Omission of Show Cancel Action (`AdminShowsPage`):**
+   - Per Prompt #20 Step 3.10, `PUT /api/v1/admin/shows/{id}/cancel` (`Cancel Show` action button/confirm) is intentionally **omitted** from `AdminShowsPage` in Prompt #20 and deferred to Prompt #21 alongside the booking/refund management suite (`5.11`–`5.13`).
+
+4. **Spec vs. DDL / Backend Constraint Ambiguities Resolved Without Schema Drift:**
+   - **`movie_cast.photoUrl` (5.6):** Spec/Prompt #20 text mentions a photo URL column in cast rows, whereas `V1__baseline.sql` (`movie_cast`) and `CatalogDtos.MovieCastRequest` only define `{ personName, roleType, characterName, displayOrder }` (documented in Prompt #8). `MovieCastEditor` strictly implements those 4 DDL/DTO fields and never fabricates an unsupported `photoUrl` property.
+   - **Bulk Seats Column Range (5.9):** Spec table prose notes `colTo (<= 30)` while `CatalogDtos.BulkSeatsRequest` and `SeatService` allow any `1 <= colFrom <= colTo` capped at `MAX_BULK_SEATS_PER_REQUEST = 100`. `AdminSeatsPage` validates `1 <= colFrom <= colTo` and `colTo - colFrom + 1 <= 100` matching the backend API, with a hint noting typical cinema rows `1–30`.
+   - **Seat Categories Delete (5.9):** `AdminSeatController` provides `GET`, `POST`, and `PUT` for `/admin/seat-categories` with no `DELETE` endpoint; `AdminSeatsPage` provides Create and Edit accordingly.
+   - **Role Change Optional `reason` (5.3):** `UserDtos.ChangeUserRoleRequest` allows optional `reason`; `AdminUsersPage` renders it as an optional audit input (`reason?: string`) and never sends `actorAdminId`.
+
+
+---
+
+## Prompt #21 Decisions (2026-12-07)
+
+1. **`jsqr` Runtime Dependency & Scanner Cooldown (`QrCameraScanner`):**
+   - Installed `jsqr` (`^1.4.0`, the single pre-approved runtime dependency in Prompt #21) for pure-JS canvas QR decoding fallback when `window.BarcodeDetector` is unavailable (e.g., WebViews / Firefox / Android WebView fallback).
+   - Configured default scan cooldown `cooldownMs = 3000` (`3s`) to prevent accidental duplicate submissions when a patron holds a ticket in front of the gate camera, while always stopping all `MediaStreamTrack` tracks on camera disable, tab change, and component unmount.
+
+2. **Show Cancellation UI (`5.10` in `AdminShowsPage`):**
+   - Added `Cancel Show` -> `ConfirmDialog` -> `PUT /api/v1/admin/shows/{id}/cancel`, rendering the server's `ShowCancelResult` breakdown (`showStatus`, `cancelledBookings`, `refundedBookings`, `zeroAmountBookings`, `skippedUsedTickets`, `failures[]`) and exposing `"Re-run for failures"` strictly when `failures.length > 0`.
+
+3. **Backend Filter Parity Gaps Handled Client-Side (No Backend Edits):**
+   - Per Prompt #21 constraint ("No backend edits"), checked actual Spring controller query parameters and preserved backend contracts:
+     - **Payments (`5.12`, `AdminPaymentController`):** Backend accepts `paymentStatus`, `method`, `from`, `to`, `page`, `size` (no `transactionRef` param); `AdminPaymentsPage` provides client-side filtering over the loaded page by `transactionRef` / `bookingReference`.
+     - **Audit Logs (`5.17`, `AdminAuditController`):** Backend accepts `actorUserId`, `entityType`, `from`, `to`, `page`, `size` (no `action` param); `AdminAuditLogsPage` provides client-side filtering over loaded rows by `action`.
+     - **Notifications (`5.19`, `AdminNotificationController`):** Backend accepts `deliveryMode`, `status`, `bookingReference`, `page`, `size` (no `channel` param); `AdminNotificationsPage` provides client-side filtering over loaded rows by `channel` (`WHATSAPP` / `IN_APP`).
+
+4. **Security & Privacy Invariants Enforced:**
+   - Raw `qrPayload` strings are never persisted to `localStorage`/`sessionStorage` or rendered in result cards / `Recent Scans`, and the manual QR field clears immediately upon submission.
+   - `AdminNotificationsPage` surfaces only the public `AdminConfigSummary` flags (`whatsappMode`, `paymentMode`, `graphApiVersion`, `testEnabled`, `liveEnabled`) with zero secrets, keeps `ACCEPTED_BY_PROVIDER` labeled `"Accepted by provider"`, requires both `reason` and `confirmDuplicateRisk` on `DELIVERY_UNKNOWN` retries, and forbids retry actions on `MOCK` rows (`"MOCK - no external send"`).
+   - Report CSV downloads (`SHOWS_REVENUE`, `OCCUPANCY`, `MOVIES_REVENUE`) stream via authenticated Axios `responseType: 'blob'` (Bearer token in `Authorization` header, never in URL) honoring the server's `Content-Disposition` filename.

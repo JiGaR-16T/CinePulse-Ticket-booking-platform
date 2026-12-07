@@ -201,4 +201,22 @@ public final class ShowDtos {
             List<SeatLayoutItemDto> seats
     ) {
     }
+
+    public record ShowCancelFailureDto(
+            Long bookingId,
+            String code,
+            String message
+    ) {
+    }
+
+    public record ShowCancelResponse(
+            Long showId,
+            ShowStatus showStatus,
+            int cancelledBookings,
+            int refundedBookings,
+            int zeroAmountBookings,
+            int skippedUsedTickets,
+            List<ShowCancelFailureDto> failures
+    ) {
+    }
 }

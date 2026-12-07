@@ -95,7 +95,8 @@ class AuthRedisDownFallbackIT extends AbstractPostgresIT {
                         .content("{\"email\":\"" + email + "\",\"password\":\"Password123\"}"))
                 .andExpect(status().isOk())
                 .andReturn();
-        String jwt = jsonMapper.readTree(login.getResponse().getContentAsString()).get("accessToken").asText();
+        String jwt = jsonMapper.readTree(login.getResponse().getContentAsString()).get("accessToken").asString();
+        String refreshToken = jsonMapper.readTree(login.getResponse().getContentAsString()).get("refreshToken").asString();
 
         // Warm request succeeds while Redis is alive
         mockMvc.perform(get("/api/v1/users/me")
@@ -111,6 +112,31 @@ class AuthRedisDownFallbackIT extends AbstractPostgresIT {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.email").value(email));
+
+        // Token-backed auth mutations return 503 SERVICE_UNAVAILABLE (never 500) during Redis outage
+        mockMvc.perform(post("/api/v1/mobile/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\",\"password\":\"Password123\"}"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"));
+
+        mockMvc.perform(post("/api/v1/mobile/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"" + refreshToken + "\"}"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"));
+
+        mockMvc.perform(post("/api/v1/users/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\"}"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"));
+
+        mockMvc.perform(post("/api/v1/users/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"some-token\",\"newPassword\":\"Password456\"}"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"));
 
         // Deactivate user in PostgreSQL while Redis is dead -> filter must still check DB and reject 401 (never blind accept)
         SUPERUSER_JDBC.update(

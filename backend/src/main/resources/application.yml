@@ -73,8 +73,18 @@ cinepulse:
     use-template: ${WHATSAPP_USE_TEMPLATE:false}
     template-name: ${WHATSAPP_TEMPLATE_NAME:cinepulse_booking_confirmed_v1}
     connect-timeout-ms: ${WHATSAPP_CONNECT_TIMEOUT_MS:5000}
+    write-timeout-ms: ${WHATSAPP_WRITE_TIMEOUT_MS:10000}
     read-timeout-ms: ${WHATSAPP_READ_TIMEOUT_MS:20000}
     outbox-lease-seconds: ${WHATSAPP_OUTBOX_LEASE_SECONDS:120}
+    graph-base-url: ${WHATSAPP_GRAPH_BASE_URL:https://graph.facebook.com}
+    worker-enabled: ${WHATSAPP_WORKER_ENABLED:true}
+    worker-fixed-delay-ms: ${WHATSAPP_WORKER_FIXED_DELAY_MS:5000}
+    worker-batch-size: ${WHATSAPP_WORKER_BATCH_SIZE:10}
+    lease-recovery-enabled: ${WHATSAPP_LEASE_RECOVERY_ENABLED:true}
+    lease-recovery-fixed-delay-ms: ${WHATSAPP_LEASE_RECOVERY_FIXED_DELAY_MS:30000}
+    retry-backoff-minutes: ${WHATSAPP_RETRY_BACKOFF_MINUTES:1,5,15}
+    webhook-max-body-bytes: ${WHATSAPP_WEBHOOK_MAX_BODY_BYTES:262144}
+    webhook-rate-limit-per-minute: ${WHATSAPP_WEBHOOK_RATE_LIMIT_PER_MINUTE:120}
   security:
     jwt-secret: ${JWT_SECRET:}
     refresh-token-pepper: ${REFRESH_TOKEN_PEPPER:}
