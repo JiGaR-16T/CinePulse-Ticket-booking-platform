@@ -2,6 +2,7 @@ import { type KeyboardEvent, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { filterMovies, getTheatersByCity } from '../../api'
 import { useCity } from '../../app/city-context'
+import { AppIcon } from '../../components/ui/AppIcon'
 import { Modal } from '../../components/ui/Modal'
 import { Skeleton } from '../../components/ui/Skeleton'
 import { Spinner } from '../../components/ui/Spinner'
@@ -27,12 +28,31 @@ export function GlobalSearchOverlay({ open, onClose }: GlobalSearchOverlayProps)
   const debouncedQuery = useDebounce(query.trim().slice(0, 100), 300)
 
   const [movies, setMovies] = useState<MovieCardDto[]>([])
+  const [trending, setTrending] = useState<MovieCardDto[]>([])
   const [theaters, setTheaters] = useState<TheaterSummaryDto[]>([])
   const [loading, setLoading] = useState(false)
   const [hasError, setHasError] = useState(false)
   const [activeIndex, setActiveIndex] = useState(-1)
 
   const canSearch = debouncedQuery.length >= 2
+
+  useEffect(() => {
+    if (!open || !selectedCity) return
+    const controller = new AbortController()
+    filterMovies(
+      { cityId: selectedCity.id, status: 'NOW_SHOWING', page: 0, size: 4, sort: 'POPULARITY' },
+      controller.signal,
+    )
+      .then((res) => {
+        if (!controller.signal.aborted) {
+          setTrending(res.content.slice(0, 4))
+        }
+      })
+      .catch(() => {
+        // Non-blocking trending fallback
+      })
+    return () => controller.abort()
+  }, [open, selectedCity])
 
   useEffect(() => {
     if (!open || !canSearch) {
@@ -210,10 +230,69 @@ export function GlobalSearchOverlay({ open, onClose }: GlobalSearchOverlayProps)
           </p>
         )}
 
+        {!canSearch && trending.length > 0 && (
+          <section aria-label="Trending Now" className="space-y-2.5">
+            <h3 className="flex items-center gap-1.5 text-xs font-bold tracking-wide text-text-secondary uppercase">
+              <AppIcon name="sparkles" size={14} className="text-crimson" />
+              <span>Trending Now</span>
+            </h3>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {trending.map((m) => (
+                <Link
+                  key={m.id}
+                  to={`/movies/${m.id}`}
+                  onClick={onClose}
+                  className="flex items-center gap-3 rounded-xl border border-border bg-surface-subtle/60 p-2 text-sm transition-colors hover:border-crimson/40 hover:bg-surface"
+                >
+                  <PosterImage
+                    src={m.posterUrl}
+                    title={m.title}
+                    aspect="poster"
+                    className="h-12 w-9 shrink-0 rounded-lg"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-semibold text-text-primary">{m.title}</p>
+                    <p className="truncate text-xs text-text-secondary">
+                      {m.genres.slice(0, 2).join(', ') || 'Movies'}
+                    </p>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
+
         {canSearch && !loading && !hasError && suggestions.length === 0 && (
-          <p className="rounded-lg border border-border bg-surface-subtle px-3 py-4 text-center text-sm text-text-secondary">
-            No movies or cinemas found for &apos;{debouncedQuery}&apos;
-          </p>
+          <div className="space-y-4">
+            <p className="rounded-xl border border-border bg-surface-subtle px-3 py-4 text-center text-sm text-text-secondary">
+              No movies or cinemas found for &apos;{debouncedQuery}&apos;
+            </p>
+            {trending.length > 0 && (
+              <section aria-label="Popular right now" className="space-y-2">
+                <h3 className="text-xs font-bold tracking-wide text-text-secondary uppercase">
+                  Popular Right Now
+                </h3>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {trending.map((m) => (
+                    <Link
+                      key={m.id}
+                      to={`/movies/${m.id}`}
+                      onClick={onClose}
+                      className="flex items-center gap-2.5 rounded-xl border border-border p-2 text-xs hover:bg-surface-subtle"
+                    >
+                      <PosterImage
+                        src={m.posterUrl}
+                        title={m.title}
+                        aspect="poster"
+                        className="h-10 w-7 shrink-0 rounded"
+                      />
+                      <span className="truncate font-semibold text-text-primary">{m.title}</span>
+                    </Link>
+                  ))}
+                </div>
+              </section>
+            )}
+          </div>
         )}
 
         {canSearch && !loading && !hasError && suggestions.length > 0 && (

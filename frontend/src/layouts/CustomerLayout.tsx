@@ -13,6 +13,7 @@ import {
   registerSeatSelectionNavigator,
   type StartSeatSelectionPayload,
 } from '../features/showtimes/seatSelection'
+import { AppIcon } from '../components/ui/AppIcon'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 import { cn } from '../lib/classNames'
 
@@ -50,7 +51,28 @@ export function CustomerLayout() {
   const [unreadCount, setUnreadCount] = useState(0)
   const [searchOpen, setSearchOpen] = useState(false)
   const [quantityShow, setQuantityShow] = useState<StartSeatSelectionPayload | null>(null)
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    if (typeof document === 'undefined') return 'light'
+    return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
+  })
   const lastFetchedAtRef = useRef(0)
+
+  const toggleTheme = () => {
+    const next = theme === 'dark' ? 'light' : 'dark'
+    setTheme(next)
+    if (typeof document !== 'undefined') {
+      if (next === 'dark') {
+        document.documentElement.dataset.theme = 'dark'
+      } else {
+        delete document.documentElement.dataset.theme
+      }
+    }
+    try {
+      window.localStorage.setItem('cinepulse.theme', next)
+    } catch {
+      // Ignore storage failures
+    }
+  }
 
   useEffect(() => {
     registerSeatSelectionNavigator((to) => navigate(to))
@@ -164,23 +186,33 @@ export function CustomerLayout() {
                   type="button"
                   onClick={() => setSearchOpen(true)}
                   aria-label="Search movies and cinemas"
-                  className="flex h-10 w-full max-w-md items-center gap-2 rounded-lg bg-surface px-3 text-left text-sm text-text-secondary hover:bg-surface-subtle"
+                  className="flex h-10 w-full max-w-md items-center gap-2.5 rounded-xl border border-white/10 bg-surface px-3.5 text-left text-sm text-text-secondary shadow-xs transition-colors hover:bg-surface-subtle"
                 >
-                  <span aria-hidden="true">Search</span>
+                  <AppIcon name="search" size={16} className="text-text-muted" />
                   <span className="truncate text-text-muted">
-                    for Movies, Cinemas, Formats…
+                    Search for Movies, Cinemas, Formats…
                   </span>
                 </button>
               </div>
 
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2.5">
                 <button
                   type="button"
                   onClick={openCityModal}
                   aria-label="Choose city"
-                  className="rounded-lg bg-slate-hover px-3 py-1.5 text-sm font-medium text-text-inverse hover:opacity-90"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-slate-hover/80 px-3 py-1.5 text-sm font-medium text-text-inverse transition-colors hover:bg-slate-hover"
                 >
-                  {cityLabel}
+                  <AppIcon name="mapPin" size={15} className="text-crimson" />
+                  <span>{cityLabel}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={toggleTheme}
+                  aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-slate-hover/80 text-text-inverse transition-colors hover:bg-slate-hover"
+                >
+                  <AppIcon name={theme === 'dark' ? 'sun' : 'moon'} size={16} />
                 </button>
 
                 {status === 'authenticated' && (
@@ -191,8 +223,9 @@ export function CustomerLayout() {
                         ? `Notifications (${effectiveUnread} unread)`
                         : 'Notifications'
                     }
-                    className="relative inline-flex h-9 items-center gap-1 rounded-lg bg-slate-hover px-2.5 text-xs font-semibold text-text-inverse hover:opacity-90"
+                    className="relative inline-flex h-9 items-center gap-1.5 rounded-xl bg-slate-hover/80 px-3 text-xs font-semibold text-text-inverse transition-colors hover:bg-slate-hover"
                   >
+                    <AppIcon name="bell" size={15} />
                     <span>Alerts</span>
                     {effectiveUnread > 0 && (
                       <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-crimson px-1.5 py-0.5 text-[11px] font-bold text-text-inverse">
@@ -271,17 +304,26 @@ export function CustomerLayout() {
                 type="button"
                 onClick={openCityModal}
                 aria-label="Choose city"
-                className="rounded-md bg-slate-hover px-2.5 py-1 text-xs font-medium text-text-inverse"
+                className="inline-flex items-center gap-1 rounded-lg bg-slate-hover px-2.5 py-1.5 text-xs font-medium text-text-inverse"
               >
-                {cityLabel}
+                <AppIcon name="mapPin" size={13} className="text-crimson" />
+                <span>{cityLabel}</span>
               </button>
               <button
                 type="button"
                 onClick={() => setSearchOpen(true)}
                 aria-label="Search movies"
-                className="rounded-md bg-slate-hover px-2.5 py-1 text-xs font-medium text-text-inverse"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-slate-hover text-text-inverse"
               >
-                Search
+                <AppIcon name="search" size={15} />
+              </button>
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-slate-hover text-text-inverse"
+              >
+                <AppIcon name={theme === 'dark' ? 'sun' : 'moon'} size={15} />
               </button>
               {status === 'authenticated' && (
                 <Link
@@ -343,22 +385,27 @@ export function CustomerLayout() {
       {!isDesktop && (
         <nav
           aria-label="Mobile bottom navigation"
-          className="no-print safe-bottom fixed right-3 bottom-3 left-3 z-40 flex items-center gap-1 rounded-2xl bg-slate-subnav p-1.5 text-text-inverse shadow-xl"
+          className="no-print safe-bottom fixed right-3 bottom-3 left-3 z-40 flex items-center gap-1 rounded-2xl border border-white/10 bg-slate-header/95 p-1.5 text-text-inverse shadow-[var(--shadow-floating)] backdrop-blur-md"
         >
           <NavLink to="/" end className={mobileTabClass}>
-            <span>Home</span>
+            <AppIcon name="sparkles" size={16} />
+            <span className="mt-0.5">Home</span>
           </NavLink>
           <NavLink to="/movies" className={mobileTabClass}>
-            <span>Movies</span>
+            <AppIcon name="film" size={16} />
+            <span className="mt-0.5">Movies</span>
           </NavLink>
           <NavLink to="/cinemas" className={mobileTabClass}>
-            <span>Cinemas</span>
+            <AppIcon name="building" size={16} />
+            <span className="mt-0.5">Cinemas</span>
           </NavLink>
           <NavLink to="/bookings" className={mobileTabClass}>
-            <span>Bookings</span>
+            <AppIcon name="ticket" size={16} />
+            <span className="mt-0.5">Bookings</span>
           </NavLink>
           <NavLink to="/profile" className={mobileTabClass}>
-            <span>Profile</span>
+            <AppIcon name="user" size={16} />
+            <span className="mt-0.5">Profile</span>
           </NavLink>
         </nav>
       )}

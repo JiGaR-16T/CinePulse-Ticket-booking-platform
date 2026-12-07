@@ -23,6 +23,7 @@ infra/secrets/*
 !infra/secrets/.gitkeep
 !infra/secrets/README.md
 !infra/secrets/.gitignore
+infra/backups/
 *.pem
 *.key
 *.jks

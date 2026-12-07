@@ -32,7 +32,26 @@ CinePulse/
 └── .gitignore
 ```
 
-## Run the app locally
+## Run the Full Stack (Docker Compose `--profile full`)
+
+Run one command from the repository root to generate local secrets (`infra/secrets/`), build/start PostgreSQL 16, Redis 7, Spring Boot (`dev` profile, `PAYMENT_MODE=MOCK`, `WHATSAPP_MODE=MOCK`), and Nginx serving the React SPA with `/api/` reverse-proxied on `http://localhost:5173`:
+
+```powershell
+# Windows PowerShell
+.\infra\scripts\start-demo.ps1
+```
+
+```bash
+# Linux / macOS / Git Bash
+./infra/scripts/start-demo.sh
+```
+
+- **Stop full stack (preserves database & Redis volumes):** `.\infra\scripts\stop-demo.ps1` (or `./infra/scripts/stop-demo.sh`)
+- **Reset demo data (wipes volumes & re-seeds `dev` data):** `.\infra\scripts\reset-demo.ps1` (or `./infra/scripts/reset-demo.sh`)
+- **Backup / restore PostgreSQL:** `.\infra\scripts\backup-db.ps1` and `.\infra\scripts\restore-db.ps1` (see [RUNBOOK.md](docs/RUNBOOK.md))
+- **Note:** Default `docker compose -f infra/docker-compose.yml up -d` starts **only** `postgres` and `redis`; `--profile full` is required to include `backend` and `frontend`.
+
+## Run Locally (Host Backend + Vite Dev)
 
 Run one command from the repository root to start Postgres 16 + Redis 7 in Docker Compose, generate missing local DB/JWT/HMAC secrets into git-ignored `infra/secrets/`, start the Spring Boot backend (`dev` profile, `PAYMENT_MODE=MOCK`, `WHATSAPP_MODE=MOCK` on port `8080`), wait for `/actuator/health`, start Vite on `http://localhost:5173`, and print the URLs + demo logins:
 
@@ -142,7 +161,21 @@ npm run build
   cd backend; .\mvnw.cmd spring-boot:run -Dspring-boot.run.profiles=dev
   ```
 
-## Current Implemented Scope (Prompts #1–#16)
+## Implemented Scope (Prompts #1–#24) & Operations Docs
+
+- **Frontend (Prompts #15–#21):** Customer booking flow (city selector, catalog/search, movie detail, reviews, 7-day showtimes, interactive pan/zoom seat canvas, hold countdown, promo coupons, mock payment, QR ticket pass, bookings history, profile/offers/notifications/help) and full 19-module Admin Panel (analytics, users/roles, catalog/theatres/screens/seats/shows + batch cancel, bookings, payments, refunds + retry, QR camera + desk scanner, coupons, reviews, audit logs, CSV reports, WhatsApp monitor).
+- **Android (Prompt #22):** Capacitor 8 (`com.cinepulse.app`) with Keystore refresh storage, hardware back button, status bar safe areas, camera QR scanner, and verified debug APK.
+- **Verification & Release Readiness (Prompts #23–#24):** Playwright E2E suite, security regression & concurrency suites, 117-test traceability matrix ([test-traceability.md](docs/progress/test-traceability.md)), full-stack Docker Compose (`--profile full`), verified `prod` profile ([PRODUCTION-NOTES.md](docs/PRODUCTION-NOTES.md)), operations runbook ([RUNBOOK.md](docs/RUNBOOK.md)), release checklist ([RELEASE-CHECKLIST.md](docs/RELEASE-CHECKLIST.md)), known limitations ([KNOWN-LIMITATIONS.md](docs/KNOWN-LIMITATIONS.md)), and 24-prompt tracker ([tracker.md](docs/progress/tracker.md)).
+
+### WhatsApp Sandbox (`TEST` Mode)
+- Default `MOCK` mode persists `IN_APP` and `WHATSAPP` outbox rows with zero external HTTP calls.
+- To test real Meta WhatsApp Cloud API delivery, set `WHATSAPP_MODE=TEST`, `WHATSAPP_TEST_ENABLED=true`, and configure `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`, and `WHATSAPP_WEBHOOK_VERIFY_TOKEN` (`WHATSAPP_LIVE_ENABLED` must remain `false`).
+- **Meta Sandbox Limit:** Meta's test environment limits outbound delivery to **5 pre-registered sandbox recipient phone numbers** in your Meta App Dashboard.
+
+### Troubleshooting
+- **Expired demo shows (~7 days after initial seed):** Run `.\infra\scripts\reset-demo.ps1` (or `./infra/scripts/reset-demo.sh`) to wipe volumes and regenerate fresh future showtimes.
+- **Port conflicts (`5173`, `8080`, `5432`, `6379`):** Ensure no leftover local Vite, Spring Boot, or local PostgreSQL/Redis services are bound to those ports before running `start-demo`.
+- **`docker` not found in Windows PowerShell:** Ensure Docker Desktop's `resources\bin` directory is on `PATH` and Docker Desktop is running.
 - **Database & Security Foundation (Prompts #1–#6):** Flyway `V1__baseline.sql` (30 tables, Section 8.8 triggers, 5-tier grants) + `V2__reference_roles.sql`, SCRAM-SHA-256 roles, RFC 9457 `GlobalExceptionHandler`, dual DataSource (`cinepulse_app` + `cinepulse_role_manager`), `FailFastModeValidator`, `RateLimiter`, `RedisGuard` (`redisSeatLock`), `RedisScripts`.
 - **Authentication & User Profiles (Prompt #7 / #7.1):** HS256 JWT + `authz_version` immediate invalidation, web HttpOnly cookie + CSRF double-submit & mobile JSON auth, refresh token rotation + replay revocation, password reset flow, customer registration/profile, admin user/role management.
 - **Catalog, Show Scheduling & Seat Layout (Prompts #8–#9):** Public discovery (`NOW_SHOWING`/`COMING_SOON` derivation, Redis fail-open catalog cache), admin catalog CRUD, show compatibility & `btree_gist` overlap protection, frozen tier prices, `seat-layout` (`AVAILABLE`/`HOLD`/`HELD_BY_ME`/`BOOKED`).

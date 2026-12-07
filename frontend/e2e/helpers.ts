@@ -87,6 +87,7 @@ export async function findShowInCity(
   request: APIRequestContext,
   cityName = 'Mumbai',
   minAvailableSeats = 4,
+  startDayOffset = 0,
 ): Promise<{ cityId: number; movieId: number; showId: number; movieTitle: string }> {
   const citiesRes = await request.get(`${API_BASE}/cities`)
   expect(citiesRes.ok()).toBeTruthy()
@@ -103,7 +104,7 @@ export async function findShowInCity(
   }
 
   for (const movie of moviesPage.content) {
-    for (let dayOffset = 0; dayOffset < 4; dayOffset++) {
+    for (let dayOffset = startDayOffset; dayOffset < startDayOffset + 4; dayOffset++) {
       const d = new Date(Date.now() + dayOffset * 86_400_000)
       const dateStr = d.toISOString().slice(0, 10)
       const showsRes = await request.get(

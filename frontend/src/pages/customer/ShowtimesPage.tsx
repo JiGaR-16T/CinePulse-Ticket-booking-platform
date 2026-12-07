@@ -338,6 +338,20 @@ export function ShowtimesPage() {
                   </div>
                 </Card>
               ))}
+              <div className="flex flex-wrap items-center justify-center gap-5 rounded-2xl border border-border bg-surface px-4 py-2.5 text-xs text-text-secondary">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-seat-available" aria-hidden="true" />
+                  Available
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-seat-filling-fast" aria-hidden="true" />
+                  Filling Fast
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-text-muted" aria-hidden="true" />
+                  M-Ticket &amp; Box Office Supported
+                </span>
+              </div>
             </div>
           ) : null}
         </>

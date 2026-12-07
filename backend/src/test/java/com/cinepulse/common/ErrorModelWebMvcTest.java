@@ -264,4 +264,12 @@ class ErrorModelWebMvcTest {
                 .andExpect(content().string(not(containsString("SENSITIVE_DB_SQL_LEAK"))))
                 .andExpect(content().string(not(containsString("RuntimeException"))));
     }
+
+    @Test
+    void unmappedRouteReturns404NotFoundProblemDetail() throws Exception {
+        mockMvc.perform(get("/test/errors/does-not-exist"))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("NOT_FOUND"));
+    }
 }

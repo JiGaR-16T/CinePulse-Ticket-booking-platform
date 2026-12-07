@@ -10,8 +10,8 @@ export function Input({ className, invalid, ...rest }: InputProps) {
     <input
       aria-invalid={invalid ? true : rest['aria-invalid']}
       className={cn(
-        'block w-full rounded-lg border border-border-strong bg-surface px-3 py-2 text-sm text-text-primary placeholder:text-text-muted',
-        'aria-[invalid=true]:border-danger disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:opacity-70',
+        'block w-full rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-text-primary transition-colors duration-150 placeholder:text-text-muted',
+        'hover:border-text-muted focus:border-crimson focus:outline-none aria-[invalid=true]:border-danger disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:opacity-70',
         className,
       )}
       {...rest}

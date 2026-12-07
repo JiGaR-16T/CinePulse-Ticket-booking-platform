@@ -12,6 +12,7 @@ import { useAuth } from '../../app/auth-context'
 import { useCity } from '../../app/city-context'
 import { useToast } from '../../app/toast-context'
 import { ErrorState } from '../../components/common/ErrorState'
+import { AppIcon } from '../../components/ui/AppIcon'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
@@ -290,11 +291,13 @@ export function MovieDetailPage() {
                 disabled={!movie.trailerUrl}
                 onClick={() => setTrailerOpen(true)}
               >
-                {movie.trailerUrl ? 'Watch Trailer' : 'Trailer unavailable'}
+                <AppIcon name="play" size={15} />
+                <span>{movie.trailerUrl ? 'Watch Trailer' : 'Trailer unavailable'}</span>
               </Button>
 
               <Button variant="secondary" onClick={() => void handleShare()}>
-                Share
+                <AppIcon name="share" size={15} />
+                <span>Share</span>
               </Button>
             </div>
           </div>
@@ -303,11 +306,18 @@ export function MovieDetailPage() {
 
       <div className="grid gap-8 lg:grid-cols-3">
         <div className="space-y-8 lg:col-span-2">
-          <section aria-label="About the Movie" className="space-y-2">
+          <section aria-label="About the Movie" className="space-y-3">
             <h2 className="text-lg font-bold text-text-primary">About the Movie</h2>
             <p className="text-sm leading-relaxed text-text-secondary">
               {movie.description || 'Synopsis details are unavailable for this release.'}
             </p>
+            <div className="flex items-center gap-2.5 rounded-xl border border-border bg-surface-subtle px-3.5 py-2.5 text-xs text-text-secondary">
+              <AppIcon name="info" size={15} className="text-crimson" />
+              <span>
+                Check individual theatre listings for wheelchair access, sound formats, and M-Ticket
+                support.
+              </span>
+            </div>
           </section>
 
           <CastCarousel cast={movie.cast} />
@@ -317,6 +327,19 @@ export function MovieDetailPage() {
               <h2 className="text-lg font-bold text-text-primary">Top Reviews</h2>
               <RatingBadge rating={movie.rating} votesCount={movie.votesCount} />
             </div>
+            {movie.votesCount > 0 && (
+              <div className="flex flex-wrap gap-2" aria-label="Audience highlights">
+                {movie.rating !== null && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-text-secondary">
+                    <AppIcon name="sparkles" size={12} className="text-crimson" />
+                    <span>Audience Rated {movie.rating.toFixed(1)}/10</span>
+                  </span>
+                )}
+                <span className="inline-flex items-center rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-text-secondary">
+                  {movie.votesCount.toLocaleString()} verified votes
+                </span>
+              </div>
+            )}
 
             {authStatus === 'authenticated' ? (
               <ReviewForm

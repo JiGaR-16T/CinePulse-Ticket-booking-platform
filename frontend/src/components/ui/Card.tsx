@@ -22,7 +22,7 @@ export function Card({
   return (
     <div
       className={cn(
-        'rounded-xl border border-border bg-surface shadow-xs',
+        'rounded-2xl border border-border bg-surface shadow-[var(--shadow-card)] transition-shadow duration-150',
         PADDING_CLASSES[padding],
         className,
       )}

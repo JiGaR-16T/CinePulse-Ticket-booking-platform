@@ -19,12 +19,15 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        'flex flex-col items-center justify-center rounded-xl border border-border bg-surface px-6 py-12 text-center',
+        'flex flex-col items-center justify-center rounded-2xl border border-border bg-surface px-6 py-12 text-center shadow-[var(--shadow-card)]',
         className,
       )}
     >
       {icon && (
-        <div aria-hidden="true" className="mb-3 text-text-muted">
+        <div
+          aria-hidden="true"
+          className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-surface-subtle text-text-muted"
+        >
           {icon}
         </div>
       )}

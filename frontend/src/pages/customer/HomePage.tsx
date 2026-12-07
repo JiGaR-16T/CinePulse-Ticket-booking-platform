@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { filterMovies } from '../../api'
+import { filterMovies, getMyBookings } from '../../api'
+import { useAuth } from '../../app/auth-context'
 import { useCity } from '../../app/city-context'
+import { DemoBadge } from '../../components/common/DemoBadge'
 import { EmptyState } from '../../components/common/EmptyState'
 import { ErrorState } from '../../components/common/ErrorState'
+import { AppIcon } from '../../components/ui/AppIcon'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
@@ -13,7 +16,7 @@ import { MovieGrid, MovieGridSkeleton } from '../../features/discovery/MovieGrid
 import { PosterImage } from '../../features/discovery/PosterImage'
 import { useAsync } from '../../hooks/useAsync'
 import { formatDuration } from '../../lib/format'
-import type { MovieCardDto, PageResponse } from '../../types'
+import type { BookingSummaryDto, MovieCardDto, PageResponse } from '../../types'
 
 interface HomeDiscoveryData {
   nowShowing: PageResponse<MovieCardDto>
@@ -21,8 +24,30 @@ interface HomeDiscoveryData {
 }
 
 export function HomePage() {
+  const { status: authStatus } = useAuth()
   const { selectedCity, openCityModal } = useCity()
   const [heroIndex, setHeroIndex] = useState(0)
+  const [holdDismissed, setHoldDismissed] = useState(false)
+  const [activeHold, setActiveHold] = useState<BookingSummaryDto | null>(null)
+
+  useEffect(() => {
+    if (authStatus !== 'authenticated') {
+      return
+    }
+    const controller = new AbortController()
+    getMyBookings({ tab: 'UPCOMING', page: 0, size: 5 }, controller.signal)
+      .then((res) => {
+        if (!controller.signal.aborted) {
+          setActiveHold(res.content.find((b) => b.status === 'HOLD') ?? null)
+        }
+      })
+      .catch(() => {
+        // Non-blocking drop-off recovery lookup
+      })
+    return () => controller.abort()
+  }, [authStatus])
+
+  const visibleHold = authStatus === 'authenticated' ? activeHold : null
 
   useEffect(() => {
     if (!selectedCity) {
@@ -81,6 +106,97 @@ export function HomePage() {
 
   return (
     <div className="space-y-8">
+      {/* Horizontal Category Shortcut Strip */}
+      <nav
+        aria-label="Quick categories"
+        className="no-scrollbar flex items-center gap-2.5 overflow-x-auto pb-1"
+      >
+        <Link
+          to="/movies?status=NOW_SHOWING"
+          className="inline-flex shrink-0 items-center gap-2 rounded-full border border-border bg-surface px-4 py-2 text-xs font-semibold text-text-primary shadow-xs transition-colors hover:border-crimson/40 hover:text-crimson"
+        >
+          <AppIcon name="film" size={14} className="text-crimson" />
+          <span>Movies</span>
+        </Link>
+        <Link
+          to="/movies?status=COMING_SOON"
+          className="inline-flex shrink-0 items-center gap-2 rounded-full border border-border bg-surface px-4 py-2 text-xs font-semibold text-text-primary shadow-xs transition-colors hover:border-crimson/40 hover:text-crimson"
+        >
+          <AppIcon name="calendar" size={14} className="text-crimson" />
+          <span>Coming Soon</span>
+        </Link>
+        <Link
+          to="/cinemas"
+          className="inline-flex shrink-0 items-center gap-2 rounded-full border border-border bg-surface px-4 py-2 text-xs font-semibold text-text-primary shadow-xs transition-colors hover:border-crimson/40 hover:text-crimson"
+        >
+          <AppIcon name="building" size={14} className="text-crimson" />
+          <span>Cinemas</span>
+        </Link>
+        <Link
+          to="/offers"
+          className="inline-flex shrink-0 items-center gap-2 rounded-full border border-border bg-surface px-4 py-2 text-xs font-semibold text-text-primary shadow-xs transition-colors hover:border-crimson/40 hover:text-crimson"
+        >
+          <AppIcon name="tag" size={14} className="text-crimson" />
+          <span>Offers</span>
+        </Link>
+        <a
+          href="#demo-events"
+          className="inline-flex shrink-0 items-center gap-2 rounded-full border border-border bg-surface px-4 py-2 text-xs font-semibold text-text-primary shadow-xs transition-colors hover:border-crimson/40 hover:text-crimson"
+        >
+          <AppIcon name="partyPopper" size={14} className="text-crimson" />
+          <span>Events</span>
+        </a>
+        <a
+          href="#demo-fnb"
+          className="inline-flex shrink-0 items-center gap-2 rounded-full border border-border bg-surface px-4 py-2 text-xs font-semibold text-text-primary shadow-xs transition-colors hover:border-crimson/40 hover:text-crimson"
+        >
+          <AppIcon name="utensils" size={14} className="text-crimson" />
+          <span>Food &amp; Drinks</span>
+        </a>
+      </nav>
+
+      {/* Drop-Off Recovery Card for Active HOLD */}
+      {visibleHold && !holdDismissed && (
+        <section aria-label="Pick up where you left off">
+          <Card className="border-crimson/30 bg-crimson-soft/50">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <Badge variant="warning">Active Seat Hold</Badge>
+                  <span className="text-xs font-semibold text-text-secondary">
+                    Pick Up Where You Left Off
+                  </span>
+                </div>
+                <h2 className="text-base font-bold text-text-primary">
+                  {visibleHold.movieTitle}
+                </h2>
+                <p className="text-xs text-text-secondary">
+                  {visibleHold.theaterName} · {visibleHold.localDate} · {visibleHold.localTime} ·{' '}
+                  {visibleHold.seatCount} ticket{visibleHold.seatCount === 1 ? '' : 's'}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <Link
+                  to={`/checkout/${visibleHold.bookingId}`}
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-crimson px-4 py-2 text-sm font-semibold text-text-inverse hover:bg-crimson-hover"
+                >
+                  <span>Resume Booking</span>
+                  <AppIcon name="arrowRight" size={15} />
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setHoldDismissed(true)}
+                  aria-label="Dismiss active hold reminder"
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-surface text-text-secondary hover:bg-surface-subtle"
+                >
+                  <AppIcon name="x" size={16} />
+                </button>
+              </div>
+            </div>
+          </Card>
+        </section>
+      )}
+
       <section aria-label="Featured releases">
         {loading ? (
           <Skeleton className="h-56 w-full rounded-2xl" />
@@ -241,9 +357,84 @@ export function HomePage() {
           </div>
           <Link
             to="/cinemas"
-            className="inline-flex min-h-11 shrink-0 items-center rounded-lg bg-crimson px-5 py-2.5 text-sm font-semibold text-text-inverse hover:bg-crimson-hover"
+            className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl bg-crimson px-5 py-2.5 text-sm font-semibold text-text-inverse hover:bg-crimson-hover"
           >
-            Browse by Cinemas
+            <AppIcon name="building" size={16} />
+            <span>Browse by Cinemas</span>
+          </Link>
+        </Card>
+      </section>
+
+      {/* Demo Multi-Vertical Previews (Rule 6: Clearly Labelled Demo Data / Coming Soon) */}
+      <section id="demo-events" aria-label="Live events preview" className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <h2 className="text-xl font-bold text-text-primary">Live Events &amp; Experiences</h2>
+            <DemoBadge kind="demo" />
+            <DemoBadge kind="coming-soon" />
+          </div>
+        </div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          {[
+            {
+              title: 'Indie Acoustic Nights',
+              meta: `Music · ${selectedCity.name} Amphitheatre`,
+              price: 'Demo preview',
+            },
+            {
+              title: 'Stand-up Comedy Showcase',
+              meta: `Comedy · ${selectedCity.name} Studio`,
+              price: 'Demo preview',
+            },
+            {
+              title: 'Stage Theatre Festival',
+              meta: `Plays · ${selectedCity.name} Playhouse`,
+              price: 'Demo preview',
+            },
+          ].map((ev) => (
+            <Card key={ev.title} className="flex flex-col justify-between gap-3">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-crimson-soft text-crimson">
+                    <AppIcon name="partyPopper" size={16} />
+                  </span>
+                  <DemoBadge kind="coming-soon" />
+                </div>
+                <h3 className="text-sm font-bold text-text-primary">{ev.title}</h3>
+                <p className="text-xs text-text-secondary">{ev.meta}</p>
+              </div>
+              <p className="text-xs font-medium text-text-muted">{ev.price}</p>
+            </Card>
+          ))}
+        </div>
+      </section>
+
+      <section id="demo-fnb" aria-label="Cinema food and beverages preview">
+        <Card className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+          <div className="flex items-start gap-3">
+            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-crimson-soft text-crimson">
+              <AppIcon name="utensils" size={18} />
+            </span>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base font-bold text-text-primary">
+                  Cinema Food &amp; Beverages Pre-Order
+                </h2>
+                <DemoBadge kind="demo" />
+                <DemoBadge kind="coming-soon" />
+              </div>
+              <p className="mt-1 text-xs text-text-secondary">
+                Popcorn, gourmet nachos, and beverage combos pre-order at partner theatres is
+                planned for a future release.
+              </p>
+            </div>
+          </div>
+          <Link
+            to="/cinemas"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-border-strong bg-surface px-4 py-2 text-xs font-semibold text-text-primary hover:bg-surface-subtle"
+          >
+            <span>Explore Partner Theatres</span>
+            <AppIcon name="chevronRight" size={14} />
           </Link>
         </Card>
       </section>

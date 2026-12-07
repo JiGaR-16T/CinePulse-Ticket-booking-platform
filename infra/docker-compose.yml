@@ -44,6 +44,61 @@ services:
       retries: 12
       start_period: 5s
 
+  backend:
+    profiles: ["full"]
+    build:
+      context: ../backend
+    container_name: cinepulse-backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    env_file:
+      - path: ./secrets/.compose-full.env
+        required: false
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
+      DB_URL: jdbc:postgresql://postgres:5432/cinepulse_db
+      DB_USER: ${DB_USER:-cinepulse_app}
+      FLYWAY_USER: ${FLYWAY_USER:-cinepulse_migrator}
+      ROLE_MANAGER_DB_URL: jdbc:postgresql://postgres:5432/cinepulse_db
+      ROLE_MANAGER_DB_USER: ${ROLE_MANAGER_DB_USER:-cinepulse_role_manager}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      PAYMENT_MODE: MOCK
+      WHATSAPP_MODE: ${WHATSAPP_MODE:-MOCK}
+      WHATSAPP_TEST_ENABLED: ${WHATSAPP_TEST_ENABLED:-false}
+      WHATSAPP_LIVE_ENABLED: "false"
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173,https://localhost,http://localhost}
+    ports:
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 30s
+    restart: unless-stopped
+
+  frontend:
+    profiles: ["full"]
+    build:
+      context: ../frontend
+    container_name: cinepulse-frontend
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:5173:80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:80/ > /dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 5s
+    restart: unless-stopped
+
 volumes:
   cinepulse_pgdata:
   cinepulse_redisdata:

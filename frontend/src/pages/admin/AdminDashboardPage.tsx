@@ -1,8 +1,10 @@
 import { useCallback, useMemo, useState } from 'react'
 import { getAdminDashboardStats, listAdminCities } from '../../api'
+import { DemoBadge } from '../../components/common/DemoBadge'
 import { EmptyState } from '../../components/common/EmptyState'
 import { ErrorState } from '../../components/common/ErrorState'
 import { Price } from '../../components/common/Price'
+import { AppIcon } from '../../components/ui/AppIcon'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { Input } from '../../components/ui/Input'
@@ -404,6 +406,49 @@ export function AdminDashboardPage() {
               emptyTitle="No movie revenue in selected range"
               emptyDescription="Schedule shows or widen the date range to inspect movie performance."
             />
+          </Card>
+
+          <Card className="p-4 sm:p-5">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <h2 className="text-base font-bold text-text-primary">
+                  Upcoming Catalog Extensions
+                </h2>
+                <DemoBadge kind="demo" />
+                <DemoBadge kind="coming-soon" />
+              </div>
+              <span className="text-xs text-text-muted">Not connected to backend</span>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="flex items-start gap-3 rounded-xl border border-border bg-surface-subtle/60 p-3.5">
+                <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-crimson-soft text-crimson">
+                  <AppIcon name="utensils" size={16} />
+                </span>
+                <div>
+                  <p className="text-sm font-bold text-text-primary">
+                    Food &amp; Beverages Inventory
+                  </p>
+                  <p className="mt-0.5 text-xs text-text-secondary">
+                    Manage concession combos, theatre pricing, and pre-order fulfillment (Coming
+                    soon).
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3 rounded-xl border border-border bg-surface-subtle/60 p-3.5">
+                <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-crimson-soft text-crimson">
+                  <AppIcon name="partyPopper" size={16} />
+                </span>
+                <div>
+                  <p className="text-sm font-bold text-text-primary">
+                    Live Events &amp; Content
+                  </p>
+                  <p className="mt-0.5 text-xs text-text-secondary">
+                    Schedule concerts, comedy shows, and plays alongside cinema listings (Coming
+                    soon).
+                  </p>
+                </div>
+              </div>
+            </div>
           </Card>
         </>
       )}

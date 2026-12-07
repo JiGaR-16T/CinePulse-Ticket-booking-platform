@@ -32,6 +32,7 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 import tools.jackson.databind.exc.UnrecognizedPropertyException;
 
 import java.net.URI;
@@ -184,6 +185,20 @@ public class GlobalExceptionHandler {
                 request
         );
         return problemResponse(HttpStatus.METHOD_NOT_ALLOWED, problem);
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ProblemDetail> handleNoResourceFound(
+            NoResourceFoundException ex,
+            HttpServletRequest request
+    ) {
+        ProblemDetail problem = baseProblem(
+                HttpStatus.NOT_FOUND,
+                "NOT_FOUND",
+                "Requested endpoint was not found",
+                request
+        );
+        return problemResponse(HttpStatus.NOT_FOUND, problem);
     }
 
     @ExceptionHandler({PessimisticLockingFailureException.class, CannotAcquireLockException.class})

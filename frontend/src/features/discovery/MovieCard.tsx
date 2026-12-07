@@ -26,7 +26,7 @@ export function MovieCard({ movie, cityName, className }: MovieCardProps) {
   return (
     <article
       className={cn(
-        'group flex flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-xs transition-shadow hover:shadow-md',
+        'group flex flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-[var(--shadow-card)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[var(--shadow-elevated)]',
         className,
       )}
     >
@@ -34,12 +34,13 @@ export function MovieCard({ movie, cityName, className }: MovieCardProps) {
         to={`/movies/${movie.id}`}
         className="flex flex-1 flex-col focus-visible:outline-none"
       >
-        <div className="relative">
+        <div className="relative overflow-hidden">
           <PosterImage
             src={movie.posterUrl}
             title={movie.title}
             alt={`${movie.title} poster`}
             aspect="poster"
+            className="transition-transform duration-300 group-hover:scale-[1.03]"
           />
           {movie.certification && (
             <span className="absolute top-2 left-2 rounded bg-slate-subnav/90 px-2 py-0.5 text-[11px] font-bold text-text-inverse">

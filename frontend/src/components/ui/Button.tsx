@@ -52,8 +52,8 @@ export function Button({
       aria-busy={loading || undefined}
       onClick={handleClick}
       className={cn(
-        'inline-flex items-center justify-center gap-2 rounded-lg border font-semibold transition-colors',
-        'disabled:cursor-not-allowed disabled:opacity-60',
+        'inline-flex items-center justify-center gap-2 rounded-xl border font-semibold transition-all duration-150',
+        'active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100',
         VARIANT_CLASSES[variant],
         SIZE_CLASSES[size],
         className,

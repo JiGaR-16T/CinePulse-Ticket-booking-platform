@@ -3,7 +3,9 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { cancelBookingHold, getBookingDetail, getMyProfile } from '../../api'
 import { useAuth } from '../../app/auth-context'
 import { useToast } from '../../app/toast-context'
+import { DemoBadge } from '../../components/common/DemoBadge'
 import { ErrorState } from '../../components/common/ErrorState'
+import { AppIcon } from '../../components/ui/AppIcon'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
@@ -307,6 +309,25 @@ export function CheckoutPage() {
             onHoldExpired={() => setForcedExpired(true)}
             disabled={isExpired}
           />
+
+          <Card>
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-crimson-soft text-crimson">
+                  <AppIcon name="utensils" size={16} />
+                </span>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-sm font-bold text-text-primary">Food &amp; Beverages</h2>
+                    <DemoBadge kind="coming-soon" />
+                  </div>
+                  <p className="mt-0.5 text-xs text-text-secondary">
+                    In-seat snack &amp; beverage add-ons are coming in a future release.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </Card>
 
           <Card>
             <h2 className="text-base font-bold text-text-primary">

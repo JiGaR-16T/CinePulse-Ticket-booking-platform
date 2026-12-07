@@ -1,35 +1,35 @@
 @theme {
-  --font-sans: "Inter", "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-sans: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 
-  /* Canvas & Surfaces */
-  --color-canvas: #F5F5F5;
+  /* Canvas & Surfaces (Light Default) */
+  --color-canvas: #F8FAFC;
   --color-surface: #FFFFFF;
-  --color-surface-subtle: #F9FAFB;
-  --color-border: #E5E7EB;
-  --color-border-strong: #D1D5DB;
+  --color-surface-subtle: #F1F5F9;
+  --color-border: #E2E8F0;
+  --color-border-strong: #CBD5E1;
 
   /* Header & Navigation Slate */
-  --color-slate-header: #333545;
-  --color-slate-subnav: #222539;
-  --color-slate-hover: #3F4257;
+  --color-slate-header: #0F172A;
+  --color-slate-subnav: #1E293B;
+  --color-slate-hover: #334155;
 
-  /* Brand Crimson */
-  --color-crimson: #F84464;
-  --color-crimson-hover: #E03454;
-  --color-crimson-soft: #FFF1F3;
+  /* Original CinePulse Brand Coral-Ruby */
+  --color-crimson: #E11D48;
+  --color-crimson-hover: #BE123C;
+  --color-crimson-soft: #FFF1F2;
 
   /* Typography */
-  --color-text-primary: #1F2937;
-  --color-text-secondary: #6B7280;
-  --color-text-muted: #9CA3AF;
+  --color-text-primary: #0F172A;
+  --color-text-secondary: #475569;
+  --color-text-muted: #64748B;
   --color-text-inverse: #FFFFFF;
 
   /* Seat & Availability Semantics */
-  --color-seat-available: #1EA83C;
-  --color-seat-filling-fast: #F59E0B;
-  --color-seat-hold-other: #CBD5E1;
+  --color-seat-available: #16A34A;
+  --color-seat-filling-fast: #D97706;
+  --color-seat-hold-other: #94A3B8;
   --color-seat-hold-mine: #FDE68A;
-  --color-seat-booked: #E5E7EB;
+  --color-seat-booked: #E2E8F0;
 
   /* Status & Feedback */
   --color-success: #15803D;
@@ -41,4 +41,27 @@
   --color-danger-bg: #FEF2F2;
   --color-info: #1D4ED8;
   --color-info-bg: #EFF6FF;
+}
+
+:root {
+  --ease-cinepulse: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --shadow-card: 0 1px 3px 0 rgb(15 23 42 / 0.06), 0 1px 2px -1px rgb(15 23 42 / 0.04);
+  --shadow-elevated: 0 10px 25px -5px rgb(15 23 42 / 0.08), 0 4px 10px -4px rgb(15 23 42 / 0.04);
+  --shadow-floating: 0 12px 32px -4px rgb(15 23 42 / 0.18), 0 4px 12px -2px rgb(15 23 42 / 0.08);
+}
+
+[data-theme='dark'] {
+  --color-canvas: #0B1120;
+  --color-surface: #111827;
+  --color-surface-subtle: #1E293B;
+  --color-border: #1F2937;
+  --color-border-strong: #334155;
+  --color-text-primary: #F8FAFC;
+  --color-text-secondary: #CBD5E1;
+  --color-text-muted: #94A3B8;
+  --color-crimson-soft: #4C0519;
+  --color-success-bg: #052E16;
+  --color-warning-bg: #451A03;
+  --color-danger-bg: #450A0A;
+  --color-info-bg: #172554;
 }

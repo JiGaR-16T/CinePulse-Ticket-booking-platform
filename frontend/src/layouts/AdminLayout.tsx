@@ -1,55 +1,57 @@
 import { useState } from 'react'
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../app/auth-context'
+import { AppIcon, type AppIconName } from '../components/ui/AppIcon'
+import { Badge } from '../components/ui/Badge'
 import { Drawer } from '../components/ui/Drawer'
 import { cn } from '../lib/classNames'
 import { ADMIN_ROUTE_TABLE } from '../routes/routeTable'
 
 interface AdminNavGroup {
   heading: string
-  items: ReadonlyArray<{ to: string; label: string; badge?: string }>
+  items: ReadonlyArray<{ to: string; label: string; icon: AppIconName; badge?: string }>
 }
 
 const ADMIN_NAV_GROUPS: readonly AdminNavGroup[] = [
   {
     heading: 'Overview',
-    items: [{ to: '/admin/dashboard', label: 'Dashboard' }],
+    items: [{ to: '/admin/dashboard', label: 'Dashboard', icon: 'barChart' }],
   },
   {
     heading: 'Catalog',
     items: [
-      { to: '/admin/cities', label: 'Cities' },
-      { to: '/admin/metadata', label: 'Genres, Langs & Formats' },
-      { to: '/admin/movies', label: 'Movies & Cast' },
-      { to: '/admin/theaters', label: 'Theatres' },
-      { to: '/admin/screens', label: 'Screens' },
-      { to: '/admin/seats', label: 'Seats & Categories' },
+      { to: '/admin/cities', label: 'Cities', icon: 'mapPin' },
+      { to: '/admin/metadata', label: 'Genres, Langs & Formats', icon: 'tag' },
+      { to: '/admin/movies', label: 'Movies & Cast', icon: 'film' },
+      { to: '/admin/theaters', label: 'Theatres', icon: 'building' },
+      { to: '/admin/screens', label: 'Screens', icon: 'building' },
+      { to: '/admin/seats', label: 'Seats & Categories', icon: 'ticket' },
     ],
   },
   {
     heading: 'Operations',
     items: [
-      { to: '/admin/shows', label: 'Shows & Pricing' },
-      { to: '/admin/bookings', label: 'Bookings' },
-      { to: '/admin/tickets/validate', label: 'QR & Desk Verify' },
+      { to: '/admin/shows', label: 'Shows & Pricing', icon: 'calendar' },
+      { to: '/admin/bookings', label: 'Bookings', icon: 'ticket' },
+      { to: '/admin/tickets/validate', label: 'QR & Desk Verify', icon: 'qrCode' },
     ],
   },
   {
     heading: 'Sales',
     items: [
-      { to: '/admin/payments', label: 'Payments (MOCK)' },
-      { to: '/admin/refunds', label: 'Refunds (MOCK)' },
-      { to: '/admin/coupons', label: 'Coupons' },
-      { to: '/admin/reviews', label: 'Reviews' },
+      { to: '/admin/payments', label: 'Payments (MOCK)', icon: 'creditCard' },
+      { to: '/admin/refunds', label: 'Refunds (MOCK)', icon: 'refreshCw' },
+      { to: '/admin/coupons', label: 'Coupons', icon: 'tag' },
+      { to: '/admin/reviews', label: 'Reviews', icon: 'star' },
     ],
   },
   {
     heading: 'Monitoring',
     items: [
-      { to: '/admin/users', label: 'Users & Roles' },
-      { to: '/admin/audit-logs', label: 'Audit Logs' },
-      { to: '/admin/reports', label: 'Reports & Export' },
-      { to: '/admin/notifications', label: 'Notifications & WhatsApp' },
+      { to: '/admin/users', label: 'Users & Roles', icon: 'users' },
+      { to: '/admin/audit-logs', label: 'Audit Logs', icon: 'shield' },
+      { to: '/admin/reports', label: 'Reports & Export', icon: 'barChart' },
+      { to: '/admin/notifications', label: 'Notifications & WhatsApp', icon: 'bell' },
     ],
   },
 ]
@@ -70,14 +72,17 @@ function AdminNavList({ onNavigate }: { onNavigate?: () => void }) {
                   onClick={onNavigate}
                   className={({ isActive }) =>
                     cn(
-                      'flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
+                      'flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm font-medium transition-colors',
                       isActive
-                        ? 'bg-crimson text-text-inverse'
+                        ? 'bg-crimson text-text-inverse shadow-xs'
                         : 'text-text-primary hover:bg-surface-subtle',
                     )
                   }
                 >
-                  <span className="truncate">{item.label}</span>
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <AppIcon name={item.icon} size={15} />
+                    <span className="truncate">{item.label}</span>
+                  </span>
                   {item.badge && (
                     <span className="shrink-0 rounded bg-canvas/80 px-1.5 py-0.5 text-[10px] font-semibold text-text-muted">
                       {item.badge}
@@ -96,10 +101,18 @@ function AdminNavList({ onNavigate }: { onNavigate?: () => void }) {
 export function AdminLayout() {
   const { user, logout } = useAuth()
   const location = useLocation()
+  const navigate = useNavigate()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [moduleFilter, setModuleFilter] = useState('')
 
   const currentEntry = ADMIN_ROUTE_TABLE.find((entry) => entry.path === location.pathname)
   const currentTitle = currentEntry?.title ?? 'Module'
+
+  const filteredModules = moduleFilter.trim()
+    ? ADMIN_NAV_GROUPS.flatMap((g) => g.items).filter((item) =>
+        item.label.toLowerCase().includes(moduleFilter.trim().toLowerCase()),
+      )
+    : []
 
   return (
     <div className="flex min-h-screen flex-col overflow-x-hidden bg-canvas text-text-primary">
@@ -118,36 +131,84 @@ export function AdminLayout() {
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open admin navigation"
               aria-expanded={mobileMenuOpen}
-              className="rounded-lg bg-slate-hover px-2.5 py-1.5 text-xs font-semibold text-text-inverse md:hidden"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-hover px-2.5 py-1.5 text-xs font-semibold text-text-inverse md:hidden"
             >
-              Menu
+              <AppIcon name="menu" size={15} />
+              <span>Menu</span>
             </button>
             <Link
               to="/admin/dashboard"
-              className="text-sm font-bold tracking-tight sm:text-base"
+              className="inline-flex items-center gap-2 text-sm font-extrabold tracking-tight sm:text-base"
             >
-              CinePulse Admin
+              <AppIcon name="shield" size={17} className="text-crimson" />
+              <span>CinePulse Admin</span>
             </Link>
+          </div>
+
+          <div className="relative hidden max-w-xs flex-1 lg:block">
+            <div className="relative flex items-center">
+              <AppIcon
+                name="search"
+                size={14}
+                className="pointer-events-none absolute left-3 text-text-inverse/60"
+              />
+              <input
+                type="search"
+                value={moduleFilter}
+                onChange={(e) => setModuleFilter(e.target.value)}
+                placeholder="Jump to admin module…"
+                aria-label="Jump to admin module"
+                className="w-full rounded-xl border border-white/10 bg-slate-hover/70 py-1.5 pr-3 pl-8 text-xs text-text-inverse placeholder:text-text-inverse/60 focus:border-crimson focus:outline-none"
+              />
+            </div>
+            {filteredModules.length > 0 && (
+              <ul className="absolute right-0 left-0 z-50 mt-1.5 max-h-60 overflow-y-auto rounded-xl border border-border bg-surface p-1 text-text-primary shadow-[var(--shadow-elevated)]">
+                {filteredModules.map((m) => (
+                  <li key={m.to}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setModuleFilter('')
+                        navigate(m.to)
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium hover:bg-surface-subtle"
+                    >
+                      <AppIcon name={m.icon} size={14} className="text-crimson" />
+                      <span>{m.label}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3">
             <Link
+              to="/admin/notifications"
+              aria-label="Notification & WhatsApp Monitor"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-slate-hover/80 text-text-inverse hover:bg-slate-hover"
+            >
+              <AppIcon name="bell" size={15} />
+            </Link>
+            <Link
               to="/"
-              className="rounded-lg px-2 py-1.5 text-xs font-medium text-text-inverse/90 hover:bg-slate-hover"
+              className="rounded-xl px-2.5 py-1.5 text-xs font-medium text-text-inverse/90 hover:bg-slate-hover"
             >
               Customer App
             </Link>
             {user && (
-              <span className="hidden text-xs text-text-inverse/80 sm:inline">
-                {user.name} ({user.role})
+              <span className="hidden items-center gap-1.5 text-xs text-text-inverse/80 sm:inline-flex">
+                <span>{user.name}</span>
+                <Badge variant="crimson">{user.role}</Badge>
               </span>
             )}
             <button
               type="button"
               onClick={() => void logout(false, { redirectTo: '/admin/login' })}
-              className="rounded-lg bg-crimson px-2.5 py-1.5 text-xs font-semibold text-text-inverse hover:bg-crimson-hover sm:px-3"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-crimson px-2.5 py-1.5 text-xs font-semibold text-text-inverse hover:bg-crimson-hover sm:px-3"
             >
-              Sign Out
+              <AppIcon name="logOut" size={14} />
+              <span>Sign Out</span>
             </button>
           </div>
         </div>

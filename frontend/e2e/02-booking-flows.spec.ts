@@ -42,7 +42,7 @@ test.describe('E2E Scenarios 3, 4, 5 & 7 — Booking, Outcomes, Race & Cancellat
     request,
   }) => {
     const user = await registerCustomerViaApi(request)
-    const show = await findShowInCity(request, 'Mumbai', 4)
+    const show = await findShowInCity(request, 'Mumbai', 4, 1)
 
     await loginViaUi(page, user.email, user.password)
     await holdSeatInUi(page, show.showId, 0)
@@ -90,7 +90,7 @@ test.describe('E2E Scenarios 3, 4, 5 & 7 — Booking, Outcomes, Race & Cancellat
       request,
     }) => {
       const user = await registerCustomerViaApi(request)
-      const show = await findShowInCity(request, 'Mumbai', 4)
+      const show = await findShowInCity(request, 'Mumbai', 4, 1)
 
       await loginViaUi(page, user.email, user.password)
       await holdSeatInUi(page, show.showId, 0)
@@ -187,7 +187,7 @@ test.describe('E2E Scenarios 3, 4, 5 & 7 — Booking, Outcomes, Race & Cancellat
     request,
   }) => {
     const user = await registerCustomerViaApi(request)
-    const show = await findShowInCity(request, 'Mumbai', 4)
+    const show = await findShowInCity(request, 'Mumbai', 4, 1)
 
     await loginViaUi(page, user.email, user.password)
     await holdSeatInUi(page, show.showId, 0)
