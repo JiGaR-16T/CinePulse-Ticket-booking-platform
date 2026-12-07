@@ -607,3 +607,15 @@
 3. **Backend `RunnerIT` Port-8080 Collision Fix (`backend/src/test/java/com/cinepulse/db/RunnerIT.java`):**
    - **Root Cause:** `RunnerIT` passed `Map.entry("server.port", "0")` via `SpringApplicationBuilder.properties(props)` (`defaultProperties`, lowest precedence), which `application.yml`'s `server.port: 8080` overrode, colliding whenever port `8080` was occupied.
    - **Fix & Verification:** Passed `--server.port=0` to `.run("--server.port=0")` (command-line precedence) in `RunnerIT` while keeping runtime `application.yml` (`server.port: 8080`) untouched. Verified `mvnw.cmd -B clean verify` passes (`79` Surefire + `199` Failsafe = `278/278`) while the dev backend actively listens on port `8080`.
+
+---
+
+## Prompt #23 Decisions (2026-12-07)
+
+1. **E2E Orchestration & Origin Alignment (`scripts/e2e-{up,down}.{ps1,sh}`, `frontend/playwright.config.ts`):**
+   - Added idempotent `scripts/e2e-up.{ps1,sh}` (recreates Compose volumes via `docker compose down -v`, boots `postgres` + `redis`, starts Spring Boot `dev` with configurable `-HoldMinutes`, `-WhatsappMode`, and `-WhatsappGraphBaseUrl`, plus `--cinepulse.security.login-rate-limit-per-minute=100` for sequential E2E runs) and `scripts/e2e-down.{ps1,sh}`.
+   - Standardized Playwright `baseURL` and Vite `--host` on `http://localhost:5173` (matching `CorsConfig` / `OriginGuardFilter`, which intentionally reject `http://127.0.0.1:5173`).
+
+2. **Security Regression & System Concurrency Choices:**
+   - Implemented `SecurityRegressionIT` (MockMvc over real Testcontainers PG 16 + Redis 7) and `SystemConcurrencyAndConsistencyIT` (`200` HTTP hold attempts across `2` shows + `50` concurrent payments/cancellations/sweeps + SQL integrity audit) using `AbstractSpringFoundationIT` so all suites execute uniformly under `.\mvnw.cmd -B clean verify`.
+   - Observed `DEF-01` (`NoResourceFoundException` returning `500` instead of `404` in `GlobalExceptionHandler`) and logged it for Prompt #24 without altering product code inside Prompt #23.

@@ -79,9 +79,34 @@ cd backend
 cd frontend
 npm ci
 npm run lint
+npx tsc --noEmit
 npm run test -- --run
 npm run build
 ```
+
+### Full-Stack Playwright E2E, Security & Concurrency Suites
+- **Security Regression & System Concurrency ITs (`backend/`):**
+  ```powershell
+  cd backend
+  .\mvnw.cmd -B test-compile failsafe:integration-test failsafe:verify "-Dit.test=SecurityRegressionIT,SystemConcurrencyAndConsistencyIT"
+  ```
+- **Playwright End-to-End Suite (Windows PowerShell):**
+  ```powershell
+  # 1. Start fresh Compose + backend (dev profile) + Vite proxy
+  .\scripts\e2e-up.ps1
+  # 2. Run main E2E scenarios (desktop 1280x800 + mobile 390x844)
+  cd frontend
+  npx playwright test --grep-invert "@hold-expiry|@whatsapp-test"
+  # 3. Tear down
+  cd ..
+  .\scripts\e2e-down.ps1
+  ```
+  *(Bash equivalents: `./scripts/e2e-up.sh` and `./scripts/e2e-down.sh`.)*
+- **Hold Expiry (`-HoldMinutes 1`) & WhatsApp TEST-Mode E2E:**
+  ```powershell
+  .\scripts\e2e-up.ps1 -HoldMinutes 1
+  cd frontend; npx playwright test --grep "@hold-expiry"; cd ..; .\scripts\e2e-down.ps1
+  ```
 
 ### Local Compose Migration (`dev` Profile — Requires Docker)
 1. Generate local dev secrets (DB + JWT/HMAC/pepper, if not already present):
