@@ -591,3 +591,19 @@
 
 4. **Prompt #12–#14 Coverage Completeness (`part-12/13/14-coverage.md`):**
    - Strengthened `BookingPostPaymentAndCancelIT` (`allows_cancellation=false` customer `PUT /cancel -> 400`, `EXPIRED` ticket retrieval `-> 409`) and `WhatsAppTestWorkerFencingAndRecoveryIT` (`MISSING_WAMID` worker/DB assertions) and updated `part-12/13/14-coverage.md` (`0` `MISSING` rows).
+
+---
+
+## Android Verification, Bug Fixes & RunnerIT Port-8080 Closure (2026-12-07)
+
+1. **Capacitor Native `withCredentials: false` Fix (`frontend/src/api/client.ts`):**
+   - **Root Cause Found on Emulator:** On Capacitor Android (`Origin: https://localhost`) talking cross-origin to `http://10.0.2.2:8080/api/v1`, `apiClient` unconditionally sent `withCredentials: true`, causing Chromium CORS to reject `/api/v1/cities` because `CorsConfig.java` intentionally sets `allowCredentials=false` on `/api/v1/**` and `/api/v1/mobile/**` (cookies are Web-only; mobile uses Bearer access tokens + Keystore JSON refresh).
+   - **Fix & Test:** Configured `withCredentials: !isNative()` and forced `config.withCredentials = false` when `isNative() || activeAuthStorage instanceof CapacitorAuthStorage`, with regression test in `frontend/src/test/apiClient.test.ts`.
+
+2. **Capacitor `SecureStorage.then()` Proxy Fix (`frontend/src/platform/CapacitorAuthStorage.ts`):**
+   - **Root Cause Found on Emulator:** Returning `mod.SecureStorage` directly from `async resolveDefaultSecureStorage()` triggered Promise thenable unwrapping (`mod.SecureStorage.then`) on Capacitor's `Proxy`, throwing `"SecureStorage.then()" is not implemented on android` and leaving `AuthProvider` stuck on `"Verifying your session…"`.
+   - **Fix & Test:** Wrapped `@aparajita/capacitor-secure-storage` methods in a plain object `{ setKeyPrefix, getItem, setItem, removeItem }` inside `resolveDefaultSecureStorage()`, with a Proxy `.then()` regression test in `frontend/src/test/capacitorMobile.test.tsx`.
+
+3. **Backend `RunnerIT` Port-8080 Collision Fix (`backend/src/test/java/com/cinepulse/db/RunnerIT.java`):**
+   - **Root Cause:** `RunnerIT` passed `Map.entry("server.port", "0")` via `SpringApplicationBuilder.properties(props)` (`defaultProperties`, lowest precedence), which `application.yml`'s `server.port: 8080` overrode, colliding whenever port `8080` was occupied.
+   - **Fix & Verification:** Passed `--server.port=0` to `.run("--server.port=0")` (command-line precedence) in `RunnerIT` while keeping runtime `application.yml` (`server.port: 8080`) untouched. Verified `mvnw.cmd -B clean verify` passes (`79` Surefire + `199` Failsafe = `278/278`) while the dev backend actively listens on port `8080`.

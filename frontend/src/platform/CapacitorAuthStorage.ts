@@ -15,8 +15,13 @@ export interface CapacitorAuthStorageOptions {
 }
 
 async function resolveDefaultSecureStorage(): Promise<SecureStorageLike> {
-  const mod = await import('@aparajita/capacitor-secure-storage')
-  return mod.SecureStorage
+  const { SecureStorage } = await import('@aparajita/capacitor-secure-storage')
+  return {
+    setKeyPrefix: (prefix: string) => SecureStorage.setKeyPrefix(prefix),
+    getItem: (key: string) => SecureStorage.getItem(key),
+    setItem: (key: string, value: string) => SecureStorage.setItem(key, value),
+    removeItem: (key: string) => SecureStorage.removeItem(key),
+  }
 }
 
 /**

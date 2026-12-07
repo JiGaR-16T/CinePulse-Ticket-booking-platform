@@ -88,7 +88,7 @@ function currentReturnPath(): string {
 export const apiClient: AxiosInstance = axios.create({
   baseURL: apiBaseUrl,
   timeout: 15000,
-  withCredentials: true,
+  withCredentials: !isNative(),
   withXSRFToken: false,
   xsrfCookieName: '',
   xsrfHeaderName: '',
@@ -99,6 +99,10 @@ export const apiClient: AxiosInstance = axios.create({
 
 apiClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   const url = config.url
+
+  if (isNative() || activeAuthStorage instanceof CapacitorAuthStorage) {
+    config.withCredentials = false
+  }
 
   if (!isPublicAuthPath(url)) {
     const token = activeAuthStorage.getAccessToken()

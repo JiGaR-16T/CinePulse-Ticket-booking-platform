@@ -525,4 +525,44 @@ describe('Capacitor 8 Android Platform Layer & Mobile Auth (Prompt #22)', () => 
     expect(deniedRes.state).toBe('denied')
     expect(deniedRes.message).toMatch(/Android Settings/i)
   })
+
+  it('does not trigger Capacitor Proxy .then() when resolving default SecureStorage dynamically', async () => {
+    const backing = new Map<string, string>()
+    let prefix = ''
+    const proxyPlugin = new Proxy(
+      {
+        setKeyPrefix: async (p: string) => {
+          prefix = p
+        },
+        getItem: async (k: string) => backing.get(`${prefix}${k}`) ?? null,
+        setItem: async (k: string, v: string) => {
+          backing.set(`${prefix}${k}`, v)
+        },
+        removeItem: async (k: string) => {
+          backing.delete(`${prefix}${k}`)
+        },
+      },
+      {
+        get(target, prop, receiver) {
+          if (prop === 'then') {
+            throw new Error('"SecureStorage.then()" is not implemented on android')
+          }
+          return Reflect.get(target, prop, receiver)
+        },
+      },
+    )
+
+    vi.doMock('@aparajita/capacitor-secure-storage', () => ({
+      SecureStorage: proxyPlugin,
+    }))
+
+    const { CapacitorAuthStorage: DynamicCapacitorAuthStorage } = await import(
+      '../platform/CapacitorAuthStorage'
+    )
+    const storage = new DynamicCapacitorAuthStorage()
+    await expect(storage.getRefreshToken()).resolves.toBeNull()
+    await expect(storage.rotateRefreshToken('proxy-ref-1')).resolves.toBeUndefined()
+    await expect(storage.getRefreshToken()).resolves.toBe('proxy-ref-1')
+    vi.doUnmock('@aparajita/capacitor-secure-storage')
+  })
 })

@@ -182,7 +182,7 @@ class RunnerIT extends AbstractDevSeedIT {
                     .profiles("dev")
                     .web(WebApplicationType.SERVLET)
                     .properties(props)
-                    .run()) {
+                    .run("--server.port=0")) {
                 JdbcTemplate jdbc1 = ctx1.getBean(JdbcTemplate.class);
                 Integer totalTickets = jdbc1.queryForObject("SELECT COUNT(*) FROM public.tickets", Integer.class);
                 Integer activeTickets = jdbc1.queryForObject(
@@ -201,7 +201,7 @@ class RunnerIT extends AbstractDevSeedIT {
                     .profiles("dev")
                     .web(WebApplicationType.SERVLET)
                     .properties(props)
-                    .run()) {
+                    .run("--server.port=0")) {
                 JdbcTemplate jdbc2 = ctx2.getBean(JdbcTemplate.class);
                 Integer totalTickets2 = jdbc2.queryForObject("SELECT COUNT(*) FROM public.tickets", Integer.class);
                 Integer activeTickets2 = jdbc2.queryForObject(

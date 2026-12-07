@@ -10,9 +10,11 @@ import {
   logoutWeb,
   refreshWebSession,
   resetApiClientFailureFlag,
+  setAuthStorage,
 } from '../api'
 import { fieldErrors, normalizeApiError, SERVER_UNREACHABLE_MESSAGE } from '../lib/errors'
 import { WebAuthStorage } from '../lib/storage'
+import { CapacitorAuthStorage } from '../platform'
 import { server } from './mswServer'
 
 describe('API client & error normalization', () => {
@@ -309,5 +311,21 @@ describe('API client & error normalization', () => {
     expect(realProblem503.status).toBe(503)
     expect(realProblem503.detail).toBe('Seat hold traffic is temporarily high.')
     expect(realProblem503.isNetworkError).toBe(false)
+  })
+
+  it('disables withCredentials when using CapacitorAuthStorage so cross-origin non-cookie API calls succeed', async () => {
+    server.use(http.get('*/api/v1/cities', () => HttpResponse.json([])))
+
+    const webRes = await apiClient.get('/cities')
+    expect(webRes.config.withCredentials).toBe(true)
+
+    const nativeStorage = new CapacitorAuthStorage()
+    setAuthStorage(nativeStorage)
+    try {
+      const nativeRes = await apiClient.get('/cities')
+      expect(nativeRes.config.withCredentials).toBe(false)
+    } finally {
+      setAuthStorage(new WebAuthStorage())
+    }
   })
 })
