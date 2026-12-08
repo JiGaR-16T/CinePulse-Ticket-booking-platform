@@ -1,17 +1,21 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { cancelBookingHold, getBookingDetail, getMyProfile } from '../../api'
+import { cancelBookingHold, getBookingDetail, getMyProfile, updateMyProfile } from '../../api'
 import { useAuth } from '../../app/auth-context'
 import { useToast } from '../../app/toast-context'
 import { DemoBadge } from '../../components/common/DemoBadge'
+import { BookingStepper } from '../../features/booking/BookingStepper'
 import { ErrorState } from '../../components/common/ErrorState'
 import { AppIcon } from '../../components/ui/AppIcon'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
-import { Radio } from '../../components/ui/CheckboxRadioToggle'
+import { Checkbox, Radio } from '../../components/ui/CheckboxRadioToggle'
+import { FormField } from '../../components/ui/FormField'
+import { Input } from '../../components/ui/Input'
 import { Modal } from '../../components/ui/Modal'
 import { Skeleton } from '../../components/ui/Skeleton'
+import { normalizeWhatsappE164, validateWhatsappNumber } from '../../features/auth/authValidation'
 import { PosterImage } from '../../features/discovery/PosterImage'
 import { type AppliedCouponPreview, CouponBox } from '../../features/booking/CouponBox'
 import { HoldCountdownBanner } from '../../features/booking/HoldCountdownBanner'
@@ -58,6 +62,11 @@ export function CheckoutPage() {
   const [releaseModalOpen, setReleaseModalOpen] = useState(false)
   const [releasing, setReleasing] = useState(false)
   const [forcedExpired, setForcedExpired] = useState(false)
+  const [waCountryCode, setWaCountryCode] = useState('+91')
+  const [whatsappInput, setWhatsappInput] = useState('')
+  const [whatsappConsent, setWhatsappConsent] = useState(false)
+  const [savingWhatsapp, setSavingWhatsapp] = useState(false)
+  const [whatsappError, setWhatsappError] = useState<string | null>(null)
 
   const loadBooking = useCallback(
     (signal: AbortSignal) => getBookingDetail(parsedBookingId, signal),
@@ -75,7 +84,7 @@ export function CheckoutPage() {
     refetch,
   } = useAsync<BookingDetailDto>(loadBooking, [parsedBookingId], { enabled: validBookingId })
 
-  const { data: profile } = useAsync<UserProfileDto | null>(loadProfile, [])
+  const { data: profile, refetch: refetchProfile } = useAsync<UserProfileDto | null>(loadProfile, [])
 
   const { remainingSeconds, expired } = useServerCountdown(
     booking?.holdExpiresAt,
@@ -114,8 +123,51 @@ export function CheckoutPage() {
     : booking?.pricing.totalPrice ?? 0
   const effectiveCouponCode = appliedCoupon?.code ?? booking?.pricing.couponCode ?? null
 
-  const handleProceedToPayment = () => {
+  const needsWhatsappSetup = Boolean(
+    profile && (!profile.whatsappOptIn || !profile.whatsappNumber),
+  )
+
+  const handleSaveWhatsapp = async (): Promise<boolean> => {
+    if (!profile) return false
+    const e164 = normalizeWhatsappE164(waCountryCode, whatsappInput)
+    const err = validateWhatsappNumber(e164)
+    if (err) {
+      setWhatsappError(err)
+      return false
+    }
+    if (!whatsappConsent) {
+      setWhatsappError('Please check the consent box to receive booking confirmations on WhatsApp')
+      return false
+    }
+    setWhatsappError(null)
+    setSavingWhatsapp(true)
+    try {
+      await updateMyProfile({
+        name: profile.name,
+        phone: profile.phone,
+        ticketMode: profile.ticketMode,
+        fbPreference: profile.fbPreference,
+        whatsappNumber: e164,
+        whatsappOptIn: true,
+      })
+      refetchProfile()
+      showToast({ title: 'WhatsApp number saved', variant: 'success' })
+      return true
+    } catch (e) {
+      const apiErr = isApiError(e) ? e : normalizeApiError(e)
+      setWhatsappError(apiErr.detail)
+      return false
+    } finally {
+      setSavingWhatsapp(false)
+    }
+  }
+
+  const handleProceedToPayment = async () => {
     if (!booking || isExpired || booking.status !== 'HOLD') return
+    if (needsWhatsappSetup) {
+      const ok = await handleSaveWhatsapp()
+      if (!ok) return
+    }
     const nextDraft = {
       deliveryMode,
       couponCode: effectiveCouponCode,
@@ -232,6 +284,7 @@ export function CheckoutPage() {
 
   return (
     <div className="space-y-6 pb-20 md:pb-6">
+      <BookingStepper currentStep="review" />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-2xl font-extrabold text-text-primary">Booking Summary</h1>
@@ -328,6 +381,63 @@ export function CheckoutPage() {
               </div>
             </div>
           </Card>
+
+          {needsWhatsappSetup && (
+            <Card className="border-warning/40 bg-warning/5">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-bold text-text-primary">
+                    WhatsApp Number Required for Ticket Confirmation
+                  </h2>
+                  <p className="mt-0.5 text-xs text-text-secondary">
+                    Add your WhatsApp number and consent once to receive your digital ticket &amp; booking updates.
+                  </p>
+                </div>
+                <Badge variant="warning">Required</Badge>
+              </div>
+              <div className="mt-3 space-y-3">
+                <FormField
+                  label="WhatsApp Number"
+                  htmlFor="checkout-whatsapp"
+                  required
+                  error={whatsappError ?? undefined}
+                >
+                  <div className="flex gap-2">
+                    <select
+                      aria-label="WhatsApp country code"
+                      value={waCountryCode}
+                      disabled={savingWhatsapp}
+                      onChange={(e) => setWaCountryCode(e.target.value)}
+                      className="rounded-xl border border-border bg-bg-surface px-2.5 py-2 text-sm text-text-primary focus:border-accent-primary focus:outline-none"
+                    >
+                      <option value="+91">+91 (IN)</option>
+                      <option value="+1">+1 (US/CA)</option>
+                      <option value="+44">+44 (UK)</option>
+                      <option value="+971">+971 (UAE)</option>
+                      <option value="+65">+65 (SG)</option>
+                    </select>
+                    <Input
+                      id="checkout-whatsapp-input"
+                      aria-label="WhatsApp Number"
+                      type="tel"
+                      value={whatsappInput}
+                      disabled={savingWhatsapp}
+                      onChange={(e) => setWhatsappInput(e.target.value)}
+                      placeholder="9876543210"
+                      className="flex-1"
+                    />
+                  </div>
+                </FormField>
+                <Checkbox
+                  id="checkout-whatsapp-consent"
+                  checked={whatsappConsent}
+                  disabled={savingWhatsapp}
+                  onChange={(e) => setWhatsappConsent(e.target.checked)}
+                  label="I consent to receive my CinePulse booking confirmation and ticket on WhatsApp"
+                />
+              </div>
+            </Card>
+          )}
 
           <Card>
             <h2 className="text-base font-bold text-text-primary">

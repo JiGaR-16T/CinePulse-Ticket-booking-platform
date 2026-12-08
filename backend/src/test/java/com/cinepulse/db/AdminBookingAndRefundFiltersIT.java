@@ -257,6 +257,8 @@ class AdminBookingAndRefundFiltersIT extends AbstractSpringFoundationIT {
                         .content(jsonMapper.writeValueAsString(Map.of(
                                 "name", name,
                                 "email", email,
+                                "whatsappNumber", "+919876543210",
+                                "whatsappOptIn", true,
                                 "password", "Password@123"
                         ))))
                 .andExpect(status().isCreated())

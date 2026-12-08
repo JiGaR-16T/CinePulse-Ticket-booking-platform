@@ -7,6 +7,7 @@ import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { Skeleton } from '../../components/ui/Skeleton'
 import { CancelBookingModal } from '../../features/booking/CancelBookingModal'
+import { BookingStepper } from '../../features/booking/BookingStepper'
 import { DigitalTicketStub } from '../../features/booking/DigitalTicketStub'
 import { useAsync } from '../../hooks/useAsync'
 import { formatShowDateAndTime } from '../../lib/date'
@@ -150,16 +151,31 @@ export function TicketPage() {
 
   const canCancel = Boolean(detail?.canCancel && ticket.ticketStatus === 'ACTIVE')
 
+  const handleSharePass = async () => {
+    const summary = `CinePulse Demo Pass · ${ticket?.showInfo.movieTitle ?? ''} · Ref: ${ticket?.bookingReference ?? ''}`
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: 'CinePulse Demo Pass', text: summary })
+      } else if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(summary)
+      }
+      showToast({ title: 'Pass summary copied (no QR secret shared)', variant: 'success' })
+    } catch {
+      showToast({ title: 'Unable to share pass summary', variant: 'info' })
+    }
+  }
+
   return (
-    <div className="mx-auto max-w-sm space-y-4">
-      <h1 className="text-center text-xl font-extrabold text-text-primary">
+    <div className="mx-auto max-w-md space-y-4">
+      <BookingStepper currentStep="ticket" />
+      <h1 className="font-display text-center text-xl font-extrabold text-text-primary">
         Digital Ticket &amp; Pass
       </h1>
 
       <DigitalTicketStub ticket={ticket} />
 
       <div className="no-print flex flex-col gap-2">
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-3 gap-2">
           <Button variant="secondary" onClick={() => window.print()}>
             Print Ticket
           </Button>
@@ -167,7 +183,10 @@ export function TicketPage() {
             variant="secondary"
             onClick={() => downloadNonSecretPassSummary(ticket)}
           >
-            Download Pass Info
+            Download Pass
+          </Button>
+          <Button variant="secondary" onClick={() => void handleSharePass()}>
+            Share
           </Button>
         </div>
 

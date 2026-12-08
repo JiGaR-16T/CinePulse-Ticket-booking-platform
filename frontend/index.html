@@ -1,9 +1,37 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="midnight-cinema">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>CinePulse — Movie Tickets, Cinemas & Showtimes</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      (function () {
+        var valid = [
+          'midnight-cinema',
+          'cinema-red',
+          'electric-purple',
+          'ocean-blue',
+          'emerald-night',
+          'sunset-glow',
+          'pure-light',
+          'royal-gold',
+        ];
+        try {
+          var saved = window.localStorage.getItem('cinepulse.theme');
+          if (saved && valid.indexOf(saved) !== -1) {
+            document.documentElement.setAttribute('data-theme', saved);
+            return;
+          }
+        } catch (e) {}
+        document.documentElement.setAttribute('data-theme', 'midnight-cinema');
+      })();
+    </script>
   </head>
   <body class="bg-canvas text-text-primary font-sans antialiased">
     <div id="root"></div>

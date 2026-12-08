@@ -52,17 +52,21 @@ export function SeatLegend() {
 
 export function ScreenCurveIndicator() {
   return (
-    <div className="mx-auto mt-6 flex max-w-md flex-col items-center">
+    <div className="mx-auto mt-8 flex max-w-lg flex-col items-center">
+      <div
+        aria-hidden="true"
+        className="h-5 w-full rounded-t-full bg-gradient-to-b from-crimson/20 to-transparent blur-sm"
+      />
       <svg
         viewBox="0 0 360 32"
-        className="h-7 w-full text-border-strong"
+        className="h-7 w-full text-crimson drop-shadow-[0_0_10px_var(--color-crimson)]"
         fill="none"
         aria-hidden="true"
       >
         <path
           d="M 16 26 Q 180 2 344 26"
           stroke="currentColor"
-          strokeWidth="4"
+          strokeWidth="4.5"
           strokeLinecap="round"
         />
       </svg>

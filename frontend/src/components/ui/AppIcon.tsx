@@ -41,6 +41,10 @@ export type AppIconName =
   | 'plus'
   | 'minus'
   | 'arrowRight'
+  | 'bookmark'
+  | 'eye'
+  | 'flame'
+  | 'sliders'
 
 export interface AppIconProps extends SVGProps<SVGSVGElement> {
   name: AppIconName
@@ -182,6 +186,12 @@ const ICON_PATHS: Record<AppIconName, string[]> = {
   plus: ['M5 12h14', 'M12 5v14'],
   minus: ['M5 12h14'],
   arrowRight: ['M5 12h14', 'm12 5 7 7-7 7'],
+  bookmark: ['m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z'],
+  eye: ['M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z', 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z'],
+  flame: [
+    'M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z',
+  ],
+  sliders: ['M4 21v-7', 'M4 10V3', 'M12 21v-9', 'M12 8V3', 'M20 21v-5', 'M20 12V3', 'M2 14h4', 'M10 8h4', 'M18 16h4'],
 }
 
 export function AppIcon({ name, size = 18, className, ...rest }: AppIconProps) {

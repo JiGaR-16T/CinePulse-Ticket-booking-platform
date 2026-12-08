@@ -71,7 +71,10 @@ public final class CatalogDtos {
             DerivedMovieStatus derivedStatus,
             List<String> languages,
             List<String> formats,
-            List<String> genres
+            List<String> genres,
+            String backdropUrl,
+            Long tmdbId,
+            String metadataSource
     ) {
     }
 
@@ -80,7 +83,8 @@ public final class CatalogDtos {
             String personName,
             CastRoleType roleType,
             String characterName,
-            Integer displayOrder
+            Integer displayOrder,
+            String photoUrl
     ) {
     }
 
@@ -99,7 +103,10 @@ public final class CatalogDtos {
             List<String> languages,
             List<String> formats,
             List<String> genres,
-            List<MovieCastDto> cast
+            List<MovieCastDto> cast,
+            String backdropUrl,
+            Long tmdbId,
+            String metadataSource
     ) {
     }
 

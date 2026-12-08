@@ -1,5 +1,6 @@
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const PHONE_REGEX = /^\+?[1-9]\d{6,14}$/
+const E164_REGEX = /^\+[1-9]\d{6,14}$/
 const HAS_LETTER = /[A-Za-z]/
 const HAS_DIGIT = /\d/
 
@@ -25,6 +26,22 @@ export function validateOptionalPhone(phone: string): string | null {
   if (!clean) return null
   if (clean.length > 20 || !PHONE_REGEX.test(clean)) {
     return 'Phone must be a valid number (7–15 digits, optional leading +)'
+  }
+  return null
+}
+
+export function normalizeWhatsappE164(countryCode: string, rawNumber: string): string {
+  const trimmed = rawNumber.trim().replace(/[\s()-]/g, '')
+  if (!trimmed) return ''
+  if (trimmed.startsWith('+')) return trimmed
+  const digits = trimmed.replace(/^0+/, '')
+  return `${countryCode}${digits}`
+}
+
+export function validateWhatsappNumber(e164: string): string | null {
+  if (!e164) return 'WhatsApp number is required for booking confirmations'
+  if (!E164_REGEX.test(e164)) {
+    return 'Enter a valid WhatsApp number in E.164 format (e.g. +919876543210)'
   }
   return null
 }

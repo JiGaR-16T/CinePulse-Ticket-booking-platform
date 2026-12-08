@@ -33,6 +33,7 @@ import com.cinepulse.payment.PaymentDtos.SimulatePaymentResponse;
 import com.cinepulse.payment.PaymentDtos.SimulatedPaymentOutcome;
 import com.cinepulse.payment.PaymentProvider.PaymentSettlementResult;
 import com.cinepulse.pricing.PricingService;
+import com.cinepulse.user.User;
 import com.cinepulse.show.ShowSeat;
 import com.cinepulse.show.ShowSeatRepository;
 import com.cinepulse.show.ShowSeatStatus;
@@ -258,6 +259,13 @@ public class PaymentService {
 
         if (!booking.getUser().getId().equals(userId)) {
             throw new ForbiddenException("BOOKING_FORBIDDEN", "You do not own this booking");
+        }
+        User bookingUser = booking.getUser();
+        if (!bookingUser.isWhatsappOptIn() || !StringUtils.hasText(bookingUser.getWhatsappNumber())) {
+            throw new BadRequestException(
+                    "WHATSAPP_NUMBER_REQUIRED",
+                    "A verified WhatsApp number and notification consent are required before payment"
+            );
         }
 
         // Re-check idempotency after acquiring booking row lock (handles concurrent same-key callers cleanly)

@@ -65,6 +65,9 @@ class WhatsAppWebhookMockModeIT extends AbstractSpringFoundationIT {
         String adminEmail = "wma_" + tag + "@cinepulse.local";
         long userId = APP_JDBC.queryForObject(
                 "SELECT user_id FROM public.fn_register_customer(?, ?, ?, NULL)", Long.class, "Mock User", userEmail, hash);
+        APP_JDBC.update(
+                "UPDATE public.users SET whatsapp_number = '+919876543210', whatsapp_opt_in = TRUE, whatsapp_opted_in_at = NOW(), whatsapp_consent_source = 'REGISTRATION' WHERE id = ?",
+                userId);
         long adminId = APP_JDBC.queryForObject(
                 "SELECT user_id FROM public.fn_register_customer(?, ?, ?, NULL)", Long.class, "Mock Admin", adminEmail, hash);
         Long adminRoleId = SUPERUSER_JDBC.queryForObject("SELECT id FROM public.roles WHERE name = 'ADMIN'", Long.class);

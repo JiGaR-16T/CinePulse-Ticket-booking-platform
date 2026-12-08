@@ -39,14 +39,14 @@ class DevSeedMigrationIT extends AbstractDevSeedIT {
                 .isEqualTo("classpath:db/migration/dev");
 
         assertThat(DEV_APP_JDBC.queryForObject("SELECT COUNT(*) FROM public.roles", Integer.class)).isEqualTo(2);
-        assertThat(DEV_APP_JDBC.queryForObject("SELECT COUNT(*) FROM public.cities", Integer.class)).isEqualTo(8);
+        assertThat(DEV_APP_JDBC.queryForObject("SELECT COUNT(*) FROM public.cities", Integer.class)).isEqualTo(14);
         assertThat(DEV_APP_JDBC.queryForObject("SELECT COUNT(*) FROM public.cities WHERE is_popular = TRUE", Integer.class))
-                .isEqualTo(5);
+                .isEqualTo(7);
         assertThat(DEV_APP_JDBC.queryForObject("SELECT COUNT(*) FROM public.cities WHERE name = 'Aurangabad'", Integer.class))
                 .isEqualTo(2);
 
         assertThat(DEV_APP_JDBC.queryForObject("SELECT COUNT(*) FROM public.genres", Integer.class)).isEqualTo(8);
-        assertThat(DEV_APP_JDBC.queryForObject("SELECT COUNT(*) FROM public.languages", Integer.class)).isEqualTo(6);
+        assertThat(DEV_APP_JDBC.queryForObject("SELECT COUNT(*) FROM public.languages", Integer.class)).isEqualTo(11);
         assertThat(DEV_APP_JDBC.queryForObject("SELECT COUNT(*) FROM public.formats", Integer.class)).isEqualTo(4);
         assertThat(DEV_APP_JDBC.queryForObject("SELECT COUNT(*) FROM public.seat_categories", Integer.class)).isEqualTo(4);
         assertThat(DEV_APP_JDBC.queryForObject("SELECT COUNT(*) FROM public.movies", Integer.class)).isEqualTo(24);
@@ -54,15 +54,19 @@ class DevSeedMigrationIT extends AbstractDevSeedIT {
         Integer castCount = DEV_APP_JDBC.queryForObject("SELECT COUNT(*) FROM public.movie_cast", Integer.class);
         assertThat(castCount).isBetween(48, 72);
 
-        assertThat(DEV_APP_JDBC.queryForObject("SELECT COUNT(*) FROM public.theaters", Integer.class)).isEqualTo(12);
+        assertThat(DEV_APP_JDBC.queryForObject("SELECT COUNT(*) FROM public.theaters", Integer.class))
+                .isGreaterThanOrEqualTo(42);
         Integer screenCount = DEV_APP_JDBC.queryForObject("SELECT COUNT(*) FROM public.screens", Integer.class);
-        assertThat(screenCount).isBetween(24, 30);
+        assertThat(screenCount).isGreaterThanOrEqualTo(84);
 
         List<Integer> seatsPerScreen = DEV_APP_JDBC.queryForList(
                 "SELECT COUNT(*) FROM public.seats GROUP BY screen_id",
                 Integer.class
         );
-        assertThat(seatsPerScreen).hasSize(screenCount).allSatisfy(cnt -> assertThat(cnt).isEqualTo(96));
+        assertThat(seatsPerScreen).hasSize(screenCount).allSatisfy(cnt -> assertThat(cnt).isIn(40, 96));
+
+        Integer expandedReviewCount = DEV_APP_JDBC.queryForObject("SELECT COUNT(*) FROM public.reviews", Integer.class);
+        assertThat(expandedReviewCount).isGreaterThanOrEqualTo(80);
 
         Integer showCount = DEV_APP_JDBC.queryForObject("SELECT COUNT(*) FROM public.shows", Integer.class);
         assertThat(showCount).isGreaterThanOrEqualTo(60);
@@ -81,10 +85,10 @@ class DevSeedMigrationIT extends AbstractDevSeedIT {
         );
         assertThat(mismatchedPrices).isZero();
 
-        assertThat(DEV_APP_JDBC.queryForObject("SELECT COUNT(*) FROM public.coupons", Integer.class)).isEqualTo(4);
+        assertThat(DEV_APP_JDBC.queryForObject("SELECT COUNT(*) FROM public.coupons", Integer.class)).isEqualTo(7);
         Integer reviewCount = DEV_APP_JDBC.queryForObject("SELECT COUNT(*) FROM public.reviews", Integer.class);
-        assertThat(reviewCount).isGreaterThanOrEqualTo(30);
-        assertThat(DEV_APP_JDBC.queryForObject("SELECT COUNT(*) FROM public.users", Integer.class)).isEqualTo(7);
+        assertThat(reviewCount).isGreaterThanOrEqualTo(80);
+        assertThat(DEV_APP_JDBC.queryForObject("SELECT COUNT(*) FROM public.users", Integer.class)).isEqualTo(13);
 
         // Assert DB trigger kept movies.rating & votes_count strictly synced with reviews
         Integer reviewSyncMismatches = DEV_APP_JDBC.queryForObject(

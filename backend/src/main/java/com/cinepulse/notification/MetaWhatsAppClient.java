@@ -304,6 +304,9 @@ public class MetaWhatsAppClient implements WhatsAppClient {
             }
             String code = errNode.hasNonNull("code") ? String.valueOf(errNode.get("code").asString()) : defaultCode;
             String message = errNode.hasNonNull("message") ? errNode.get("message").asString() : defaultDetail;
+            if ("131030".equals(code)) {
+                message = "Recipient phone number is not in the Meta WhatsApp sandbox allow-list (error 131030)";
+            }
             String sanitized = NotificationService.sanitizeFailureReason(message);
             if (sanitized != null && sanitized.length() > 300) {
                 sanitized = sanitized.substring(0, 300);

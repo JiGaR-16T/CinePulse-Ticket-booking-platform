@@ -69,6 +69,24 @@ $env:SPRING_PROFILES_ACTIVE = 'dev'
 $env:PAYMENT_MODE = 'MOCK'
 $env:WHATSAPP_MODE = 'MOCK'
 $env:WHATSAPP_TEST_ENABLED = 'false'
+
+# Load optional external integration secrets (TMDB, Meta WhatsApp TEST mode, Firebase)
+$integrationsEnv = Join-Path $secretsDir 'integrations.env'
+if (Test-Path $integrationsEnv) {
+  Get-Content $integrationsEnv | ForEach-Object {
+    $line = $_.Trim()
+    if (-not $line -or $line.StartsWith('#')) { return }
+    $idx = $line.IndexOf('=')
+    if ($idx -gt 0) {
+      $key = $line.Substring(0, $idx).Trim()
+      $val = $line.Substring($idx + 1).Trim().Trim('"').Trim("'")
+      if ($key -and $val -and $val -ne 'UNKNOWN') {
+        [Environment]::SetEnvironmentVariable($key, $val, 'Process')
+      }
+    }
+  }
+}
+# LIVE WhatsApp mode is permanently disabled in dev/demo configuration
 $env:WHATSAPP_LIVE_ENABLED = 'false'
 
 $backendPid = $null

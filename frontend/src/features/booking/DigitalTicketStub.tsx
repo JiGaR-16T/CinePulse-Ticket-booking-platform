@@ -44,15 +44,27 @@ export function DigitalTicketStub({
         className,
       )}
     >
-      {/* Dark Slate Movie Header */}
-      <div className="bg-slate-header p-5 text-text-inverse">
-        <div className="flex gap-3.5">
+      {/* Poster-Derived Gradient Movie Header */}
+      <div className="relative overflow-hidden bg-gradient-to-br from-slate-header via-slate-subnav to-crimson/70 p-5 text-text-inverse">
+        {showInfo.posterUrl && (
+          <img
+            src={showInfo.posterUrl}
+            alt=""
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-15 blur-lg"
+          />
+        )}
+        <div className="relative z-10 flex gap-3.5">
           <div className="w-16 shrink-0">
-            <PosterImage src={showInfo.posterUrl} title={showInfo.movieTitle} />
+            <PosterImage
+              src={showInfo.posterUrl}
+              title={showInfo.movieTitle}
+              className="rounded-lg ring-1 ring-white/20"
+            />
           </div>
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-start justify-between gap-2">
-              <h2 className="text-base font-extrabold leading-tight sm:text-lg">
+              <h2 className="font-display text-base font-extrabold leading-tight sm:text-lg">
                 {showInfo.movieTitle}
               </h2>
               <StatusPill status={ticket.ticketStatus} />
@@ -170,10 +182,12 @@ export function DigitalTicketStub({
           </div>
         )}
 
-        <p className="rounded-lg border border-border bg-surface-subtle px-3 py-2 text-center text-[11px] font-medium text-text-secondary">
-          {ticket.demoNotice ||
-            'CinePulse Demo Ticket — Simulation Pass (Not Valid at Commercial Cinemas)'}
-        </p>
+        <div className="space-y-1.5 rounded-xl border border-warning/30 bg-warning-bg/40 px-3 py-2.5 text-center text-[11px] font-medium text-text-secondary">
+          <p className="font-semibold text-text-primary">
+            Demo ticket. Mock payment. QR is not a valid admission credential.
+          </p>
+          {ticket.demoNotice && <p>{ticket.demoNotice}</p>}
+        </div>
       </div>
     </article>
   )

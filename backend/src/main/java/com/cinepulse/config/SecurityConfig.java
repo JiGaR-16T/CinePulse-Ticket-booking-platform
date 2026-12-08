@@ -143,6 +143,7 @@ public class SecurityConfig {
                             "/api/v1/formats", "/api/v1/formats/**",
                             "/api/v1/offers", "/api/v1/offers/**",
                             "/api/v1/movies/**",
+                            "/api/v1/tmdb/**",
                             "/api/v1/theaters/**",
                             "/api/v1/shows/**",
                             "/api/v1/movies/*/reviews")

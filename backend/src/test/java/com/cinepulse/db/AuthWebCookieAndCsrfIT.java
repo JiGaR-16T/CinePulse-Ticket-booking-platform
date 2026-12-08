@@ -55,6 +55,8 @@ class AuthWebCookieAndCsrfIT extends AbstractSpringFoundationIT {
                   "name": "Aarav Sharma",
                   "email": "%s",
                   "phone": "+919876543210",
+                  "whatsappNumber": "+919876543210",
+                  "whatsappOptIn": true,
                   "password": "Password123"
                 }
                 """.formatted(email);
@@ -84,7 +86,7 @@ class AuthWebCookieAndCsrfIT extends AbstractSpringFoundationIT {
                 userId
         );
         assertThat(dbUser.get("role_name")).isEqualTo("USER");
-        assertThat(dbUser.get("whatsapp_opt_in")).isEqualTo(false);
+        assertThat(dbUser.get("whatsapp_opt_in")).isEqualTo(true);
         assertThat(dbUser.get("password").toString()).matches("^\\$2[aby]\\$12\\$[./A-Za-z0-9]{53}$");
 
         // Duplicate email (mixed case) -> 409 Conflict
@@ -92,6 +94,8 @@ class AuthWebCookieAndCsrfIT extends AbstractSpringFoundationIT {
                 {
                   "name": "Other Person",
                   "email": " %s ",
+                  "whatsappNumber": "+919876543211",
+                  "whatsappOptIn": true,
                   "password": "Password123"
                 }
                 """.formatted(email.toUpperCase());
@@ -349,7 +353,7 @@ class AuthWebCookieAndCsrfIT extends AbstractSpringFoundationIT {
     private long registerUser(String email, String name, String password) throws Exception {
         MvcResult res = mockMvc.perform(post("/api/v1/users/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"" + name + "\",\"email\":\"" + email + "\",\"password\":\"" + password + "\"}"))
+                        .content("{\"name\":\"" + name + "\",\"email\":\"" + email + "\",\"whatsappNumber\":\"+919876543210\",\"whatsappOptIn\":true,\"password\":\"" + password + "\"}"))
                 .andExpect(status().isCreated())
                 .andReturn();
         return jsonMapper.readTree(res.getResponse().getContentAsString()).get("userId").asLong();

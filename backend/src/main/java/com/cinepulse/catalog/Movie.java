@@ -8,6 +8,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 
 @Entity
@@ -47,6 +48,18 @@ public class Movie {
 
     @Column(name = "is_active", nullable = false)
     private boolean active;
+
+    @Column(name = "backdrop_url", columnDefinition = "text")
+    private String backdropUrl;
+
+    @Column(name = "tmdb_id")
+    private Long tmdbId;
+
+    @Column(name = "metadata_source", nullable = false, length = 32)
+    private String metadataSource = "ADMIN";
+
+    @Column(name = "metadata_updated_at")
+    private Instant metadataUpdatedAt;
 
     protected Movie() {
     }
@@ -137,5 +150,54 @@ public class Movie {
 
     public boolean isActive() {
         return active;
+    }
+
+    public String getBackdropUrl() {
+        return backdropUrl;
+    }
+
+    public Long getTmdbId() {
+        return tmdbId;
+    }
+
+    public String getMetadataSource() {
+        return metadataSource;
+    }
+
+    public Instant getMetadataUpdatedAt() {
+        return metadataUpdatedAt;
+    }
+
+    public void enrichFromTmdb(
+            Long tmdbId,
+            String posterUrl,
+            String backdropUrl,
+            String trailerUrl,
+            String description,
+            BigDecimal rating,
+            Integer votesCount,
+            Instant updatedAt
+    ) {
+        this.tmdbId = tmdbId;
+        if (posterUrl != null && !posterUrl.isBlank()) {
+            this.posterUrl = posterUrl;
+        }
+        if (backdropUrl != null && !backdropUrl.isBlank()) {
+            this.backdropUrl = backdropUrl;
+        }
+        if (trailerUrl != null && !trailerUrl.isBlank()) {
+            this.trailerUrl = trailerUrl;
+        }
+        if (description != null && !description.isBlank()) {
+            this.description = description;
+        }
+        if (rating != null && this.votesCount != null && this.votesCount == 0) {
+            this.rating = rating;
+        }
+        if (votesCount != null && this.votesCount != null && this.votesCount == 0) {
+            this.votesCount = votesCount;
+        }
+        this.metadataSource = "TMDB";
+        this.metadataUpdatedAt = updatedAt;
     }
 }

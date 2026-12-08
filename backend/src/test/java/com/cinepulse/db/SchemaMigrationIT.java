@@ -19,18 +19,20 @@ class SchemaMigrationIT extends AbstractPostgresIT {
             "theaters", "screens", "screen_formats", "seat_categories", "seats",
             "shows", "show_seats", "coupons", "bookings", "booking_seats",
             "payments", "refunds", "tickets", "coupon_usage", "booking_status_history",
-            "reviews", "audit_logs", "notifications", "notification_delivery_attempts"
+            "reviews", "audit_logs", "notifications", "notification_delivery_attempts",
+            "user_watchlist", "user_preferences", "device_push_tokens"
     );
 
     @Test
-    void flywayAppliesV1AndV2AndValidatePasses() {
+    void flywayAppliesV1ToV3AndValidatePasses() {
         Flyway flyway = createFlyway();
         assertThatNoException().isThrownBy(flyway::validate);
 
         MigrationInfo[] applied = flyway.info().applied();
-        assertThat(applied).hasSize(2);
+        assertThat(applied).hasSize(3);
         assertThat(applied[0].getVersion().getVersion()).isEqualTo("1");
         assertThat(applied[1].getVersion().getVersion()).isEqualTo("2");
+        assertThat(applied[2].getVersion().getVersion()).isEqualTo("3");
     }
 
     @Test
@@ -40,7 +42,7 @@ class SchemaMigrationIT extends AbstractPostgresIT {
     }
 
     @Test
-    void exactlyThirtyDomainTablesExistInPublicSchema() {
+    void allDomainTablesExistInPublicSchema() {
         List<String> tables = MIGRATOR_JDBC.queryForList(
                 """
                 SELECT table_name
@@ -51,7 +53,7 @@ class SchemaMigrationIT extends AbstractPostgresIT {
                 """,
                 String.class
         );
-        assertThat(tables).hasSize(30);
+        assertThat(tables).hasSize(33);
         assertThat(Set.copyOf(tables)).isEqualTo(EXPECTED_TABLES);
     }
 }

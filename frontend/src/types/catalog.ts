@@ -43,6 +43,9 @@ export interface MovieCardDto {
   languages: string[]
   formats: string[]
   genres: string[]
+  backdropUrl?: string | null
+  tmdbId?: number | null
+  metadataSource?: string | null
 }
 
 export interface MovieCastDto {
@@ -51,6 +54,7 @@ export interface MovieCastDto {
   roleType: CastRoleType
   characterName: string | null
   displayOrder: number
+  photoUrl?: string | null
 }
 
 export interface MovieDetailDto {
@@ -69,6 +73,83 @@ export interface MovieDetailDto {
   formats: string[]
   genres: string[]
   cast: MovieCastDto[]
+  backdropUrl?: string | null
+  tmdbId?: number | null
+  metadataSource?: string | null
+}
+
+export interface TmdbStatusDto {
+  configured: boolean
+  imageBaseUrl: string
+  mode: 'LIVE' | 'FALLBACK_DEMO'
+}
+
+export interface TmdbMovieSummaryDto {
+  tmdbId: number
+  title: string
+  overview: string
+  posterPath: string | null
+  posterUrl: string | null
+  backdropPath: string | null
+  backdropUrl: string | null
+  releaseDate: string
+  voteAverage: number
+  voteCount: number
+  originalLanguage: string
+  genreIds: number[]
+}
+
+export interface TmdbCastDto {
+  id: number
+  name: string
+  character: string
+  profileUrl: string | null
+  order: number
+  roleType?: string
+}
+
+export interface TmdbMovieDetailDto {
+  tmdbId: number
+  title: string
+  tagline: string
+  overview: string
+  posterUrl: string | null
+  backdropUrl: string | null
+  trailerUrl: string | null
+  releaseDate: string
+  runtimeMinutes: number | null
+  voteAverage: number
+  voteCount: number
+  originalLanguage: string
+  certification?: string
+  genres: string[]
+  spokenLanguages?: string[]
+  cast: TmdbCastDto[]
+}
+
+export interface TmdbImportResponse {
+  configured: boolean
+  fetched: number
+  created: number
+  updated: number
+  skipped: number
+  message: string
+}
+
+export interface TmdbSyncRequest {
+  tmdbId?: number
+  targetMovieId?: number
+  category?: 'now_playing' | 'upcoming' | 'popular' | 'top_rated' | 'trending'
+  limit?: number
+}
+
+export interface TmdbSyncResponse {
+  configured: boolean
+  processed: number
+  enriched: number
+  created: number
+  message: string
+  affectedMovieIds: number[]
 }
 
 export interface TheaterSummaryDto {

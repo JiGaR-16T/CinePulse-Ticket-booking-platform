@@ -41,7 +41,7 @@ public final class FixtureBuilder {
 
     public Long createCustomer(String tag) {
         String email = "cust-" + tag + "-" + shortUuid() + "@cinepulse.local";
-        return appJdbc.queryForObject(
+        Long userId = appJdbc.queryForObject(
                 "SELECT user_id FROM fn_register_customer(?, ?, ?, ?)",
                 Long.class,
                 "Customer " + tag,
@@ -49,6 +49,18 @@ public final class FixtureBuilder {
                 VALID_BCRYPT_12_HASH,
                 "+919876543210"
         );
+        appJdbc.update(
+                """
+                UPDATE public.users
+                SET whatsapp_number = '+919876543210',
+                    whatsapp_opt_in = TRUE,
+                    whatsapp_opted_in_at = NOW(),
+                    whatsapp_consent_source = 'REGISTRATION'
+                WHERE id = ?
+                """,
+                userId
+        );
+        return userId;
     }
 
     public Long createAdmin(String tag) {

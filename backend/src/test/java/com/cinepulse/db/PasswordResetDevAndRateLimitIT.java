@@ -42,7 +42,7 @@ class PasswordResetDevAndRateLimitIT extends AbstractSpringFoundationIT {
         String email = "devreset_" + UUID.randomUUID() + "@cinepulse.local";
         mockMvc.perform(post("/api/v1/users/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"Dev Reset\",\"email\":\"" + email + "\",\"password\":\"Password123\"}"))
+                        .content("{\"name\":\"Dev Reset\",\"email\":\"" + email + "\",\"whatsappNumber\":\"+919876543210\",\"whatsappOptIn\":true,\"password\":\"Password123\"}"))
                 .andExpect(status().isCreated());
 
         // Login before reset using isolated test IP

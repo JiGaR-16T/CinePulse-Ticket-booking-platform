@@ -125,6 +125,18 @@ public class AuthService {
                         rs.getString("role_name"),
                         TicketDeliveryMode.valueOf(rs.getString("ticket_mode"))));
         AuthDtos.RegisterResponse created = rows.getFirst();
+        jdbcTemplate.update(
+                """
+                UPDATE public.users
+                SET whatsapp_number = ?,
+                    whatsapp_opt_in = TRUE,
+                    whatsapp_opted_in_at = NOW(),
+                    whatsapp_consent_source = 'REGISTRATION'
+                WHERE id = ?
+                """,
+                req.whatsappNumber(),
+                created.userId()
+        );
         auditService.record(created.userId(), "USER_REGISTERED", "USER", created.userId(), Map.of("role", "USER"));
         return created;
     }

@@ -277,6 +277,8 @@ class ReviewLifecycleAndModerationIT extends AbstractSpringFoundationIT {
         String body = jsonMapper.writeValueAsString(Map.of(
                 "name", name,
                 "email", email,
+                "whatsappNumber", "+919876543210",
+                "whatsappOptIn", true,
                 "password", "Password@123"
         ));
         MvcResult res = mockMvc.perform(post("/api/v1/users/register")

@@ -10,6 +10,8 @@ import java.util.List;
 
 public interface ScreenFormatRepository extends JpaRepository<ScreenFormat, ScreenFormatId> {
 
+    List<ScreenFormat> findByIdScreenId(Long screenId);
+
     @Query("""
             SELECT sf FROM ScreenFormat sf
             JOIN FETCH sf.format f

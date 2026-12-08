@@ -6,6 +6,7 @@ import {
   listAdminGenres,
   listAdminLanguages,
   listAdminMovies,
+  syncTmdbCatalog,
   updateAdminMovie,
 } from '../../api'
 import { useToast } from '../../app/toast-context'
@@ -61,6 +62,7 @@ export function AdminMoviesPage() {
   const [deleteTarget, setDeleteTarget] = useState<AdminMovieDto | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [syncingTmdb, setSyncingTmdb] = useState(false)
 
   const moviesState = useAsync(
     useCallback(
@@ -278,13 +280,48 @@ export function AdminMoviesPage() {
     },
   ]
 
+  const handleSyncTmdb = async () => {
+    setSyncingTmdb(true)
+    try {
+      const res = await syncTmdbCatalog({ category: 'now_playing', limit: 10 })
+      showToast({
+        title: res.configured ? 'TMDB Sync Complete' : 'TMDB Fallback Mode',
+        description: res.message,
+        variant: res.configured ? 'success' : 'info',
+      })
+      if (res.processed > 0) {
+        moviesState.refetch()
+      }
+    } catch (err) {
+      const apiErr = isApiError(err) ? err : normalizeApiError(err)
+      showToast({
+        title: 'TMDB Sync Failed',
+        description: apiErr.detail,
+        variant: 'danger',
+      })
+    } finally {
+      setSyncingTmdb(false)
+    }
+  }
+
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-2xl font-bold text-text-primary">Movie Management</h1>
-        <p className="text-sm text-text-secondary">
-          Manage film metadata, genre/language/format links, and ordered cast entries
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-bold text-text-primary">Movie Management</h1>
+          <p className="text-sm text-text-secondary">
+            Manage film metadata, genre/language/format links, and ordered cast entries
+          </p>
+        </div>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          loading={syncingTmdb}
+          onClick={() => void handleSyncTmdb()}
+        >
+          Sync TMDB Posters
+        </Button>
       </div>
 
       <AdminToolbar

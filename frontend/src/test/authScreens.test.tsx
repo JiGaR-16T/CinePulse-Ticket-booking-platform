@@ -187,18 +187,26 @@ describe('Auth screens (4.3 Login, 4.4 Register, 4.5 Forgot/Reset)', () => {
     expect(screen.getByText('You must agree to the terms to continue')).toBeInTheDocument()
 
     // Fix fields and submit -> 409 maps to email
+    fireEvent.change(screen.getByLabelText(/WhatsApp Number/i, { selector: 'input' }), {
+      target: { value: '9876543210' },
+    })
     fireEvent.change(screen.getByLabelText(/^Password/i, { selector: 'input' }), {
       target: { value: 'StrongPass1' },
     })
     fireEvent.change(screen.getByLabelText(/Confirm Password/i, { selector: 'input' }), {
       target: { value: 'StrongPass1' },
     })
-    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByLabelText(/consent to receive booking confirmations/i))
+    fireEvent.click(screen.getByLabelText(/college project demo/i))
     fireEvent.click(screen.getByRole('button', { name: 'Create Account' }))
 
     expect(
       await screen.findByText('An account with this email already exists'),
     ).toBeInTheDocument()
+    expect(capturedBody).toMatchObject({
+      whatsappNumber: '+919876543210',
+      whatsappOptIn: true,
+    })
     expect(capturedBody).not.toHaveProperty('role')
     expect(capturedBody).not.toHaveProperty('roleId')
     expect(capturedBody).not.toHaveProperty('isAdmin')

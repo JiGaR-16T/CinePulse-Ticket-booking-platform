@@ -14,6 +14,8 @@ import {
   type StartSeatSelectionPayload,
 } from '../features/showtimes/seatSelection'
 import { AppIcon } from '../components/ui/AppIcon'
+import { ThemeSelector } from '../components/ui/ThemeSelector'
+import { TmdbAttribution } from '../components/common/TmdbAttribution'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 import { cn } from '../lib/classNames'
 
@@ -51,28 +53,17 @@ export function CustomerLayout() {
   const [unreadCount, setUnreadCount] = useState(0)
   const [searchOpen, setSearchOpen] = useState(false)
   const [quantityShow, setQuantityShow] = useState<StartSeatSelectionPayload | null>(null)
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
-    if (typeof document === 'undefined') return 'light'
-    return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
-  })
+  const [isScrolled, setIsScrolled] = useState(false)
   const lastFetchedAtRef = useRef(0)
 
-  const toggleTheme = () => {
-    const next = theme === 'dark' ? 'light' : 'dark'
-    setTheme(next)
-    if (typeof document !== 'undefined') {
-      if (next === 'dark') {
-        document.documentElement.dataset.theme = 'dark'
-      } else {
-        delete document.documentElement.dataset.theme
-      }
+  useEffect(() => {
+    const onScroll = () => {
+      setIsScrolled(window.scrollY > 8)
     }
-    try {
-      window.localStorage.setItem('cinepulse.theme', next)
-    } catch {
-      // Ignore storage failures
-    }
-  }
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
 
   useEffect(() => {
     registerSeatSelectionNavigator((to) => navigate(to))
@@ -177,8 +168,13 @@ export function CustomerLayout() {
       </a>
 
       {isDesktop ? (
-        <header className="no-print sticky top-0 z-40 shadow-sm">
-          <div className="bg-slate-header text-text-inverse">
+        <header
+          className={cn(
+            'no-print sticky top-0 z-40 transition-shadow duration-200',
+            isScrolled ? 'shadow-[var(--shadow-elevated)]' : 'shadow-sm',
+          )}
+        >
+          <div className="border-b border-white/10 bg-slate-header/95 text-text-inverse backdrop-blur-md">
             <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4">
               <div className="flex min-w-0 flex-1 items-center gap-5">
                 <BrandWordmark />
@@ -206,14 +202,7 @@ export function CustomerLayout() {
                   <span>{cityLabel}</span>
                 </button>
 
-                <button
-                  type="button"
-                  onClick={toggleTheme}
-                  aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-slate-hover/80 text-text-inverse transition-colors hover:bg-slate-hover"
-                >
-                  <AppIcon name={theme === 'dark' ? 'sun' : 'moon'} size={16} />
-                </button>
+                <ThemeSelector />
 
                 {status === 'authenticated' && (
                   <Link
@@ -263,14 +252,20 @@ export function CustomerLayout() {
             </div>
           </div>
 
-          <div className="bg-slate-subnav text-text-inverse">
+          <div className="border-b border-white/5 bg-slate-subnav/95 text-text-inverse backdrop-blur-md">
             <nav
               aria-label="Primary navigation"
               className="mx-auto flex h-10 max-w-7xl items-center justify-between px-4"
             >
               <div className="flex items-center gap-4">
+                <NavLink to="/" end className={desktopNavLinkClass}>
+                  Home
+                </NavLink>
                 <NavLink to="/movies" className={desktopNavLinkClass}>
                   Movies
+                </NavLink>
+                <NavLink to="/movies?status=COMING_SOON" className={desktopNavLinkClass}>
+                  Coming Soon
                 </NavLink>
                 <NavLink to="/cinemas" className={desktopNavLinkClass}>
                   Cinemas
@@ -296,10 +291,15 @@ export function CustomerLayout() {
           </div>
         </header>
       ) : (
-        <header className="no-print safe-top sticky top-0 z-40 bg-slate-header text-text-inverse shadow-sm">
+        <header
+          className={cn(
+            'no-print safe-top sticky top-0 z-40 border-b border-white/10 bg-slate-header/95 text-text-inverse backdrop-blur-md transition-shadow duration-200',
+            isScrolled ? 'shadow-[var(--shadow-elevated)]' : 'shadow-sm',
+          )}
+        >
           <div className="flex h-14 items-center justify-between gap-2 px-3">
             <BrandWordmark />
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={openCityModal}
@@ -317,14 +317,7 @@ export function CustomerLayout() {
               >
                 <AppIcon name="search" size={15} />
               </button>
-              <button
-                type="button"
-                onClick={toggleTheme}
-                aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-slate-hover text-text-inverse"
-              >
-                <AppIcon name={theme === 'dark' ? 'sun' : 'moon'} size={15} />
-              </button>
+              <ThemeSelector compact />
               {status === 'authenticated' && (
                 <Link
                   to="/notifications"
@@ -370,7 +363,10 @@ export function CustomerLayout() {
 
       <footer className="no-print border-t border-border bg-surface py-6 text-center text-xs text-text-secondary">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 sm:flex-row">
-          <p>CinePulse — College Project Demo (All payments &amp; tickets are simulated in MOCK mode)</p>
+          <div className="space-y-1 text-center sm:text-left">
+            <p>CinePulse — College Project Demo (All payments &amp; tickets are simulated in MOCK mode)</p>
+            <TmdbAttribution />
+          </div>
           <div className="flex items-center gap-4">
             <Link to="/offers" className="hover:text-crimson">
               Offers

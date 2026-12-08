@@ -38,6 +38,24 @@ import {
 } from './fixtures'
 
 export const defaultHandlers = [
+  http.get('*/api/v1/users/me/preferences', () =>
+    HttpResponse.json({
+      themeId: 'midnight-cinema',
+      preferredGenres: [],
+      preferredLanguages: [],
+    }),
+  ),
+  http.put('*/api/v1/users/me/preferences', async ({ request }) => {
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
+    return HttpResponse.json({
+      themeId: typeof body.themeId === 'string' ? body.themeId : 'midnight-cinema',
+      preferredGenres: Array.isArray(body.preferredGenres) ? body.preferredGenres : [],
+      preferredLanguages: Array.isArray(body.preferredLanguages) ? body.preferredLanguages : [],
+    })
+  }),
+  http.get('*/api/v1/users/me/watchlist', () => HttpResponse.json([])),
+  http.post('*/api/v1/users/me/watchlist/:movieId', () => HttpResponse.json([])),
+  http.delete('*/api/v1/users/me/watchlist/:movieId', () => HttpResponse.json([])),
   http.post('*/api/v1/users/refresh', () =>
     HttpResponse.json(
       {

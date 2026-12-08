@@ -44,6 +44,8 @@ GET /api/v1/bookings/user/me
 PUT /api/v1/bookings/{id}/cancel
 GET /api/v1/notifications/me
 PATCH /api/v1/notifications/{id}/read
+POST /api/v1/notifications/push-tokens
+DELETE /api/v1/notifications/push-tokens
 
 # 7.3A External Provider Webhook Callback
 GET /api/v1/webhooks/whatsapp
@@ -119,3 +121,16 @@ GET /api/v1/admin/reports/occupancy
 GET /api/v1/admin/reports/export
 GET /api/v1/admin/notifications
 POST /api/v1/admin/notifications/{id}/retry
+
+GET /api/v1/tmdb/status
+GET /api/v1/tmdb/movies/{category}
+GET /api/v1/tmdb/search
+GET /api/v1/tmdb/movie/{tmdbId}
+POST /api/v1/admin/tmdb/sync
+POST /api/v1/admin/catalog/import
+POST /api/v1/admin/shows/auto-schedule
+GET /api/v1/users/me/preferences
+PUT /api/v1/users/me/preferences
+GET /api/v1/users/me/watchlist
+POST /api/v1/users/me/watchlist/{movieId}
+DELETE /api/v1/users/me/watchlist/{movieId}

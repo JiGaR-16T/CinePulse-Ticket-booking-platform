@@ -44,7 +44,7 @@ class MobileAuthAndOriginIT extends AbstractSpringFoundationIT {
         String email = "mobile_" + UUID.randomUUID() + "@cinepulse.local";
         mockMvc.perform(post("/api/v1/users/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"Mobile User\",\"email\":\"" + email + "\",\"password\":\"Password123\"}"))
+                        .content("{\"name\":\"Mobile User\",\"email\":\"" + email + "\",\"whatsappNumber\":\"+919876543210\",\"whatsappOptIn\":true,\"password\":\"Password123\"}"))
                 .andExpect(status().isCreated());
 
         // Browser web origin blocked with 403 ProblemDetail

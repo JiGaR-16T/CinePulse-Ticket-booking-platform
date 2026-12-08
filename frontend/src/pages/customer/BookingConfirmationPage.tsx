@@ -4,6 +4,7 @@ import { getBookingDetail, getBookingTicket, getMyNotifications } from '../../ap
 import { useToast } from '../../app/toast-context'
 import { ErrorState } from '../../components/common/ErrorState'
 import { Badge } from '../../components/ui/Badge'
+import { BookingStepper } from '../../features/booking/BookingStepper'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { Skeleton } from '../../components/ui/Skeleton'
@@ -162,6 +163,7 @@ export function BookingConfirmationPage() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-5">
+      <BookingStepper currentStep="confirmation" />
       {/* Emerald Confirmation Banner */}
       <div
         role="status"

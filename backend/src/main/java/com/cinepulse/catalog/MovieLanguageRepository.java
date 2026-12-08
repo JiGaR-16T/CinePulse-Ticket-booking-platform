@@ -10,6 +10,8 @@ import java.util.List;
 
 public interface MovieLanguageRepository extends JpaRepository<MovieLanguage, MovieLanguageId> {
 
+    List<MovieLanguage> findByIdMovieId(Long movieId);
+
     @Query("""
             SELECT ml FROM MovieLanguage ml
             JOIN FETCH ml.language l

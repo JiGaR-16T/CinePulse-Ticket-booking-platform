@@ -59,6 +59,15 @@ cinepulse:
     db-pool-shed-threshold: ${DB_POOL_SHED_THRESHOLD:0.85}
   show:
     filling-fast-percent: ${SHOW_FILLING_FAST_PERCENT:25}
+  tmdb:
+    read-access-token: ${TMDB_READ_ACCESS_TOKEN:}
+    api-key: ${TMDB_API_KEY:}
+    base-url: ${TMDB_BASE_URL:https://api.themoviedb.org/3}
+    image-base-url: ${TMDB_IMAGE_BASE_URL:https://image.tmdb.org/t/p}
+    cache-ttl-minutes: ${TMDB_CACHE_TTL_MINUTES:60}
+  firebase:
+    enabled: ${FIREBASE_ENABLED:false}
+    credentials-file: ${FIREBASE_CREDENTIALS_FILE:}
   payment:
     mode: ${PAYMENT_MODE:MOCK}
   whatsapp:

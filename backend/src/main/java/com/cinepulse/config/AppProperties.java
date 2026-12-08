@@ -27,16 +27,67 @@ public record AppProperties(
         @Valid @NotNull Payment payment,
         @Valid @NotNull Whatsapp whatsapp,
         @Valid @NotNull Security security,
-        @Valid @NotNull Show show
+        @Valid @NotNull Show show,
+        @Valid Tmdb tmdb,
+        @Valid Firebase firebase
 ) {
 
     @ConstructorBinding
     public AppProperties {
         show = show == null ? new Show(25) : show;
+        tmdb = tmdb == null ? new Tmdb("", "", "https://api.themoviedb.org/3", "https://image.tmdb.org/t/p", 60) : tmdb;
+        firebase = firebase == null ? new Firebase(false, "") : firebase;
     }
 
     public AppProperties(Booking booking, Payment payment, Whatsapp whatsapp, Security security) {
-        this(booking, payment, whatsapp, security, new Show(25));
+        this(booking, payment, whatsapp, security, new Show(25),
+                new Tmdb("", "", "https://api.themoviedb.org/3", "https://image.tmdb.org/t/p", 60),
+                new Firebase(false, ""));
+    }
+
+    public AppProperties(Booking booking, Payment payment, Whatsapp whatsapp, Security security, Show show) {
+        this(booking, payment, whatsapp, security, show,
+                new Tmdb("", "", "https://api.themoviedb.org/3", "https://image.tmdb.org/t/p", 60),
+                new Firebase(false, ""));
+    }
+
+    public AppProperties(Booking booking, Payment payment, Whatsapp whatsapp, Security security, Show show, Tmdb tmdb) {
+        this(booking, payment, whatsapp, security, show, tmdb, new Firebase(false, ""));
+    }
+
+    public record Firebase(
+            @DefaultValue("false") boolean enabled,
+            @DefaultValue("") String credentialsFile
+    ) {
+        public boolean isConfigured() {
+            return enabled && credentialsFile != null && !credentialsFile.isBlank();
+        }
+
+        @Override
+        public String toString() {
+            return "Firebase[enabled=" + enabled + ", configured=" + isConfigured() + "]";
+        }
+    }
+
+    public record Tmdb(
+            @DefaultValue("") String readAccessToken,
+            @DefaultValue("") String apiKey,
+            @DefaultValue("https://api.themoviedb.org/3") @NotBlank String baseUrl,
+            @DefaultValue("https://image.tmdb.org/t/p") @NotBlank String imageBaseUrl,
+            @DefaultValue("60") @Min(1) @Max(1440) int cacheTtlMinutes
+    ) {
+        public boolean isConfigured() {
+            return (readAccessToken != null && !readAccessToken.isBlank())
+                    || (apiKey != null && !apiKey.isBlank());
+        }
+
+        @Override
+        public String toString() {
+            return "Tmdb[configured=" + isConfigured()
+                    + ", baseUrl=" + baseUrl
+                    + ", imageBaseUrl=" + imageBaseUrl
+                    + ", cacheTtlMinutes=" + cacheTtlMinutes + "]";
+        }
     }
 
     public record Show(

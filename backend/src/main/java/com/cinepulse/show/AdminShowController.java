@@ -31,10 +31,24 @@ public class AdminShowController {
 
     private final ShowService showService;
     private final ShowCancellationPort showCancellationPort;
+    private final ShowAutoScheduler showAutoScheduler;
 
-    public AdminShowController(ShowService showService, ShowCancellationPort showCancellationPort) {
+    public AdminShowController(
+            ShowService showService,
+            ShowCancellationPort showCancellationPort,
+            ShowAutoScheduler showAutoScheduler
+    ) {
         this.showService = showService;
         this.showCancellationPort = showCancellationPort;
+        this.showAutoScheduler = showAutoScheduler;
+    }
+
+    @PostMapping("/auto-schedule")
+    public ResponseEntity<java.util.Map<String, Integer>> autoScheduleShows(
+            @AuthenticationPrincipal AuthenticatedUser actor
+    ) {
+        int created = showAutoScheduler.autoScheduleNext7Days(actor.uid());
+        return ResponseEntity.ok(java.util.Map.of("createdShows", created));
     }
 
     @PostMapping

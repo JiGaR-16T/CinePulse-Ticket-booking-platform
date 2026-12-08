@@ -64,13 +64,17 @@ class PaymentNotificationOutboxIT extends AbstractSpringFoundationIT {
                 "SELECT user_id FROM public.fn_register_customer(?, ?, ?, NULL)",
                 Long.class, "Ananya Sharma", email, hash
         );
+        APP_JDBC.update(
+                "UPDATE public.users SET whatsapp_number = '+919876543210', whatsapp_opt_in = TRUE, whatsapp_opted_in_at = NOW(), whatsapp_consent_source = 'CHECKOUT' WHERE id = ?",
+                userId
+        );
         stringRedisTemplate.delete(RedisKeys.rateLimitHold(userId));
 
         Map<String, Object> userRow = APP_JDBC.queryForMap(
                 "SELECT whatsapp_opt_in, whatsapp_number FROM public.users WHERE id = ?", userId
         );
-        assertThat(userRow.get("whatsapp_opt_in")).isEqualTo(false);
-        assertThat(userRow.get("whatsapp_number")).isNull();
+        assertThat(userRow.get("whatsapp_opt_in")).isEqualTo(true);
+        assertThat(userRow.get("whatsapp_number")).isEqualTo("+919876543210");
 
         MvcResult loginRes = mockMvc.perform(post("/api/v1/mobile/auth/login")
                         .with(req -> {

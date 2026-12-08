@@ -52,7 +52,7 @@ class EntitySchemaValidationIT extends AbstractSpringFoundationIT {
     private IdempotencyKeyValidator idempotencyKeyValidator;
 
     @Test
-    void all30TablesHaveExactMappedEntitiesValidatedByHibernate() {
+    void all33TablesHaveExactMappedEntitiesValidatedByHibernate() {
         Set<EntityType<?>> entities = entityManagerFactory.getMetamodel().getEntities();
         Set<String> mappedTables = entities.stream()
                 .map(entity -> entity.getJavaType().getAnnotation(Table.class).name())
@@ -69,8 +69,8 @@ class EntitySchemaValidationIT extends AbstractSpringFoundationIT {
                 String.class
         );
 
-        assertThat(pgTables).hasSize(30);
-        assertThat(entities).hasSize(30);
+        assertThat(pgTables).hasSize(33);
+        assertThat(entities).hasSize(33);
         assertThat(mappedTables).containsExactlyInAnyOrderElementsOf(pgTables);
     }
 

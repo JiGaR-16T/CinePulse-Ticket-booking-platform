@@ -4,6 +4,7 @@ import { createBookingHold, getShowSeatLayout, getTheaterShowsGrouped } from '..
 import { useAuth } from '../../app/auth-context'
 import { useToast } from '../../app/toast-context'
 import { EmptyState } from '../../components/common/EmptyState'
+import { BookingStepper } from '../../features/booking/BookingStepper'
 import { ErrorState } from '../../components/common/ErrorState'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
@@ -471,6 +472,7 @@ export function SeatLayoutPage() {
 
   return (
     <div className="space-y-5 pb-24">
+      <BookingStepper currentStep="seats" />
       {/* SeatHeaderBar */}
       <div className="rounded-2xl bg-slate-header p-5 text-text-inverse shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-3">

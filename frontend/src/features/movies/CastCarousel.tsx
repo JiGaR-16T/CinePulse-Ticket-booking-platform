@@ -20,6 +20,7 @@ export function CastCarousel({ cast }: CastCarouselProps) {
             className="flex w-28 shrink-0 flex-col items-center text-center"
           >
             <PosterImage
+              src={member.photoUrl}
               title={member.personName}
               alt={member.personName}
               aspect="avatar"

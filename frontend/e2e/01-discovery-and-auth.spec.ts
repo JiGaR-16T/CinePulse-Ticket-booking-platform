@@ -71,8 +71,10 @@ test.describe('E2E Scenarios 1, 2 & 11 — Discovery, Auth & UI Access Control',
     await page.locator('#reg-name').fill('E2E Test Customer')
     await page.locator('#reg-email').fill(email)
     await page.locator('#reg-phone').fill('+919876543210')
+    await page.locator('#reg-whatsapp-input').fill('9876543210')
     await page.locator('#reg-password').fill(initialPass)
     await page.locator('#reg-confirm-password').fill(initialPass)
+    await page.locator('#reg-whatsapp-consent').check()
     await page.locator('#reg-terms').check()
     await page.getByRole('button', { name: /Create Account|Register/i }).click()
 

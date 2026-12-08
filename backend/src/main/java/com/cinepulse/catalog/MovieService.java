@@ -179,7 +179,8 @@ public class MovieService {
                     WHEN m.release_date > (NOW() AT TIME ZONE (SELECT tz FROM city_tz))::date
                       THEN 'COMING_SOON'
                     ELSE 'NO_UPCOMING_SHOWS'
-                  END AS derived_status
+                  END AS derived_status,
+                  m.backdrop_url, m.tmdb_id, m.metadata_source
                 FROM public.movies m
                 WHERE m.id = :movieId AND m.is_active = TRUE
                 """.formatted(tzCte, cityScopeClause);
@@ -220,7 +221,10 @@ public class MovieService {
                 languagesByMovie.getOrDefault(movieId, List.of()),
                 formatsByMovie.getOrDefault(movieId, List.of()),
                 genresByMovie.getOrDefault(movieId, List.of()),
-                cast);
+                cast,
+                (String) row[11],
+                row[12] != null ? ((Number) row[12]).longValue() : null,
+                (String) row[13]);
     }
 
     @Transactional(readOnly = true)
@@ -413,7 +417,8 @@ public class MovieService {
                       WHEN m.release_date > (NOW() AT TIME ZONE (SELECT tz FROM city_tz))::date
                         THEN 'COMING_SOON'
                       ELSE 'NO_UPCOMING_SHOWS'
-                    END AS derived_status
+                    END AS derived_status,
+                    m.backdrop_url, m.tmdb_id, m.metadata_source
                   FROM public.movies m
                   WHERE m.is_active = TRUE
                     %s
@@ -422,7 +427,8 @@ public class MovieService {
 
         String pageSql = baseCte + """
                 SELECT id, title, poster_url, certification, duration_minutes, rating, votes_count,
-                       release_date, derived_status, COUNT(*) OVER() AS total_count
+                       release_date, derived_status, backdrop_url, tmdb_id, metadata_source,
+                       COUNT(*) OVER() AS total_count
                 FROM candidates
                 %s
                 %s
@@ -451,7 +457,7 @@ public class MovieService {
             return new PageResponse<>(List.of(), page, size, totalElements, totalPages, last);
         }
 
-        long totalElements = ((Number) rows.getFirst()[9]).longValue();
+        long totalElements = ((Number) rows.getFirst()[12]).longValue();
         int totalPages = (int) Math.ceil((double) totalElements / size);
         boolean last = page >= totalPages - 1;
 
@@ -479,7 +485,10 @@ public class MovieService {
                     DerivedMovieStatus.valueOf((String) row[8]),
                     languagesMap.getOrDefault(id, List.of()),
                     formatsMap.getOrDefault(id, List.of()),
-                    genresMap.getOrDefault(id, List.of())));
+                    genresMap.getOrDefault(id, List.of()),
+                    (String) row[9],
+                    row[10] != null ? ((Number) row[10]).longValue() : null,
+                    (String) row[11]));
         }
         return new PageResponse<>(content, page, size, totalElements, totalPages, last);
     }
@@ -704,7 +713,8 @@ public class MovieService {
                 mc.getPersonName(),
                 mc.getRoleType(),
                 mc.getCharacterName(),
-                mc.getDisplayOrder());
+                mc.getDisplayOrder(),
+                mc.getPhotoUrl());
     }
 
     private static AdminMovieDto toAdminDto(

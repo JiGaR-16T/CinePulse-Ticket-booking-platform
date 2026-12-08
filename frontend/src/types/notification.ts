@@ -125,3 +125,19 @@ export interface AdminRetryResponse {
   failureReason: string | null
   updatedAt: string
 }
+
+export interface RegisterPushTokenRequest {
+  platform: 'ANDROID' | 'WEB'
+  token: string
+}
+
+export interface DeletePushTokenRequest {
+  token: string
+}
+
+export interface PushTokenResponse {
+  id: number
+  platform: string
+  active: boolean
+  lastSeenAt: string
+}

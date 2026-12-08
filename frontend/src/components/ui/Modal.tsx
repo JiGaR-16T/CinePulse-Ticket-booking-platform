@@ -46,7 +46,7 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-text-primary/60 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs transition-opacity duration-150"
       onMouseDown={(e) => {
         if (dismissible && closeOnBackdropClick && e.target === e.currentTarget) {
           onClose()
@@ -60,7 +60,7 @@ export function Modal({
         aria-labelledby={titleId}
         tabIndex={-1}
         className={cn(
-          'w-full rounded-xl border border-border bg-surface shadow-xl',
+          'w-full rounded-2xl border border-border bg-surface text-text-primary shadow-[var(--shadow-floating)]',
           SIZE_CLASSES[size],
           panelClassName,
         )}

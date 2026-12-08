@@ -37,6 +37,9 @@ public class MovieCast {
     @Column(name = "display_order", nullable = false)
     private Integer displayOrder;
 
+    @Column(name = "photo_url", columnDefinition = "text")
+    private String photoUrl;
+
     protected MovieCast() {
     }
 
@@ -47,11 +50,23 @@ public class MovieCast {
             String characterName,
             Integer displayOrder
     ) {
+        this(movie, personName, roleType, characterName, displayOrder, null);
+    }
+
+    public MovieCast(
+            Movie movie,
+            String personName,
+            CastRoleType roleType,
+            String characterName,
+            Integer displayOrder,
+            String photoUrl
+    ) {
         this.movie = movie;
         this.personName = personName;
         this.roleType = roleType;
         this.characterName = characterName;
         this.displayOrder = displayOrder;
+        this.photoUrl = photoUrl;
     }
 
     public Long getId() {
@@ -76,5 +91,9 @@ public class MovieCast {
 
     public Integer getDisplayOrder() {
         return displayOrder;
+    }
+
+    public String getPhotoUrl() {
+        return photoUrl;
     }
 }

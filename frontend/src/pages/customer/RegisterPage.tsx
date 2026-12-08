@@ -9,10 +9,12 @@ import { Input } from '../../components/ui/Input'
 import { PasswordInput } from '../../components/ui/PasswordInput'
 import {
   getPasswordStrength,
+  normalizeWhatsappE164,
   validateEmail,
   validateName,
   validateOptionalPhone,
   validatePasswordPolicy,
+  validateWhatsappNumber,
 } from '../../features/auth/authValidation'
 import { cn } from '../../lib/classNames'
 import { fieldErrors, isApiError, normalizeApiError } from '../../lib/errors'
@@ -27,6 +29,9 @@ export function RegisterPage() {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState('')
+  const [waCountryCode, setWaCountryCode] = useState('+91')
+  const [whatsappInput, setWhatsappInput] = useState('')
+  const [whatsappOptIn, setWhatsappOptIn] = useState(false)
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [acceptedTerms, setAcceptedTerms] = useState(false)
@@ -55,6 +60,12 @@ export function RegisterPage() {
     if (emailErr) nextClientErrors.email = emailErr
     const phoneErr = validateOptionalPhone(phone)
     if (phoneErr) nextClientErrors.phone = phoneErr
+    const normalizedWhatsapp = normalizeWhatsappE164(waCountryCode, whatsappInput)
+    const waErr = validateWhatsappNumber(normalizedWhatsapp)
+    if (waErr) nextClientErrors.whatsappNumber = waErr
+    if (!whatsappOptIn) {
+      nextClientErrors.whatsappOptIn = 'WhatsApp notification consent is required'
+    }
     const passErr = validatePasswordPolicy(password)
     if (passErr) nextClientErrors.password = passErr
     if (confirmPassword !== password) {
@@ -79,6 +90,8 @@ export function RegisterPage() {
         email: email.trim().toLowerCase(),
         phone: phone.trim() ? phone.trim() : null,
         password,
+        whatsappNumber: normalizedWhatsapp,
+        whatsappOptIn: true,
       })
       const safeNext = extractSafeNextTarget(location.search, location.state, '')
       const target = safeNext
@@ -137,6 +150,41 @@ export function RegisterPage() {
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@example.com"
           />
+        </FormField>
+
+        <FormField
+          label="WhatsApp Number (for ticket confirmation)"
+          htmlFor="reg-whatsapp"
+          required
+          hint="E.g. 9876543210 or +919876543210"
+          error={mergedErrors.whatsappNumber}
+        >
+          <div className="flex gap-2">
+            <select
+              aria-label="WhatsApp country code"
+              value={waCountryCode}
+              disabled={submitting}
+              onChange={(e) => setWaCountryCode(e.target.value)}
+              className="rounded-xl border border-border bg-bg-surface px-2.5 py-2 text-sm text-text-primary focus:border-accent-primary focus:outline-none"
+            >
+              <option value="+91">+91 (IN)</option>
+              <option value="+1">+1 (US/CA)</option>
+              <option value="+44">+44 (UK)</option>
+              <option value="+971">+971 (UAE)</option>
+              <option value="+65">+65 (SG)</option>
+            </select>
+            <Input
+              id="reg-whatsapp-input"
+              aria-label="WhatsApp Number"
+              type="tel"
+              autoComplete="tel"
+              value={whatsappInput}
+              disabled={submitting}
+              onChange={(e) => setWhatsappInput(e.target.value)}
+              placeholder="9876543210"
+              className="flex-1"
+            />
+          </div>
         </FormField>
 
         <FormField
@@ -215,6 +263,21 @@ export function RegisterPage() {
             placeholder="Re-enter password"
           />
         </FormField>
+
+        <div>
+          <Checkbox
+            id="reg-whatsapp-consent"
+            checked={whatsappOptIn}
+            disabled={submitting}
+            onChange={(e) => setWhatsappOptIn(e.target.checked)}
+            label="I consent to receive booking confirmations and ticket updates on WhatsApp"
+          />
+          {mergedErrors.whatsappOptIn && (
+            <p role="alert" className="mt-1 text-xs font-medium text-danger">
+              {mergedErrors.whatsappOptIn}
+            </p>
+          )}
+        </div>
 
         <div>
           <Checkbox

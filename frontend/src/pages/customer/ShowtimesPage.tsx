@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { BookingStepper } from '../../features/booking/BookingStepper'
 import {
   getFormats,
   getLanguages,
@@ -146,6 +147,7 @@ export function ShowtimesPage() {
 
   return (
     <div className="space-y-5">
+      <BookingStepper currentStep="showtime" />
       <header className="rounded-2xl bg-slate-header p-5 text-text-inverse shadow-sm">
         {movieLoading || !movie ? (
           <Skeleton className="h-14 w-64 bg-slate-hover" />

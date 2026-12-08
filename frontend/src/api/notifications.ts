@@ -41,3 +41,20 @@ export async function markNotificationRead(
   )
   return data
 }
+
+export async function registerPushToken(
+  platform: 'ANDROID' | 'WEB',
+  token: string,
+): Promise<{ id: number; platform: string; active: boolean; lastSeenAt: string }> {
+  const { data } = await apiClient.post('/notifications/push-tokens', {
+    platform,
+    token,
+  })
+  return data
+}
+
+export async function deletePushToken(token?: string): Promise<void> {
+  await apiClient.delete('/notifications/push-tokens', {
+    params: token ? { token } : undefined,
+  })
+}

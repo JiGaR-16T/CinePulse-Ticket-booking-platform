@@ -1,7 +1,17 @@
-import { type FormEvent, useCallback, useState } from 'react'
+import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { changeMyPassword, getMyProfile, updateMyProfile } from '../../api'
+import {
+  changeMyPassword,
+  getMyPreferences,
+  getMyProfile,
+  getMyWatchlist,
+  removeFromMyWatchlist,
+  updateMyPreferences,
+  updateMyProfile,
+  type WatchlistItemDto,
+} from '../../api'
 import { useAuth } from '../../app/auth-context'
+import { useTheme } from '../../app/theme-context'
 import { useToast } from '../../app/toast-context'
 import { ErrorState } from '../../components/common/ErrorState'
 import { Badge } from '../../components/ui/Badge'
@@ -18,8 +28,10 @@ import {
   validatePasswordPolicy,
 } from '../../features/auth/authValidation'
 import { useAsync } from '../../hooks/useAsync'
+import { cn } from '../../lib/classNames'
 import { formatUtcInstant } from '../../lib/date'
 import { isApiError, normalizeApiError } from '../../lib/errors'
+import { useWatchlist } from '../../lib/watchlist'
 import type { TicketDeliveryMode, UserProfileDto } from '../../types'
 
 const E164_WHATSAPP_REGEX = /^\+[1-9]\d{9,14}$/
@@ -196,6 +208,69 @@ function ProfileLoadedView({
       })
     } finally {
       setUpdatingPassword(false)
+    }
+  }
+
+  const { theme } = useTheme()
+  const { ids: localWatchlistIds, toggle: toggleLocalWatchlist } = useWatchlist()
+
+  const [preferredGenres, setPreferredGenres] = useState<string[]>([])
+  const [preferredLanguages, setPreferredLanguages] = useState<string[]>([])
+  const [savingPrefs, setSavingPrefs] = useState(false)
+  const [watchlist, setWatchlist] = useState<WatchlistItemDto[]>([])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    getMyPreferences(controller.signal)
+      .then((prefs) => {
+        if (!controller.signal.aborted) {
+          setPreferredGenres(prefs.preferredGenres)
+          setPreferredLanguages(prefs.preferredLanguages)
+        }
+      })
+      .catch(() => {})
+
+    getMyWatchlist(controller.signal)
+      .then((items) => {
+        if (!controller.signal.aborted) {
+          setWatchlist(items)
+        }
+      })
+      .catch(() => {})
+
+    return () => controller.abort()
+  }, [])
+
+  const togglePreferenceChip = async (
+    kind: 'genre' | 'language',
+    value: string,
+  ) => {
+    const nextGenres =
+      kind === 'genre'
+        ? preferredGenres.includes(value)
+          ? preferredGenres.filter((g) => g !== value)
+          : [...preferredGenres, value]
+        : preferredGenres
+    const nextLanguages =
+      kind === 'language'
+        ? preferredLanguages.includes(value)
+          ? preferredLanguages.filter((l) => l !== value)
+          : [...preferredLanguages, value]
+        : preferredLanguages
+
+    setPreferredGenres(nextGenres)
+    setPreferredLanguages(nextLanguages)
+    setSavingPrefs(true)
+    try {
+      await updateMyPreferences({
+        preferredGenres: nextGenres,
+        preferredLanguages: nextLanguages,
+      })
+      showToast({ title: 'Preferences saved', variant: 'success' })
+    } catch {
+      // Non-blocking when endpoint unavailable
+    } finally {
+      setSavingPrefs(false)
     }
   }
 
@@ -414,6 +489,124 @@ function ProfileLoadedView({
             Update Password
           </Button>
         </form>
+      </Card>
+
+      {/* Taste & Theme Preferences + Saved Watchlist */}
+      <Card className="space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-bold text-text-primary">Discovery Preferences &amp; Watchlist</h2>
+            <p className="text-xs text-text-secondary">
+              Active Theme: <span className="font-semibold text-text-primary">{theme.name}</span>
+              {savingPrefs ? ' · Saving…' : ''}
+            </p>
+          </div>
+          <Badge variant="neutral">{watchlist.length || localWatchlistIds.length} saved</Badge>
+        </div>
+
+        <div className="space-y-3">
+          <div>
+            <p className="mb-1.5 text-xs font-semibold text-text-secondary uppercase">
+              Preferred Genres
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {['Action', 'Drama', 'Sci-Fi', 'Thriller', 'Comedy', 'Romance'].map((genre) => {
+                const active = preferredGenres.includes(genre)
+                return (
+                  <button
+                    key={genre}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => void togglePreferenceChip('genre', genre)}
+                    className={cn(
+                      'rounded-full border px-3 py-1 text-xs font-semibold transition-colors',
+                      active
+                        ? 'border-crimson bg-crimson text-text-inverse'
+                        : 'border-border bg-surface-subtle text-text-primary hover:border-crimson/40',
+                    )}
+                  >
+                    {genre}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          <div>
+            <p className="mb-1.5 text-xs font-semibold text-text-secondary uppercase">
+              Preferred Languages
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {['Hindi', 'English', 'Marathi', 'Tamil', 'Telugu', 'Malayalam'].map((lang) => {
+                const active = preferredLanguages.includes(lang)
+                return (
+                  <button
+                    key={lang}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => void togglePreferenceChip('language', lang)}
+                    className={cn(
+                      'rounded-full border px-3 py-1 text-xs font-semibold transition-colors',
+                      active
+                        ? 'border-crimson bg-crimson text-text-inverse'
+                        : 'border-border bg-surface-subtle text-text-primary hover:border-crimson/40',
+                    )}
+                  >
+                    {lang}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+
+        <div className="border-t border-border pt-4">
+          <p className="mb-2 text-xs font-semibold text-text-secondary uppercase">Saved Watchlist</p>
+          {watchlist.length > 0 ? (
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              {watchlist.map((item) => (
+                <div
+                  key={item.movieId}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface-subtle px-3 py-2"
+                >
+                  <Link
+                    to={`/movies/${item.movieId}`}
+                    className="min-w-0 flex-1 text-sm font-semibold text-text-primary hover:text-crimson"
+                  >
+                    <p className="truncate">{item.title}</p>
+                    <p className="text-[11px] text-text-secondary">
+                      {item.certification ? `${item.certification} · ` : ''}
+                      {item.releaseDate}
+                    </p>
+                  </Link>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                      toggleLocalWatchlist(item.movieId)
+                      setWatchlist((prev) => prev.filter((w) => w.movieId !== item.movieId))
+                      removeFromMyWatchlist(item.movieId).catch(() => {})
+                    }}
+                  >
+                    Remove
+                  </Button>
+                </div>
+              ))}
+            </div>
+          ) : localWatchlistIds.length > 0 ? (
+            <p className="text-xs text-text-secondary">
+              {localWatchlistIds.length} movie(s) saved in browser watchlist.{' '}
+              <Link to="/movies" className="font-semibold text-crimson hover:underline">
+                Browse Movies ›
+              </Link>
+            </p>
+          ) : (
+            <p className="text-xs text-text-secondary">
+              No saved movies yet. Bookmark any film from Home or Movies to save it here.
+            </p>
+          )}
+        </div>
       </Card>
 
       {/* Quick Links */}

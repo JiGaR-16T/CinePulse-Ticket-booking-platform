@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>5. Midnight Cinema Hybrid (Recommended)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+  body { background: #090D16; color: #F8FAFC; padding: 24px; line-height: 1.4; }
+  .shell { max-width: 1360px; margin: 0 auto; display: flex; flex-direction: column; gap: 22px; }
+  .topbar { display: flex; justify-content: space-between; align-items: center; padding: 14px 20px; border-radius: 16px; background: #111827; border: 1px solid rgba(148,163,184,0.2); }
+  .brand { font-weight: 800; font-size: 20px; color: #E11D48; letter-spacing: -0.02em; }
+  .pill { display: inline-block; padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #1E293B; color: #F8FAFC; }
+  .hero { border-radius: 22px; padding: 28px; background: linear-gradient(120deg, #111827, #1E293B); border: 1px solid rgba(148,163,184,0.2); display: flex; flex-wrap: wrap; gap: 24px; align-items: center; justify-content: space-between; }
+  .hero h1 { font-size: 32px; font-weight: 800; margin: 8px 0; }
+  .btn { display: inline-block; padding: 11px 22px; border-radius: 12px; background: #E11D48; color: #FFFFFF; font-weight: 700; font-size: 14px; text-decoration: none; }
+  .grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; }
+  .card { background: #111827; border: 1px solid rgba(148,163,184,0.2); border-radius: 18px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+  .poster-row { display: flex; gap: 12px; }
+  .poster { width: 76px; height: 114px; border-radius: 12px; background: linear-gradient(145deg, #E11D48, #1E293B); display: flex; align-items: center; justify-content: center; font-weight: 800; color: #FFF; font-size: 18px; flex-shrink: 0; }
+  .screen { height: 8px; width: 85%; margin: 6px auto 12px; border-radius: 999px; background: #E11D48; box-shadow: 0 0 14px #E11D48; }
+  .seats { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; max-width: 260px; margin: 0 auto; }
+  .seat { height: 32px; border-radius: 8px; border: 2px solid #10B981; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; }
+  .seat.sel { background: #10B981; color: #FFF; }
+  .seat.booked { border-color: #94A3B8; opacity: 0.35; }
+  .ticket-div { border-top: 2px dashed #94A3B8; margin: 6px 0; opacity: 0.45; }
+  .qr { width: 84px; height: 84px; margin: 4px auto; background: #FFF; color: #090D16; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 12px; }
+</style>
+</head>
+<body>
+  <div class="shell">
+    <div class="topbar">
+      <div class="brand">CinePulse · 5. Midnight Cinema Hybrid (Recommended)</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <span class="pill">Mumbai</span>
+        <span class="pill">17.8:1 (text/bg), 4.74:1 (white/CTA)</span>
+      </div>
+    </div>
+
+    <div class="hero">
+      <div style="max-width:640px;">
+        <span class="pill" style="background:#E11D48;color:#FFFFFF;">Now Showing · IMAX Laser</span>
+        <h1>Dune: Part Two — Midnight Feature</h1>
+        <p style="color:#94A3B8;font-size:14px;margin-bottom:14px;">Best match to all 4 reference images: obsidian hero, overlapping trending strip, glowing seat map & boarding-pass ticket.</p>
+        <a class="btn" href="#">Book Tickets · ₹350</a>
+      </div>
+      <div class="poster" style="width:110px;height:165px;">TMDB</div>
+    </div>
+
+    <div class="grid3">
+      <div class="card">
+        <h2 style="font-size:15px;">Trending &amp; Discovery Cards</h2>
+        <div class="poster-row">
+          <div class="poster">01</div>
+          <div>
+            <div style="font-weight:700;font-size:14px;">Orbit Nine (UA 16+)</div>
+            <div style="color:#94A3B8;font-size:12px;margin:4px 0;">Sci-Fi · 2h 23m · ★ 8.9</div>
+            <span class="pill">Quick View</span>
+          </div>
+        </div>
+        <div style="color:#94A3B8;font-size:12px;">Hover backdrop crossfade + Quick View + perforated ticket stub</div>
+      </div>
+
+      <div class="card">
+        <h2 style="font-size:15px;">Seat Selection Canvas</h2>
+        <div class="screen"></div>
+        <div class="seats">
+          <div class="seat">A1</div><div class="seat sel">A2</div><div class="seat sel">A3</div>
+          <div class="seat">A4</div><div class="seat booked">A5</div><div class="seat">A6</div>
+        </div>
+        <div style="color:#94A3B8;font-size:12px;text-align:center;">Available · Selected · Booked (44px touch)</div>
+      </div>
+
+      <div class="card">
+        <h2 style="font-size:15px;">Boarding-Pass Ticket</h2>
+        <div style="display:flex;justify-content:space-between;font-size:13px;">
+          <strong>Screen 1 · Audi IMAX</strong>
+          <span style="color:#10B981;font-weight:700;">CONFIRMED</span>
+        </div>
+        <div class="ticket-div"></div>
+        <div class="qr">DEMO QR</div>
+        <div style="color:#94A3B8;font-size:11px;text-align:center;">Demo ticket. Mock payment. Not valid for entry.</div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

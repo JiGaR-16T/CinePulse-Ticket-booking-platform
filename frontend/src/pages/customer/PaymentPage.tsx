@@ -4,6 +4,7 @@ import { getBookingDetail, simulatePayment } from '../../api'
 import { useAuth } from '../../app/auth-context'
 import { useToast } from '../../app/toast-context'
 import { ErrorState } from '../../components/common/ErrorState'
+import { BookingStepper } from '../../features/booking/BookingStepper'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
@@ -328,6 +329,7 @@ export function PaymentPage() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
+      <BookingStepper currentStep="payment" />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-extrabold text-text-primary">Simulated Payment</h1>
         <Link

@@ -281,10 +281,15 @@ class RefundFailureRetryAndShowCancelIsolationIT extends AbstractSpringFoundatio
 
     private long registerCustomer(String email) {
         String hash = new BCryptPasswordEncoder(BCryptPasswordEncoder.BCryptVersion.$2A, 12).encode("Password123");
-        return APP_JDBC.queryForObject(
+        Long userId = APP_JDBC.queryForObject(
                 "SELECT user_id FROM public.fn_register_customer(?, ?, ?, ?)",
                 Long.class, "Rfi User", email, hash, "+9198" + Math.abs(email.hashCode() % 100000000)
         );
+        APP_JDBC.update(
+                "UPDATE public.users SET whatsapp_number = '+919876543210', whatsapp_opt_in = TRUE, whatsapp_opted_in_at = NOW(), whatsapp_consent_source = 'REGISTRATION' WHERE id = ?",
+                userId
+        );
+        return userId;
     }
 
     private String loginMobile(String email) throws Exception {

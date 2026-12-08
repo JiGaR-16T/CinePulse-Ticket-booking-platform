@@ -47,7 +47,7 @@ class ProfileAndPasswordResetIT extends AbstractSpringFoundationIT {
         String email = "prof_" + UUID.randomUUID() + "@cinepulse.local";
         mockMvc.perform(post("/api/v1/users/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"Priya Nair\",\"email\":\"" + email + "\",\"password\":\"Password123\"}"))
+                        .content("{\"name\":\"Priya Nair\",\"email\":\"" + email + "\",\"whatsappNumber\":\"+919876543210\",\"whatsappOptIn\":true,\"password\":\"Password123\"}"))
                 .andExpect(status().isCreated());
 
         MvcResult login = mockMvc.perform(post("/api/v1/mobile/auth/login")
@@ -164,7 +164,7 @@ class ProfileAndPasswordResetIT extends AbstractSpringFoundationIT {
         String existing = "nondev_" + UUID.randomUUID() + "@cinepulse.local";
         mockMvc.perform(post("/api/v1/users/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"Reset User\",\"email\":\"" + existing + "\",\"password\":\"Password123\"}"))
+                        .content("{\"name\":\"Reset User\",\"email\":\"" + existing + "\",\"whatsappNumber\":\"+919876543210\",\"whatsappOptIn\":true,\"password\":\"Password123\"}"))
                 .andExpect(status().isCreated());
 
         MvcResult r1 = mockMvc.perform(post("/api/v1/users/forgot-password")

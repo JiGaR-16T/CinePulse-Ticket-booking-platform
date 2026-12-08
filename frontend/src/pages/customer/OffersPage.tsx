@@ -8,6 +8,7 @@ import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { Input } from '../../components/ui/Input'
+import { Modal } from '../../components/ui/Modal'
 import { Skeleton } from '../../components/ui/Skeleton'
 import { useAsync } from '../../hooks/useAsync'
 import { cn } from '../../lib/classNames'
@@ -27,6 +28,7 @@ export function OffersPage() {
   const { showToast } = useToast()
   const [filterType, setFilterType] = useState<OfferFilter>('ALL')
   const [search, setSearch] = useState('')
+  const [selectedOffer, setSelectedOffer] = useState<CouponPublicDto | null>(null)
 
   const loadOffers = useCallback((signal: AbortSignal) => getPublicOffers(signal), [])
   const {
@@ -168,18 +170,76 @@ export function OffersPage() {
                 </div>
               </div>
 
-              <Button
-                variant="secondary"
-                size="sm"
-                className="w-full"
-                onClick={() => void handleCopyCode(offer.code)}
-              >
-                Copy Code
-              </Button>
+              <div className="flex gap-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="flex-1"
+                  onClick={() => void handleCopyCode(offer.code)}
+                >
+                  Copy Code
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setSelectedOffer(offer)}
+                >
+                  Details
+                </Button>
+              </div>
             </Card>
           ))}
         </div>
       )}
+
+      <Modal
+        open={Boolean(selectedOffer)}
+        onClose={() => setSelectedOffer(null)}
+        title={selectedOffer ? `Offer: ${selectedOffer.code}` : 'Offer Details'}
+        size="md"
+      >
+        {selectedOffer && (
+          <div className="space-y-4 text-sm">
+            <div className="flex items-center justify-between gap-2">
+              <Badge variant="crimson">{selectedOffer.discountDescription}</Badge>
+              <span className="rounded-md border border-dashed border-border-strong bg-surface-subtle px-2.5 py-0.5 font-mono text-xs font-bold text-text-primary">
+                {selectedOffer.code}
+              </span>
+            </div>
+            <p className="text-text-primary">{selectedOffer.description}</p>
+            <div className="space-y-1 rounded-xl border border-border bg-surface-subtle p-3 text-xs text-text-secondary">
+              <p>
+                <span className="font-semibold text-text-primary">Minimum Order:</span>{' '}
+                {formatInr(selectedOffer.minOrderAmount)}
+              </p>
+              <p>
+                <span className="font-semibold text-text-primary">Valid Until:</span>{' '}
+                {formatUtcInstant(selectedOffer.validUntil, 'Asia/Kolkata')}
+              </p>
+              <p>
+                <span className="font-semibold text-text-primary">How to apply:</span> Enter this
+                code on the Booking Summary checkout page before simulated payment.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => void handleCopyCode(selectedOffer.code)}
+              >
+                Copy {selectedOffer.code}
+              </Button>
+              <Link
+                to="/movies"
+                onClick={() => setSelectedOffer(null)}
+                className="inline-flex h-9 items-center rounded-lg border border-border-strong px-3 text-xs font-semibold text-text-primary hover:bg-surface-subtle"
+              >
+                Browse Movies ›
+              </Link>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   )
 }

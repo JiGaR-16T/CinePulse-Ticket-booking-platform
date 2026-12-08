@@ -5,6 +5,8 @@ export interface RegisterRequest {
   email: string
   phone?: string | null
   password: string
+  whatsappNumber: string
+  whatsappOptIn: boolean
 }
 
 export interface RegisterResponse {
@@ -42,6 +44,26 @@ export interface MobileAuthResponse {
   tokenType: string
   expiresInSec: number
   user: UserSummaryDto
+}
+
+export interface UserPreferencesDto {
+  themeId: string
+  preferredGenres: string[]
+  preferredLanguages: string[]
+}
+
+export interface UpdatePreferencesRequest {
+  themeId?: string
+  preferredGenres?: string[]
+  preferredLanguages?: string[]
+}
+
+export interface WatchlistItemDto {
+  movieId: number
+  title: string
+  posterUrl: string | null
+  releaseDate: string
+  certification: string | null
 }
 
 export interface MobileRefreshRequest {

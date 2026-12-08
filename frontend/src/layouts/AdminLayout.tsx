@@ -4,6 +4,7 @@ import { useAuth } from '../app/auth-context'
 import { AppIcon, type AppIconName } from '../components/ui/AppIcon'
 import { Badge } from '../components/ui/Badge'
 import { Drawer } from '../components/ui/Drawer'
+import { ThemeSelector } from '../components/ui/ThemeSelector'
 import { cn } from '../lib/classNames'
 import { ADMIN_ROUTE_TABLE } from '../routes/routeTable'
 
@@ -183,6 +184,7 @@ export function AdminLayout() {
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3">
+            <ThemeSelector compact />
             <Link
               to="/admin/notifications"
               aria-label="Notification & WhatsApp Monitor"

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Card } from '../../components/ui/Card'
+import { TmdbAttribution } from '../../components/common/TmdbAttribution'
 import { cn } from '../../lib/classNames'
 
 interface FaqItem {
@@ -107,6 +108,10 @@ export function HelpPage() {
           )
         })}
       </div>
+
+      <Card className="p-4">
+        <TmdbAttribution />
+      </Card>
     </div>
   )
 }

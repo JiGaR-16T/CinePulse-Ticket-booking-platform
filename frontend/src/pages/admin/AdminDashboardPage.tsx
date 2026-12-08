@@ -225,7 +225,10 @@ export function AdminDashboardPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-2xl font-bold text-text-primary">Admin Dashboard</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="font-display text-2xl font-bold text-text-primary">Admin Dashboard</h1>
+            <DemoBadge kind="demo" />
+          </div>
           <p className="text-sm text-text-secondary">
             Real-time operational KPIs, simulated MOCK revenue, and occupancy metrics
             {stats ? ` (${stats.from} to ${stats.to})` : ''}

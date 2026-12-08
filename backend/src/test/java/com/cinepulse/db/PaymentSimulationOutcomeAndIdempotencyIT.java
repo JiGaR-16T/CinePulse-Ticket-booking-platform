@@ -496,6 +496,25 @@ class PaymentSimulationOutcomeAndIdempotencyIT extends AbstractSpringFoundationI
         assertThat(stringRedisTemplate.hasKey(RedisKeys.holdSeat(show.showId(), seatId))).isFalse();
     }
 
+    @Test
+    void paymentWithoutWhatsappConsentReturns400WhatsappNumberRequired() throws Exception {
+        FixtureBuilder.ShowFixture show = fx.createShowWithSeats("nowa_" + tag, new BigDecimal("200.00"), 2);
+        SUPERUSER_JDBC.update(
+                "UPDATE public.users SET whatsapp_opt_in = FALSE, whatsapp_number = NULL, whatsapp_opted_in_at = NULL, whatsapp_consent_source = NULL WHERE id = ?",
+                userBId
+        );
+        long seatId = show.seatIds().get(0);
+        long bkId = createHoldViaHttp(userBToken, show.showId(), List.of(seatId));
+
+        mockMvc.perform(post("/api/v1/payments/simulate")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + userBToken)
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"bookingId\":" + bkId + ",\"paymentMethod\":\"UPI\",\"simulateOutcome\":\"SUCCESS\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("WHATSAPP_NUMBER_REQUIRED"));
+    }
+
     private long createHoldViaHttp(String token, long showId, List<Long> seatIds) throws Exception {
         MvcResult res = mockMvc.perform(post("/api/v1/bookings/hold")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
@@ -509,10 +528,15 @@ class PaymentSimulationOutcomeAndIdempotencyIT extends AbstractSpringFoundationI
 
     private long registerCustomer(String email) {
         String hash = new BCryptPasswordEncoder(BCryptPasswordEncoder.BCryptVersion.$2A, 12).encode("Password123");
-        return APP_JDBC.queryForObject(
+        Long userId = APP_JDBC.queryForObject(
                 "SELECT user_id FROM public.fn_register_customer(?, ?, ?, NULL)",
                 Long.class, "PayUser", email, hash
         );
+        APP_JDBC.update(
+                "UPDATE public.users SET whatsapp_number = '+919876543210', whatsapp_opt_in = TRUE, whatsapp_opted_in_at = NOW(), whatsapp_consent_source = 'REGISTRATION' WHERE id = ?",
+                userId
+        );
+        return userId;
     }
 
     private String loginMobile(String email) throws Exception {

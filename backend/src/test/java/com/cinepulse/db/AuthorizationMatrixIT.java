@@ -180,7 +180,9 @@ class AuthorizationMatrixIT extends AbstractSpringFoundationIT {
                 .replace("{cityId}", "9999999")
                 .replace("{movieId}", "9999999")
                 .replace("{theaterId}", "9999999")
-                .replace("{showId}", "9999999");
+                .replace("{showId}", "9999999")
+                .replace("{category}", "now_playing")
+                .replace("{tmdbId}", "9999999");
     }
 
     private long registerCustomer(String email) {
@@ -324,9 +326,11 @@ class AuthorizationMatrixIT extends AbstractSpringFoundationIT {
                 new RouteSpec(HttpMethod.POST, "/api/v1/admin/tickets/manual-verify", AccessLevel.ADMIN),
                 new RouteSpec(HttpMethod.PUT, "/api/v1/admin/shows/{id}/cancel", AccessLevel.ADMIN),
 
-                // Customer Notifications (Prompt #13)
+                // Customer Notifications (Prompt #13 + #27 Push Tokens)
                 new RouteSpec(HttpMethod.GET, "/api/v1/notifications/me", AccessLevel.AUTHENTICATED),
                 new RouteSpec(HttpMethod.PATCH, "/api/v1/notifications/{id}/read", AccessLevel.AUTHENTICATED),
+                new RouteSpec(HttpMethod.POST, "/api/v1/notifications/push-tokens", AccessLevel.AUTHENTICATED),
+                new RouteSpec(HttpMethod.DELETE, "/api/v1/notifications/push-tokens", AccessLevel.AUTHENTICATED),
 
                 // Public Webhooks & Admin Notifications (Prompt #14)
                 new RouteSpec(HttpMethod.GET, "/api/v1/webhooks/whatsapp", AccessLevel.PUBLIC),
@@ -346,7 +350,21 @@ class AuthorizationMatrixIT extends AbstractSpringFoundationIT {
                 new RouteSpec(HttpMethod.GET, "/api/v1/admin/audit-logs", AccessLevel.ADMIN),
                 new RouteSpec(HttpMethod.GET, "/api/v1/admin/reports/shows-revenue", AccessLevel.ADMIN),
                 new RouteSpec(HttpMethod.GET, "/api/v1/admin/reports/occupancy", AccessLevel.ADMIN),
-                new RouteSpec(HttpMethod.GET, "/api/v1/admin/reports/export", AccessLevel.ADMIN)
+                new RouteSpec(HttpMethod.GET, "/api/v1/admin/reports/export", AccessLevel.ADMIN),
+
+                // Upgrade Program (Prompt #27 D3/D4)
+                new RouteSpec(HttpMethod.GET, "/api/v1/tmdb/status", AccessLevel.PUBLIC),
+                new RouteSpec(HttpMethod.GET, "/api/v1/tmdb/movies/{category}", AccessLevel.PUBLIC),
+                new RouteSpec(HttpMethod.GET, "/api/v1/tmdb/search", AccessLevel.PUBLIC),
+                new RouteSpec(HttpMethod.GET, "/api/v1/tmdb/movie/{tmdbId}", AccessLevel.PUBLIC),
+                new RouteSpec(HttpMethod.POST, "/api/v1/admin/tmdb/sync", AccessLevel.ADMIN),
+                new RouteSpec(HttpMethod.POST, "/api/v1/admin/catalog/import", AccessLevel.ADMIN),
+                new RouteSpec(HttpMethod.POST, "/api/v1/admin/shows/auto-schedule", AccessLevel.ADMIN),
+                new RouteSpec(HttpMethod.GET, "/api/v1/users/me/preferences", AccessLevel.AUTHENTICATED),
+                new RouteSpec(HttpMethod.PUT, "/api/v1/users/me/preferences", AccessLevel.AUTHENTICATED),
+                new RouteSpec(HttpMethod.GET, "/api/v1/users/me/watchlist", AccessLevel.AUTHENTICATED),
+                new RouteSpec(HttpMethod.POST, "/api/v1/users/me/watchlist/{movieId}", AccessLevel.AUTHENTICATED),
+                new RouteSpec(HttpMethod.DELETE, "/api/v1/users/me/watchlist/{movieId}", AccessLevel.AUTHENTICATED)
         };
         for (RouteSpec s : specs) {
             map.put(s.key(), s);

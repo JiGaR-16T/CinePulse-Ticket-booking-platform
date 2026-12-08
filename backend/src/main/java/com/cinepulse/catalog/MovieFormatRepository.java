@@ -10,6 +10,8 @@ import java.util.List;
 
 public interface MovieFormatRepository extends JpaRepository<MovieFormat, MovieFormatId> {
 
+    List<MovieFormat> findByIdMovieId(Long movieId);
+
     @Query("""
             SELECT mf FROM MovieFormat mf
             JOIN FETCH mf.format f

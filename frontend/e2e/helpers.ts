@@ -77,6 +77,8 @@ export async function registerCustomerViaApi(
       email,
       password,
       phone: opts?.phone ?? '+919876543210',
+      whatsappNumber: opts?.phone ?? '+919876543210',
+      whatsappOptIn: true,
     },
   })
   expect(res.status(), `Register failed: ${await res.text()}`).toBe(201)

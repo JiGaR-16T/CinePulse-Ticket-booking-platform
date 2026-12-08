@@ -167,9 +167,11 @@ npm run build
 - **Android (Prompt #22):** Capacitor 8 (`com.cinepulse.app`) with Keystore refresh storage, hardware back button, status bar safe areas, camera QR scanner, and verified debug APK.
 - **Verification & Release Readiness (Prompts #23–#24):** Playwright E2E suite, security regression & concurrency suites, 117-test traceability matrix ([test-traceability.md](docs/progress/test-traceability.md)), full-stack Docker Compose (`--profile full`), verified `prod` profile ([PRODUCTION-NOTES.md](docs/PRODUCTION-NOTES.md)), operations runbook ([RUNBOOK.md](docs/RUNBOOK.md)), release checklist ([RELEASE-CHECKLIST.md](docs/RELEASE-CHECKLIST.md)), known limitations ([KNOWN-LIMITATIONS.md](docs/KNOWN-LIMITATIONS.md)), and 24-prompt tracker ([tracker.md](docs/progress/tracker.md)).
 
-### WhatsApp Sandbox (`TEST` Mode)
-- Default `MOCK` mode persists `IN_APP` and `WHATSAPP` outbox rows with zero external HTTP calls.
-- To test real Meta WhatsApp Cloud API delivery, set `WHATSAPP_MODE=TEST`, `WHATSAPP_TEST_ENABLED=true`, and configure `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`, and `WHATSAPP_WEBHOOK_VERIFY_TOKEN` (`WHATSAPP_LIVE_ENABLED` must remain `false`).
+### WhatsApp Sandbox (`TEST` Mode), TMDB Catalog & Firebase Push (Prompt #27)
+- **Local Integration Secrets (`infra/secrets/integrations.env`):** Store `TMDB_API_KEY` (or `TMDB_READ_ACCESS_TOKEN`), `WHATSAPP_MODE=TEST`, `WHATSAPP_TEST_ENABLED=true`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_WEBHOOK_VERIFY_TOKEN`, and `FIREBASE_ENABLED=true` / `FIREBASE_CREDENTIALS_FILE` in git-ignored `infra/secrets/integrations.env`. `.\scripts\dev-up.ps1` loads this file automatically (`WHATSAPP_LIVE_ENABLED` remains `false`).
+- **Compulsory WhatsApp & Fallback:** Registration (`POST /api/v1/users/register`) and checkout (`POST /api/v1/payments/simulate`) require a valid E.164 WhatsApp number and explicit consent. When Meta credentials are absent, CinePulse operates in `MOCK` preview mode.
+- **TMDB Catalog Import:** Admins can import `region=IN` movies, backdrops, cast photos, and YouTube trailer links via `POST /api/v1/admin/catalog/import` (falls back cleanly to generated poster tiles offline).
+- **Android Push Notifications (FCM):** Place `google-services.json` in `frontend/android/app/` (git-ignored) and set `FIREBASE_CREDENTIALS_FILE` for backend `FirebasePushDispatcher`.
 - **Meta Sandbox Limit:** Meta's test environment limits outbound delivery to **5 pre-registered sandbox recipient phone numbers** in your Meta App Dashboard.
 
 ### Troubleshooting

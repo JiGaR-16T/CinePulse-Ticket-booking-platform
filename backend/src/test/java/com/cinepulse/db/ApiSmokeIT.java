@@ -53,7 +53,7 @@ class ApiSmokeIT extends AbstractDevSeedIT {
         // 1. Public cities, movies, Mumbai theatres
         mockMvc.perform(get("/api/v1/cities"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(8));
+                .andExpect(jsonPath("$.length()").value(14));
 
         Long mumbaiId = DEV_APP_JDBC.queryForObject(
                 "SELECT id FROM public.cities WHERE name = 'Mumbai' AND state = 'Maharashtra'",
@@ -69,7 +69,7 @@ class ApiSmokeIT extends AbstractDevSeedIT {
 
         mockMvc.perform(get("/api/v1/theaters/city/{cityId}", mumbaiId))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(2));
+                .andExpect(jsonPath("$.length()").value(3));
 
         // 2. Grouped showtimes for a seeded movie scheduled today (with midnight-wrap safety fallback)
         LocalDate todayIst = LocalDate.now(IST);

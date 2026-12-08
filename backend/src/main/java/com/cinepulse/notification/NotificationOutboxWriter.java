@@ -235,6 +235,16 @@ class NotificationOutboxWriter implements BookingNotificationOutbox {
                 && eventPublisher != null) {
             eventPublisher.publishEvent(new NotificationQueuedEvent(notificationId, bookingId, whatsappMode));
         }
+        if (eventPublisher != null) {
+            eventPublisher.publishEvent(new FirebasePushDispatcher.PushNotificationEvent(
+                    ctx.userId(),
+                    bookingId,
+                    "BOOKING_CONFIRMED",
+                    "Booking Confirmed: " + ctx.movieTitle(),
+                    "Ref " + ctx.bookingReference() + " · " + ctx.theaterName() + " (" + localDate + " " + localTime + ")",
+                    ctx.bookingReference()
+            ));
+        }
         return new OutboxResult(whatsappMode, persistedStatus);
     }
 
@@ -286,6 +296,16 @@ class NotificationOutboxWriter implements BookingNotificationOutbox {
                         Types.TIMESTAMP
                 }
         );
+        if (eventPublisher != null) {
+            eventPublisher.publishEvent(new FirebasePushDispatcher.PushNotificationEvent(
+                    ctx.userId(),
+                    bookingId,
+                    "BOOKING_CANCELLED",
+                    "Booking Cancelled: " + ctx.movieTitle(),
+                    message,
+                    ctx.bookingReference()
+            ));
+        }
     }
 
     List<String> loadTemplateVariables(long bookingId) {
