@@ -15,7 +15,7 @@ import java.util.Locale;
 final class CatalogValidation {
 
     static final int MAX_PAGE_SIZE = 50;
-    static final int MAX_MOVIE_FILTER_PAGE_SIZE = 24;
+    static final int MAX_MOVIE_FILTER_PAGE_SIZE = 50;
 
     private CatalogValidation() {
     }

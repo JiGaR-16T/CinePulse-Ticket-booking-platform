@@ -1,0 +1,47 @@
+name: Auto-Setup CinePulse Kanban
+on:
+  workflow_dispatch: # Lets you trigger it with a single button click
+
+permissions:
+  issues: write
+  contents: read
+
+jobs:
+  populate-board:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create Labels & All 22 CinePulse Issues
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          # Create Category Labels
+          gh label create "Database & DDL" --color "D93F0B" --repo "$REPO" --force
+          gh label create "Backend API" --color "0E8A16" --repo "$REPO" --force
+          gh label create "Frontend & APK" --color "1D76DB" --repo "$REPO" --force
+          gh label create "Security & Auth" --color "5319E7" --repo "$REPO" --force
+          gh label create "Testing & QA" --color "FBCA04" --repo "$REPO" --force
+
+          # Create All 22 Issues
+          gh issue create --repo "$REPO" --title "[Done] Research Specification Freeze (v2.14 Final)" --label "Database & DDL" --body "Reconciled 15 sections, 24 customer screens, 19 admin modules, and 30 PostgreSQL tables."
+          gh issue create --repo "$REPO" --title "[Arch] Close Booking & Financial Snapshot Trigger Gaps (Sec 8.8A)" --label "Database & DDL" --body "Enforce strict bookings.status transition graph and block same-UPDATE HOLD financial mutation."
+          gh issue create --repo "$REPO" --title "[Arch] Enforce show_seats DB Lifecycle & Ownership Trigger (Sec 8.8B)" --label "Database & DDL" --body "Enforce AVAILABLE->HOLD->BOOKED transitions and BOOKED-requires-CONFIRMED coupling."
+          gh issue create --repo "$REPO" --title "[Arch] Harden Concurrent Coupon Redemption & Ledger Parity (Sec 8.8C)" --label "Database & DDL" --body "Serialize max_uses_per_user and verify coupons.used_count == COUNT(coupon_usage)."
+          gh issue create --repo "$REPO" --title "[Arch] Verify Spring Boot 4.2.0 + Springdoc 3.2.1 + Capacitor 8 Stack" --label "Backend API" --body "Smoke-test combined runtime compatibility of Boot 4.2.0, Jackson 3.1.8, Flyway 12.11.0, and Capacitor 8.6.2."
+          gh issue create --repo "$REPO" --title "[ToDo] Docker Compose & PostgreSQL 16 3-Role Bootstrap (01-init-roles.sh)" --label "Database & DDL" --body "Configure SCRAM-SHA-256, extensions (pg_trgm, btree_gist, pgcrypto), and cinepulse_migrator/app/role_manager roles."
+          gh issue create --repo "$REPO" --title "[ToDo] Flyway V1__baseline.sql (30 Tables, 6 Triggers & 5-Tier Grants)" --label "Database & DDL" --body "Deploy 30 normalized tables, btree_gist overlap guard, security_invoker view, and 5-tier least-privilege grants."
+          gh issue create --repo "$REPO" --title "[ToDo] Flyway V2 Reference Roles & Dev-Only V100 Seed Data" --label "Database & DDL" --body "Separate common V2 roles from dev-only V100 catalog/seed data + DemoTicketBootstrapRunner."
+          gh issue create --repo "$REPO" --title "[ToDo] Dual-Platform Auth & authz_version Instant JWT Invalidation" --label "Security & Auth" --body "Implement Web HttpOnly cookie+CSRF vs APK Keystore auth and Redis auth:authz:{id} instant invalidation."
+          gh issue create --repo "$REPO" --title "[ToDo] Isolated cinepulse_role_manager DataSource & RBAC Admin API" --label "Security & Auth" --body "Wire AdminRoleService to secondary DataSource executing fn_admin_change_user_role SECURITY DEFINER."
+          gh issue create --repo "$REPO" --title "[ToDo] Discovery Catalog, pg_trgm Search & Derived Movie Statuses" --label "Backend API" --body "Build city-scoped movie/cinema APIs with derived NOW_SHOWING vs COMING_SOON precedence."
+          gh issue create --repo "$REPO" --title "[ToDo] Show Scheduling, Screen Formats & 7-Day DateStrip Showtimes" --label "Backend API" --body "Validate movie/screen formats, cross-midnight TIMESTAMPTZ, and frozen show_seats.price tier summaries."
+          gh issue create --repo "$REPO" --title "[ToDo] Pessimistic Seat Locking, Redis Fast-Path & 10-Min Hold Sweeper" --label "Backend API" --body "Implement global lock order (bookings -> show_seats), Lua compare-DEL, and fn_release_expired_holds."
+          gh issue create --repo "$REPO" --title "[ToDo] 10-Step Atomic MOCK Payment Settlement & Full-Refund Engine" --label "Backend API" --body "Enforce strict PENDING->SUCCESS payment order, 10% capped fee formula, and INITIATED->PROCESSED full refunds."
+          gh issue create --repo "$REPO" --title "[ToDo] Approach-A HMAC-SHA256 Digital M-Ticket & Gate/Counter Scanner" --label "Security & Auth" --body "Implement deterministic QR regeneration (qr_nonce + key_version), VOIDED pass handling, and manual-verify desk."
+          gh issue create --repo "$REPO" --title "[ToDo] Transactional WhatsApp Outbox, Lease Fencing & Webhook Reconciler" --label "Backend API" --body "Build MOCK/TEST outbox worker with lease_token UUID fencing and 1-event-at-a-time webhook reconciliation."
+          gh issue create --repo "$REPO" --title "[ToDo] Customer React 19 UI (24 Screens) & Capacitor 8 Android APK" --label "Frontend & APK" --body "Implement 24 customer screens, SeatQuantityModal, 4-state seat canvas, and Capacitor 8 Android build."
+          gh issue create --repo "$REPO" --title "[ToDo] Admin Portal (19 Modules) & Fan-Out-Safe CTE Analytics" --label "Frontend & APK" --body "Build all 19 /admin/* modules including two-stage CTE revenue/occupancy reports and audit logs."
+          gh issue create --repo "$REPO" --title "[Test] Execute 117 Planned Verification Cases (Testcontainers & MockMvc)" --label "Testing & QA" --body "Verify cases #1-#117 covering PG ACLs, concurrency, triggers, WhatsApp reconciliation, and JWT invalidation."
+          gh issue create --repo "$REPO" --title "[Backlog] Phase 2: Meta WhatsApp TEST Sandbox Live Demo & Offers/Reviews" --label "Backend API" --body "Enable Meta Cloud API TEST mode for live presentation, plus /offers directory and movie reviews."
+          gh issue create --repo "$REPO" --title "[Backlog] Phase 2: Forgot/Reset Password & Self-Service Help FAQ" --label "Frontend & APK" --body "Implement 15-min single-use SHA-256 Redis password reset tokens and /help accordion."
+          gh issue create --repo "$REPO" --title "[Backlog] Phase 3: Polymorphic Live Events, Sports & F&B Add-Ons" --label "Database & DDL" --body "Future marketplace expansion using catalog_items, ticket_tiers, and concession_items."

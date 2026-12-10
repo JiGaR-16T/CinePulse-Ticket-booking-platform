@@ -45,7 +45,7 @@ class CatalogValidationTest {
                 .isInstanceOf(BadRequestException.class);
         assertThatThrownBy(() -> CatalogValidation.validatePagination(0, 51))
                 .isInstanceOf(BadRequestException.class);
-        assertThatThrownBy(() -> CatalogValidation.validatePagination(0, 25, CatalogValidation.MAX_MOVIE_FILTER_PAGE_SIZE))
+        assertThatThrownBy(() -> CatalogValidation.validatePagination(0, 51, CatalogValidation.MAX_MOVIE_FILTER_PAGE_SIZE))
                 .isInstanceOf(BadRequestException.class);
     }
 }

@@ -77,22 +77,31 @@ export function MoviesCatalogPage() {
   } = useAsync<CatalogMetadata>(loadMetadata, [])
 
   const loadMovies = useCallback(
-    (signal: AbortSignal) =>
-      filterMovies(
-        {
-          cityId: selectedCity?.id,
-          status: filters.status,
-          genreId: filters.genreId,
-          languageId: filters.languageId,
-          formatId: filters.formatId,
-          title: filters.title,
-          minRating: filters.minRating,
-          sort: filters.sort,
-          page: filters.page,
-          size: 12,
-        },
-        signal,
-      ),
+    async (signal: AbortSignal): Promise<PageResponse<MovieCardDto>> => {
+      const baseQuery = {
+        cityId: selectedCity?.id,
+        status: filters.status,
+        genreId: filters.genreId,
+        languageId: filters.languageId,
+        formatId: filters.formatId,
+        title: filters.title,
+        minRating: filters.minRating,
+        sort: filters.sort,
+      }
+      const first = await filterMovies({ ...baseQuery, page: 0, size: 24 }, signal)
+      if (first.totalPages <= 1) return first
+      const rest = await Promise.all(
+        Array.from({ length: first.totalPages - 1 }, (_, idx) =>
+          filterMovies({ ...baseQuery, page: idx + 1, size: 24 }, signal),
+        ),
+      )
+      return {
+        ...first,
+        content: [first.content, ...rest.map((r) => r.content)].flat(),
+        totalPages: 1,
+        last: true,
+      }
+    },
     [selectedCity?.id, filters],
   )
 

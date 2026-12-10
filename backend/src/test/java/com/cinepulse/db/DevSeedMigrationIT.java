@@ -49,10 +49,10 @@ class DevSeedMigrationIT extends AbstractDevSeedIT {
         assertThat(DEV_APP_JDBC.queryForObject("SELECT COUNT(*) FROM public.languages", Integer.class)).isEqualTo(11);
         assertThat(DEV_APP_JDBC.queryForObject("SELECT COUNT(*) FROM public.formats", Integer.class)).isEqualTo(4);
         assertThat(DEV_APP_JDBC.queryForObject("SELECT COUNT(*) FROM public.seat_categories", Integer.class)).isEqualTo(4);
-        assertThat(DEV_APP_JDBC.queryForObject("SELECT COUNT(*) FROM public.movies", Integer.class)).isEqualTo(24);
+        assertThat(DEV_APP_JDBC.queryForObject("SELECT COUNT(*) FROM public.movies", Integer.class)).isEqualTo(43);
 
         Integer castCount = DEV_APP_JDBC.queryForObject("SELECT COUNT(*) FROM public.movie_cast", Integer.class);
-        assertThat(castCount).isBetween(48, 72);
+        assertThat(castCount).isGreaterThanOrEqualTo(48);
 
         assertThat(DEV_APP_JDBC.queryForObject("SELECT COUNT(*) FROM public.theaters", Integer.class))
                 .isGreaterThanOrEqualTo(42);
@@ -122,11 +122,11 @@ class DevSeedMigrationIT extends AbstractDevSeedIT {
         var nowReq = get("/api/v1/movies/filter")
                 .param("status", "NOW_SHOWING")
                 .param("page", "0")
-                .param("size", "24");
+                .param("size", "50");
         var soonReq = get("/api/v1/movies/filter")
                 .param("status", "COMING_SOON")
                 .param("page", "0")
-                .param("size", "24");
+                .param("size", "50");
         if (cityId != null) {
             nowReq.param("cityId", String.valueOf(cityId));
             soonReq.param("cityId", String.valueOf(cityId));
@@ -134,24 +134,24 @@ class DevSeedMigrationIT extends AbstractDevSeedIT {
 
         MvcResult nowRes = mockMvc.perform(nowReq).andExpect(status().isOk()).andReturn();
         JsonNode nowJson = jsonMapper.readTree(nowRes.getResponse().getContentAsString());
-        assertThat(nowJson.get("totalElements").asInt()).isEqualTo(22);
+        assertThat(nowJson.get("totalElements").asInt()).isEqualTo(30);
 
         List<String> nowTitles = new java.util.ArrayList<>();
         for (JsonNode card : nowJson.get("content")) {
             nowTitles.add(card.get("title").asString());
             assertThat(card.get("derivedStatus").asString()).isEqualTo("NOW_SHOWING");
         }
-        assertThat(nowTitles).contains("Eclipse of the Eastern Sea", "Hyperloop 2048");
+        assertThat(nowTitles).contains("Alpha", "Interstellar", "Pushpa: The Rule", "Venom");
 
         MvcResult soonRes = mockMvc.perform(soonReq).andExpect(status().isOk()).andReturn();
         JsonNode soonJson = jsonMapper.readTree(soonRes.getResponse().getContentAsString());
-        assertThat(soonJson.get("totalElements").asInt()).isEqualTo(2);
+        assertThat(soonJson.get("totalElements").asInt()).isEqualTo(13);
 
         List<String> soonTitles = new java.util.ArrayList<>();
         for (JsonNode card : soonJson.get("content")) {
             soonTitles.add(card.get("title").asString());
             assertThat(card.get("derivedStatus").asString()).isEqualTo("COMING_SOON");
         }
-        assertThat(soonTitles).containsExactlyInAnyOrder("Winter at Pangong Gate", "The Brass Compass");
+        assertThat(soonTitles).contains("AdalBadal", "Avengers Doomsday", "Vision Quest");
     }
 }

@@ -78,15 +78,23 @@ export function HomePage() {
   const loadHome = useCallback(
     async (signal: AbortSignal): Promise<HomeDiscoveryData> => {
       const cityId = selectedCity?.id
+      const fetchAll = async (status: 'NOW_SHOWING' | 'COMING_SOON', sort: 'POPULARITY' | 'RELEASE_DESC') => {
+        const first = await filterMovies({ cityId, status, page: 0, size: 24, sort }, signal)
+        if (first.totalPages <= 1) return first
+        const restPages = Array.from({ length: first.totalPages - 1 }, (_, idx) =>
+          filterMovies({ cityId, status, page: idx + 1, size: 24, sort }, signal),
+        )
+        const rest = await Promise.all(restPages)
+        return {
+          ...first,
+          content: [first.content, ...rest.map((r) => r.content)].flat(),
+          totalPages: 1,
+          last: true,
+        }
+      }
       const [nowShowing, comingSoon] = await Promise.all([
-        filterMovies(
-          { cityId, status: 'NOW_SHOWING', page: 0, size: 10, sort: 'POPULARITY' },
-          signal,
-        ),
-        filterMovies(
-          { cityId, status: 'COMING_SOON', page: 0, size: 8, sort: 'RELEASE_DESC' },
-          signal,
-        ),
+        fetchAll('NOW_SHOWING', 'POPULARITY'),
+        fetchAll('COMING_SOON', 'RELEASE_DESC'),
       ])
       return { nowShowing, comingSoon }
     },
