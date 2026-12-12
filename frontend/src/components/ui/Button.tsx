@@ -1,7 +1,7 @@
 import type { ButtonHTMLAttributes, MouseEvent } from 'react'
 import { cn } from '../../lib/classNames'
 
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger'
+export type ButtonVariant = 'primary' | 'gold' | 'secondary' | 'ghost' | 'danger'
 export type ButtonSize = 'sm' | 'md' | 'lg'
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -12,6 +12,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary: 'bg-crimson text-text-inverse hover:bg-crimson-hover border-transparent',
+  gold: 'bg-[var(--color-gold)] text-[var(--color-gold-text,#0A0B10)] hover:bg-[var(--color-gold-hover,#E0B214)] border-transparent shadow-sm',
   secondary: 'bg-surface text-text-primary border-border-strong hover:bg-surface-subtle',
   ghost: 'bg-transparent text-text-primary border-transparent hover:bg-surface-subtle',
   danger: 'bg-danger text-text-inverse hover:bg-danger-hover border-transparent',

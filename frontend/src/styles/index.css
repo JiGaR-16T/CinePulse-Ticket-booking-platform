@@ -40,7 +40,31 @@
   display: none;
 }
 
+.cp-glass {
+  background-color: color-mix(in srgb, var(--color-surface) 78%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.cp-card-lift {
+  transition: transform 220ms var(--ease-cinepulse), box-shadow 220ms var(--ease-cinepulse), border-color 220ms var(--ease-cinepulse);
+}
+
+.cp-card-lift:hover {
+  transform: translateY(-4px);
+  box-shadow: var(--shadow-elevated);
+}
+
+.cp-hero-vignette {
+  background:
+    linear-gradient(90deg, var(--color-canvas) 0%, color-mix(in srgb, var(--color-canvas) 88%, transparent) 38%, transparent 78%),
+    linear-gradient(0deg, var(--color-canvas) 0%, color-mix(in srgb, var(--color-canvas) 65%, transparent) 24%, transparent 62%);
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .cp-card-lift:hover {
+    transform: none;
+  }
   *,
   *::before,
   *::after {

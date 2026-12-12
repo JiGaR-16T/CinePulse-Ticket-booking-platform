@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { type CSSProperties, useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import {
   createMovieReview,
@@ -17,11 +17,12 @@ import { AppIcon } from '../../components/ui/AppIcon'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
-import { Modal } from '../../components/ui/Modal'
 import { Skeleton, SkeletonText } from '../../components/ui/Skeleton'
 import { ChipList } from '../../features/discovery/ChipList'
 import { MovieGrid } from '../../features/discovery/MovieGrid'
 import { PosterImage } from '../../features/discovery/PosterImage'
+import { TrailerButton } from '../../features/discovery/TrailerButton'
+import { extractAmbientPalette, isAmbientGlowEnabled } from '../../lib/ambientColor'
 import { RatingBadge } from '../../features/discovery/RatingBadge'
 import { CastCarousel } from '../../features/movies/CastCarousel'
 import { ReviewForm } from '../../features/movies/ReviewForm'
@@ -40,25 +41,6 @@ import type {
   ReviewDto,
 } from '../../types'
 
-function extractYouTubeEmbedUrl(rawUrl: string | null): string | null {
-  if (!rawUrl) return null
-  try {
-    const parsed = new URL(rawUrl)
-    const host = parsed.hostname.replace(/^www\./, '').toLowerCase()
-    if (host === 'youtube.com' || host === 'm.youtube.com') {
-      const id = parsed.searchParams.get('v')
-      if (id) return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?rel=0&mute=1`
-    }
-    if (host === 'youtu.be') {
-      const id = parsed.pathname.replace(/^\/+/, '').split('/')[0]
-      if (id) return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?rel=0&mute=1`
-    }
-  } catch {
-    return null
-  }
-  return null
-}
-
 export function MovieDetailPage() {
   const { id } = useParams<{ id: string }>()
   const movieId = Number.parseInt(id ?? '', 10)
@@ -70,7 +52,6 @@ export function MovieDetailPage() {
   const { isSaved, toggle: toggleWatchlist } = useWatchlist()
 
   const [reviewPage, setReviewPage] = useState(0)
-  const [trailerOpen, setTrailerOpen] = useState(false)
 
   const [reviewFormMode, setReviewFormMode] = useState<'create' | 'edit'>('create')
   const [editingReview, setEditingReview] = useState<ReviewDto | null>(null)
@@ -78,6 +59,7 @@ export function MovieDetailPage() {
   const [reviewSubmitError, setReviewSubmitError] = useState<ApiError | null>(null)
   const [submittingReview, setSubmittingReview] = useState(false)
   const [deletingId, setDeletingId] = useState<number | null>(null)
+  const [ambientStyle, setAmbientStyle] = useState<CSSProperties>({})
 
   const loadMovie = useCallback(
     (signal: AbortSignal) => getMovieDetail(movieId, selectedCity?.id, signal),
@@ -124,6 +106,23 @@ export function MovieDetailPage() {
     [selectedCity?.id],
     { enabled: validMovieId },
   )
+
+  useEffect(() => {
+    if (!movie?.posterUrl || !isAmbientGlowEnabled()) {
+      return
+    }
+    let cancelled = false
+    void extractAmbientPalette(movie.posterUrl).then((palette) => {
+      if (cancelled) return
+      setAmbientStyle({
+        ['--ambient-accent' as string]: palette.accentHex,
+        ['--ambient-glow' as string]: palette.glowRgba,
+      })
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [movie?.posterUrl])
 
   const handleShare = async () => {
     const shareUrl = window.location.href
@@ -256,7 +255,6 @@ export function MovieDetailPage() {
   const saved = isSaved(movie.id)
   const directors = movie.cast.filter((member) => member.roleType === 'DIRECTOR')
   const relatedMovies = (relatedPage?.content ?? []).filter((m) => m.id !== movie.id).slice(0, 5)
-  const youtubeEmbedUrl = extractYouTubeEmbedUrl(movie.trailerUrl)
   const statusBadgeText =
     movie.derivedStatus === 'NOW_SHOWING'
       ? 'In Cinemas'
@@ -270,7 +268,8 @@ export function MovieDetailPage() {
     <div className="space-y-8 pb-16 md:pb-0">
       <section
         aria-label="Movie overview"
-        className="relative overflow-hidden rounded-3xl border border-white/10 bg-slate-header text-text-inverse shadow-[var(--shadow-floating)]"
+        style={isAmbientGlowEnabled() ? ambientStyle : undefined}
+        className="relative overflow-hidden rounded-3xl border border-white/10 bg-slate-header text-text-inverse shadow-[0_22px_50px_-14px_var(--ambient-glow,rgba(190,18,60,0.32))] transition-shadow duration-500"
       >
         {(movie.backdropUrl || movie.posterUrl) && (
           <img
@@ -355,14 +354,12 @@ export function MovieDetailPage() {
                 </Link>
               )}
 
-              <Button
-                variant="secondary"
-                disabled={!movie.trailerUrl}
-                onClick={() => setTrailerOpen(true)}
-              >
-                <AppIcon name="play" size={15} />
-                <span>{movie.trailerUrl ? 'Watch Trailer' : 'Trailer unavailable'}</span>
-              </Button>
+              <TrailerButton
+                movieTitle={movie.title}
+                trailerUrl={movie.trailerUrl}
+                trailerWatchUrl={movie.trailerWatchUrl}
+                trailerSearchUrl={movie.trailerSearchUrl}
+              />
 
               <Button
                 variant="secondary"
@@ -536,42 +533,6 @@ export function MovieDetailPage() {
         </div>
       )}
 
-      <Modal
-        open={trailerOpen}
-        onClose={() => setTrailerOpen(false)}
-        title={`${movie.title} — Trailer`}
-        size="lg"
-      >
-        {movie.trailerUrl ? (
-          <div className="space-y-3 text-sm">
-            {youtubeEmbedUrl ? (
-              <div className="aspect-video w-full overflow-hidden rounded-xl bg-black">
-                <iframe
-                  src={youtubeEmbedUrl}
-                  title={`${movie.title} trailer`}
-                  className="h-full w-full"
-                  allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                  allowFullScreen
-                />
-              </div>
-            ) : (
-              <p className="text-text-secondary">
-                External trailer URL for demo reference:
-              </p>
-            )}
-            <a
-              href={movie.trailerUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center rounded-lg bg-crimson px-4 py-2 font-semibold text-text-inverse hover:bg-crimson-hover"
-            >
-              Open Trailer in New Tab ›
-            </a>
-          </div>
-        ) : (
-          <p className="text-sm text-text-secondary">Trailer unavailable</p>
-        )}
-      </Modal>
     </div>
   )
 }

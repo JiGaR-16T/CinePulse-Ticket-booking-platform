@@ -2,6 +2,7 @@ import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   changeMyPassword,
+  getMyLoyalty,
   getMyPreferences,
   getMyProfile,
   getMyWatchlist,
@@ -14,6 +15,7 @@ import { useAuth } from '../../app/auth-context'
 import { useTheme } from '../../app/theme-context'
 import { useToast } from '../../app/toast-context'
 import { ErrorState } from '../../components/common/ErrorState'
+import { PushNotificationSettingsCard } from '../../components/common/PushNotificationSettingsCard'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
@@ -32,6 +34,7 @@ import { cn } from '../../lib/classNames'
 import { formatUtcInstant } from '../../lib/date'
 import { isApiError, normalizeApiError } from '../../lib/errors'
 import { useWatchlist } from '../../lib/watchlist'
+import type { LoyaltySummaryDto } from '../../types'
 import type { TicketDeliveryMode, UserProfileDto } from '../../types'
 
 const E164_WHATSAPP_REGEX = /^\+[1-9]\d{9,14}$/
@@ -427,6 +430,9 @@ function ProfileLoadedView({
         </form>
       </Card>
 
+      {/* Push Notifications & Registered Devices */}
+      <PushNotificationSettingsCard />
+
       {/* Security Card */}
       <Card>
         <h2 className="text-lg font-bold text-text-primary">Security — Change Password</h2>
@@ -609,6 +615,9 @@ function ProfileLoadedView({
         </div>
       </Card>
 
+      {/* CinePulse Rewards (Demo) */}
+      <RewardsSummaryCard />
+
       {/* Quick Links */}
       <Card className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-4 text-sm font-semibold">
@@ -624,6 +633,45 @@ function ProfileLoadedView({
         </div>
       </Card>
     </div>
+  )
+}
+
+function RewardsSummaryCard() {
+  const loadLoyalty = useCallback((signal: AbortSignal) => getMyLoyalty(signal), [])
+  const { data } = useAsync<LoyaltySummaryDto>(loadLoyalty, [])
+
+  return (
+    <Card className="space-y-3 border-[var(--color-gold)]/30">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div className="flex items-center gap-2">
+            <h2 className="font-display text-lg font-bold text-text-primary">CinePulse Rewards</h2>
+            <Badge variant="warning">Demo Programme · No Cash Value</Badge>
+          </div>
+          <p className="text-xs text-text-secondary">
+            Earn simulated loyalty points on confirmed bookings &amp; events.
+          </p>
+        </div>
+        <div className="text-right">
+          <p className="font-display text-2xl font-extrabold text-[var(--color-gold)]">
+            {data?.pointsBalance ?? 0} pts
+          </p>
+          <p className="text-[11px] text-text-muted">
+            Lifetime earned: {data?.lifetimeEarned ?? 0} pts
+          </p>
+        </div>
+      </div>
+      {data && data.transactions.length > 0 && (
+        <ul className="divide-y divide-border rounded-xl border border-border bg-surface-subtle text-xs">
+          {data.transactions.slice(0, 4).map((tx) => (
+            <li key={tx.id} className="flex items-center justify-between px-3 py-2">
+              <span className="text-text-secondary">{tx.reason}</span>
+              <span className="font-bold text-success">+{tx.deltaPoints} pts</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
   )
 }
 

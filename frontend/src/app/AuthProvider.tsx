@@ -30,6 +30,7 @@ import type {
 } from '../types'
 import { AuthContext, type AuthState, type LogoutOptions } from './auth-context'
 import { useToast } from './toast-context'
+import { cleanupPushTokenOnLogout } from '../lib/pushNotifications'
 
 export interface AuthProviderProps {
   children: ReactNode
@@ -178,6 +179,11 @@ export function AuthProvider({
 
   const logout = useCallback(
     async (allSessions = false, options?: LogoutOptions): Promise<void> => {
+      try {
+        await cleanupPushTokenOnLogout()
+      } catch {
+        // Push cleanup must never block logout
+      }
       try {
         if (useMobileAuth) {
           const nativeStore =

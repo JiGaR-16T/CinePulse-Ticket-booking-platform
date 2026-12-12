@@ -261,7 +261,7 @@ class CatalogAdminCrudIT extends AbstractSpringFoundationIT {
                                   "certification": "UA13+",
                                   "releaseDate": "2026-01-01",
                                   "posterUrl": "https://cdn.cinepulse.local/p.jpg",
-                                  "trailerUrl": "https://www.youtube.com/watch?v=123",
+                                  "trailerUrl": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
                                   "isActive": true
                                 }
                                 """.formatted(tag, genreId, langId, fmt2dId)))

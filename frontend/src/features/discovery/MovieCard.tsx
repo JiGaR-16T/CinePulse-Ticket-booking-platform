@@ -11,6 +11,7 @@ import type { MovieCardDto } from '../../types'
 import { PosterImage } from './PosterImage'
 import { QuickViewModal } from './QuickViewModal'
 import { RatingBadge } from './RatingBadge'
+import { TrailerButton } from './TrailerButton'
 
 export interface MovieCardProps {
   movie: MovieCardDto
@@ -154,6 +155,17 @@ export function MovieCard({ movie, cityName, className }: MovieCardProps) {
             </div>
           </div>
         </Link>
+
+        <div className="border-t border-border px-3 py-2">
+          <TrailerButton
+            movieTitle={movie.title}
+            trailerWatchUrl={movie.trailerWatchUrl}
+            trailerSearchUrl={movie.trailerSearchUrl}
+            size="sm"
+            variant="ghost"
+            className="w-full justify-start px-1.5"
+          />
+        </div>
       </article>
 
       <QuickViewModal

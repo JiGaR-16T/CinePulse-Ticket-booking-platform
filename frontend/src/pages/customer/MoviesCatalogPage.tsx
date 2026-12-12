@@ -1,19 +1,26 @@
 import { useCallback, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { filterMovies, getFormats, getGenres, getLanguages } from '../../api'
 import { useCity } from '../../app/city-context'
 import { EmptyState } from '../../components/common/EmptyState'
 import { ErrorState } from '../../components/common/ErrorState'
+import { AppIcon } from '../../components/ui/AppIcon'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
+import { Card } from '../../components/ui/Card'
+import { Modal } from '../../components/ui/Modal'
 import { Pagination } from '../../components/ui/Pagination'
 import { Select } from '../../components/ui/Select'
 import { Tabs, type TabItem } from '../../components/ui/Tabs'
 import { type ActiveFilterChip, FilterChips } from '../../features/discovery/FilterChips'
 import { FilterSidebar, MobileFilterDrawer } from '../../features/discovery/FilterSidebar'
 import { MovieGrid, MovieGridSkeleton } from '../../features/discovery/MovieGrid'
+import { PosterImage } from '../../features/discovery/PosterImage'
+import { RatingBadge } from '../../features/discovery/RatingBadge'
+import { TrailerButton } from '../../features/discovery/TrailerButton'
 import { useAsync } from '../../hooks/useAsync'
 import { useMediaQuery } from '../../hooks/useMediaQuery'
+import { formatDuration } from '../../lib/format'
 import {
   type CatalogFilterState,
   parseCatalogFilters,
@@ -40,6 +47,9 @@ export function MoviesCatalogPage() {
   const { selectedCity, openCityModal } = useCity()
   const isDesktopFilters = useMediaQuery('(min-width: 1024px)')
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
+  const [compareIds, setCompareIds] = useState<number[]>([])
+  const [compareOpen, setCompareOpen] = useState(false)
 
   const filters = useMemo(() => parseCatalogFilters(searchParams), [searchParams])
 
@@ -184,7 +194,29 @@ export function MoviesCatalogPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-xl border border-border bg-surface p-0.5" role="group" aria-label="View layout">
+            <button
+              type="button"
+              onClick={() => setViewMode('grid')}
+              aria-pressed={viewMode === 'grid'}
+              className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                viewMode === 'grid' ? 'bg-crimson text-text-inverse' : 'text-text-secondary hover:text-text-primary'
+              }`}
+            >
+              Grid
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('list')}
+              aria-pressed={viewMode === 'list'}
+              className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                viewMode === 'list' ? 'bg-crimson text-text-inverse' : 'text-text-secondary hover:text-text-primary'
+              }`}
+            >
+              List
+            </button>
+          </div>
           {!isDesktopFilters && (
             <Button variant="secondary" size="sm" onClick={() => setDrawerOpen(true)}>
               Filters {activeChips.length > 0 ? `(${activeChips.length})` : ''}
@@ -258,17 +290,172 @@ export function MoviesCatalogPage() {
             />
           ) : pageData ? (
             <>
-              <MovieGrid
-                movies={pageData.content}
-                cityName={selectedCity?.name}
-                columns="catalog"
-              />
+              {compareIds.length > 0 && (
+                <Card variant="elevated" padding="sm" className="flex flex-wrap items-center justify-between gap-3 border-crimson/30">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-text-primary">
+                    <AppIcon name="film" size={15} className="text-crimson" />
+                    <span>{compareIds.length}/3 movies selected for comparison</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="gold"
+                      disabled={compareIds.length < 2}
+                      onClick={() => setCompareOpen(true)}
+                    >
+                      Compare ({compareIds.length})
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => setCompareIds([])}>
+                      Clear
+                    </Button>
+                  </div>
+                </Card>
+              )}
+
+              {viewMode === 'grid' ? (
+                <MovieGrid
+                  movies={pageData.content}
+                  cityName={selectedCity?.name}
+                  columns="catalog"
+                />
+              ) : (
+                <div className="space-y-3">
+                  {pageData.content.map((movie) => {
+                    const isCompared = compareIds.includes(movie.id)
+                    return (
+                      <Card key={movie.id} padding="sm" className="cp-card-lift flex flex-col gap-4 sm:flex-row sm:items-center">
+                        <Link to={`/movies/${movie.id}`} className="w-24 shrink-0 overflow-hidden rounded-xl">
+                          <PosterImage
+                            src={movie.posterUrl}
+                            title={movie.title}
+                            aspect="poster"
+                            isDemo={movie.metadataSource === 'DEMO'}
+                          />
+                        </Link>
+                        <div className="min-w-0 flex-1 space-y-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Link to={`/movies/${movie.id}`} className="font-display text-lg font-bold text-text-primary hover:text-crimson">
+                              {movie.title}
+                            </Link>
+                            {movie.certification && <Badge variant="neutral">{movie.certification}</Badge>}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-3 text-xs text-text-secondary">
+                            <RatingBadge rating={movie.rating} votesCount={movie.votesCount} />
+                            <span>{formatDuration(movie.durationMinutes)}</span>
+                            <span>{movie.genres.join(', ')}</span>
+                          </div>
+                          <p className="text-xs text-text-muted">
+                            {movie.languages.join(' · ')} {movie.formats.length > 0 ? `• ${movie.formats.join(', ')}` : ''}
+                          </p>
+                        </div>
+                        <div className="flex shrink-0 flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setCompareIds((prev) =>
+                                prev.includes(movie.id)
+                                  ? prev.filter((id) => id !== movie.id)
+                                  : prev.length < 3
+                                    ? [...prev, movie.id]
+                                    : prev,
+                              )
+                            }
+                            aria-pressed={isCompared}
+                            className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                              isCompared
+                                ? 'border-[var(--color-gold)] bg-[var(--color-gold)]/15 text-[var(--color-gold)]'
+                                : 'border-border bg-surface-subtle text-text-secondary hover:text-text-primary'
+                            }`}
+                          >
+                            {isCompared ? '✓ Compare' : '+ Compare'}
+                          </button>
+                          <TrailerButton
+                            movieTitle={movie.title}
+                            trailerWatchUrl={movie.trailerWatchUrl}
+                            trailerSearchUrl={movie.trailerSearchUrl}
+                            size="sm"
+                          />
+                          <Link
+                            to={`/movies/${movie.id}`}
+                            className="inline-flex h-8 items-center rounded-xl bg-crimson px-3 text-xs font-semibold text-text-inverse hover:bg-crimson-hover"
+                          >
+                            Book Now
+                          </Link>
+                        </div>
+                      </Card>
+                    )
+                  })}
+                </div>
+              )}
+
               <Pagination
                 page={pageData.page}
                 totalPages={pageData.totalPages}
                 totalElements={pageData.totalElements}
                 onPageChange={(nextPage) => updateFilters({ page: nextPage })}
               />
+
+              <Modal
+                open={compareOpen}
+                onClose={() => setCompareOpen(false)}
+                title="Compare Movies"
+                size="lg"
+              >
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-border text-text-muted">
+                        <th className="py-2 pr-3 font-semibold">Attribute</th>
+                        {pageData.content
+                          .filter((m) => compareIds.includes(m.id))
+                          .map((m) => (
+                            <th key={m.id} className="py-2 px-3 font-display text-sm font-bold text-text-primary">
+                              {m.title}
+                            </th>
+                          ))}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border text-text-secondary">
+                      <tr>
+                        <td className="py-2 pr-3 font-semibold text-text-muted">Rating</td>
+                        {pageData.content.filter((m) => compareIds.includes(m.id)).map((m) => (
+                          <td key={m.id} className="py-2 px-3">{m.rating ? `${m.rating.toFixed(1)}/10` : 'New'}</td>
+                        ))}
+                      </tr>
+                      <tr>
+                        <td className="py-2 pr-3 font-semibold text-text-muted">Runtime</td>
+                        {pageData.content.filter((m) => compareIds.includes(m.id)).map((m) => (
+                          <td key={m.id} className="py-2 px-3">{formatDuration(m.durationMinutes)}</td>
+                        ))}
+                      </tr>
+                      <tr>
+                        <td className="py-2 pr-3 font-semibold text-text-muted">Certification</td>
+                        {pageData.content.filter((m) => compareIds.includes(m.id)).map((m) => (
+                          <td key={m.id} className="py-2 px-3">{m.certification || '—'}</td>
+                        ))}
+                      </tr>
+                      <tr>
+                        <td className="py-2 pr-3 font-semibold text-text-muted">Genres</td>
+                        {pageData.content.filter((m) => compareIds.includes(m.id)).map((m) => (
+                          <td key={m.id} className="py-2 px-3">{m.genres.join(', ') || '—'}</td>
+                        ))}
+                      </tr>
+                      <tr>
+                        <td className="py-2 pr-3 font-semibold text-text-muted">Languages</td>
+                        {pageData.content.filter((m) => compareIds.includes(m.id)).map((m) => (
+                          <td key={m.id} className="py-2 px-3">{m.languages.join(', ') || '—'}</td>
+                        ))}
+                      </tr>
+                      <tr>
+                        <td className="py-2 pr-3 font-semibold text-text-muted">Formats</td>
+                        {pageData.content.filter((m) => compareIds.includes(m.id)).map((m) => (
+                          <td key={m.id} className="py-2 px-3">{m.formats.join(', ') || '—'}</td>
+                        ))}
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </Modal>
             </>
           ) : null}
         </div>

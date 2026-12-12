@@ -65,11 +65,11 @@ class ApiSmokeIT extends AbstractDevSeedIT {
                         .param("status", "NOW_SHOWING")
                         .param("size", "12"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.totalElements").value(22));
+                .andExpect(jsonPath("$.totalElements").value(30));
 
         mockMvc.perform(get("/api/v1/theaters/city/{cityId}", mumbaiId))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(3));
+                .andExpect(jsonPath("$.length()").value(10));
 
         // 2. Grouped showtimes for a seeded movie scheduled today (with midnight-wrap safety fallback)
         LocalDate todayIst = LocalDate.now(IST);

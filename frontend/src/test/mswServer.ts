@@ -38,6 +38,31 @@ import {
 } from './fixtures'
 
 export const defaultHandlers = [
+  http.get('*/api/v1/food/menu', () =>
+    HttpResponse.json({
+      categories: [{ id: 1, name: 'Popcorn', displayOrder: 1, active: true }],
+      items: [
+        {
+          id: 1,
+          categoryId: 1,
+          categoryName: 'Popcorn',
+          name: 'Salted Popcorn',
+          description: 'Classic salted popcorn',
+          portionLabel: 'Tub',
+          price: 210,
+          imageUrl: '/fnb/salted-popcorn.jpg',
+          veg: true,
+          available: true,
+          active: true,
+          maxQtyPerOrder: 10,
+        },
+      ],
+      combos: [],
+    }),
+  ),
+  http.get('*/api/v1/bookings/:id/food', () => new HttpResponse(null, { status: 204 })),
+  http.put('*/api/v1/bookings/:id/food', () => new HttpResponse(null, { status: 204 })),
+  http.get('*/api/v1/admin/food/orders', () => HttpResponse.json([])),
   http.get('*/api/v1/users/me/preferences', () =>
     HttpResponse.json({
       themeId: 'midnight-cinema',
@@ -77,6 +102,22 @@ export const defaultHandlers = [
       last: true,
     }),
   ),
+  http.get('*/api/v1/config/booking-window', () => {
+    const today = new Date()
+    const fmt = new Intl.DateTimeFormat('en-CA', {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      timeZone: 'Asia/Kolkata',
+    })
+    const firstDate = fmt.format(today)
+    const lastDate = fmt.format(new Date(today.getTime() + 14 * 86_400_000))
+    return HttpResponse.json({
+      days: 15,
+      firstDate,
+      lastDate,
+    })
+  }),
   http.get('*/api/v1/cities', ({ request }) => {
     const url = new URL(request.url)
     const search = url.searchParams.get('search')?.trim().toLowerCase() ?? ''
@@ -484,6 +525,92 @@ export const defaultHandlers = [
       failureReason: null,
       updatedAt: '2026-12-07T12:35:00Z',
     }),
+  ),
+  http.get('*/api/v1/notifications/push-tokens', () =>
+    HttpResponse.json([
+      {
+        id: 1,
+        platform: 'ANDROID',
+        deviceIdentifier: 'pixel-demo',
+        active: true,
+        createdAt: '2026-12-07T10:00:00Z',
+        lastSeenAt: '2026-12-07T12:00:00Z',
+        tokenPreview: '***demo12',
+      },
+    ]),
+  ),
+  http.post('*/api/v1/notifications/push-tokens', async ({ request }) => {
+    const body = (await request.json()) as {
+      platform?: string
+      deviceIdentifier?: string
+    }
+    return HttpResponse.json(
+      {
+        id: 2,
+        platform: body.platform ?? 'WEB',
+        deviceIdentifier: body.deviceIdentifier ?? 'web-demo',
+        active: true,
+        createdAt: '2026-12-07T12:00:00Z',
+        lastSeenAt: '2026-12-07T12:00:00Z',
+        tokenPreview: '***web999',
+      },
+      { status: 201 },
+    )
+  }),
+  http.delete('*/api/v1/notifications/push-tokens', () =>
+    new HttpResponse(null, { status: 204 }),
+  ),
+  http.post('*/api/v1/notifications/push-tokens/test', () =>
+    HttpResponse.json({
+      activeDeviceCount: 1,
+      sentCount: 0,
+      failedCount: 0,
+      firebaseConfigured: false,
+      message: 'Firebase Admin credentials are not configured on the backend.',
+    }),
+  ),
+  // Experience features (Reminders, Support Tickets, Events, Loyalty, Admin Settings)
+  http.get('*/api/v1/reminders', () => HttpResponse.json([])),
+  http.post('*/api/v1/reminders/:movieId', ({ params }) =>
+    HttpResponse.json({ movieId: Number(params.movieId), createdAt: '2026-12-12T00:00:00Z' }, { status: 201 }),
+  ),
+  http.delete('*/api/v1/reminders/:movieId', () => new HttpResponse(null, { status: 204 })),
+  http.get('*/api/v1/support/tickets', () => HttpResponse.json([])),
+  http.post('*/api/v1/support/tickets', async ({ request }) => {
+    const body = (await request.json()) as { category?: string; subject?: string; message?: string }
+    return HttpResponse.json(
+      {
+        id: 1,
+        ticketRef: 'SUP-TEST-001',
+        userId: 1,
+        userEmail: 'aarav@cinepulse.local',
+        category: body.category ?? 'BOOKING',
+        subject: body.subject ?? 'Test',
+        message: body.message ?? 'Test message',
+        status: 'OPEN',
+        adminReply: null,
+        createdAt: '2026-12-12T00:00:00Z',
+        updatedAt: '2026-12-12T00:00:00Z',
+      },
+      { status: 201 },
+    )
+  }),
+  http.get('*/api/v1/events', () => HttpResponse.json([])),
+  http.get('*/api/v1/events/bookings/me', () => HttpResponse.json([])),
+  http.get('*/api/v1/loyalty/me', () =>
+    HttpResponse.json({ pointsBalance: 250, lifetimeEarned: 250, demoProgramme: true, transactions: [] }),
+  ),
+  http.get('*/api/v1/admin/support/tickets', () => HttpResponse.json([])),
+  http.get('*/api/v1/admin/events', () => HttpResponse.json([])),
+  http.get('*/api/v1/admin/settings', () =>
+    HttpResponse.json([
+      {
+        key: 'seat_lock_minutes',
+        value: '10',
+        description: 'Seat lock duration',
+        updatedAt: '2026-12-12T00:00:00Z',
+      },
+    ]),
   ),
 ]
 

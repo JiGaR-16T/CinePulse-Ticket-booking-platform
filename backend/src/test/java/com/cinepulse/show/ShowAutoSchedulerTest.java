@@ -74,13 +74,13 @@ class ShowAutoSchedulerTest {
         when(movieFmtRepo.findByIdMovieId(10L)).thenReturn(List.of(mf));
         when(movieLangRepo.findByIdMovieId(10L)).thenReturn(List.of(ml));
 
-        // First call succeeds 28 times (7 days * 4 slots)
+        // First call succeeds 81 times across 15 days (5 weekday slots + 6 Fri-Sun slots)
         ShowAutoScheduler scheduler = new ShowAutoScheduler(
                 showService, theaterRepo, screenRepo, movieRepo, movieLangRepo, movieFmtRepo, screenFmtRepo, fixedClock, true
         );
         int created = scheduler.autoScheduleNext7Days(1L);
-        assertThat(created).isEqualTo(28);
-        verify(showService, times(28)).createShow(eq(1L), any());
+        assertThat(created).isEqualTo(81);
+        verify(showService, times(81)).createShow(eq(1L), any());
 
         // Second run hits ConflictException -> 0 created, no exception thrown
         Mockito.reset(showService);

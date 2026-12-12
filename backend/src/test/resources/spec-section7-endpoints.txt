@@ -16,6 +16,7 @@ PUT /api/v1/users/me
 PUT /api/v1/users/me/password
 
 # 7.2 Public Discovery, Metadata, Theatres & Shows Endpoints
+GET /api/v1/config/booking-window
 GET /api/v1/cities
 GET /api/v1/genres
 GET /api/v1/languages
@@ -27,6 +28,16 @@ GET /api/v1/shows/movie/{movieId}/grouped
 GET /api/v1/shows/theater/{theaterId}/grouped
 GET /api/v1/shows/{showId}/seat-layout
 GET /api/v1/offers
+GET /api/v1/food/menu
+GET /api/v1/bookings/{id}/food
+PUT /api/v1/bookings/{id}/food
+POST /api/v1/bookings/{id}/food/cancel
+GET /api/v1/admin/food/menu
+POST /api/v1/admin/food/items
+PUT /api/v1/admin/food/items/{id}
+GET /api/v1/admin/food/orders
+PATCH /api/v1/admin/food/orders/{id}/status
+POST /api/v1/admin/food/orders/simulate-step
 GET /api/v1/movies/{id}/reviews
 POST /api/v1/movies/{id}/reviews
 PUT /api/v1/movies/{id}/reviews/{reviewId}
@@ -44,8 +55,10 @@ GET /api/v1/bookings/user/me
 PUT /api/v1/bookings/{id}/cancel
 GET /api/v1/notifications/me
 PATCH /api/v1/notifications/{id}/read
+GET /api/v1/notifications/push-tokens
 POST /api/v1/notifications/push-tokens
 DELETE /api/v1/notifications/push-tokens
+POST /api/v1/notifications/push-tokens/test
 
 # 7.3A External Provider Webhook Callback
 GET /api/v1/webhooks/whatsapp
@@ -134,3 +147,22 @@ PUT /api/v1/users/me/preferences
 GET /api/v1/users/me/watchlist
 POST /api/v1/users/me/watchlist/{movieId}
 DELETE /api/v1/users/me/watchlist/{movieId}
+
+GET /api/v1/reminders
+POST /api/v1/reminders/{movieId}
+DELETE /api/v1/reminders/{movieId}
+GET /api/v1/support/tickets
+POST /api/v1/support/tickets
+GET /api/v1/events
+GET /api/v1/events/{id}
+POST /api/v1/events/{id}/book
+GET /api/v1/events/bookings/me
+GET /api/v1/loyalty/me
+GET /api/v1/admin/support/tickets
+PATCH /api/v1/admin/support/tickets/{id}
+GET /api/v1/admin/events
+POST /api/v1/admin/events
+PUT /api/v1/admin/events/{id}
+DELETE /api/v1/admin/events/{id}
+GET /api/v1/admin/settings
+PUT /api/v1/admin/settings/{key}

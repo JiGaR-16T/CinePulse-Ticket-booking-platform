@@ -57,10 +57,16 @@ public record AppProperties(
 
     public record Firebase(
             @DefaultValue("false") boolean enabled,
-            @DefaultValue("") String credentialsFile
+            @DefaultValue("") String credentialsFile,
+            @DefaultValue("") String credentialsBase64
     ) {
+        public Firebase(boolean enabled, String credentialsFile) {
+            this(enabled, credentialsFile, "");
+        }
+
         public boolean isConfigured() {
-            return enabled && credentialsFile != null && !credentialsFile.isBlank();
+            return enabled && ((credentialsFile != null && !credentialsFile.isBlank())
+                    || (credentialsBase64 != null && !credentialsBase64.isBlank()));
         }
 
         @Override
@@ -101,7 +107,8 @@ public record AppProperties(
             @DefaultValue("2") @Min(0) @Max(48) int cancelCutoffHours,
             @DefaultValue("0.10") @NotNull @DecimalMin("0.00") @DecimalMax("1.00") BigDecimal convenienceFeeRate,
             @DefaultValue("150.00") @NotNull @DecimalMin("0.00") BigDecimal convenienceFeeMaxInr,
-            @DefaultValue("7") @Min(1) @Max(30) int dateStripDays,
+            @DefaultValue("15") @Min(1) @Max(60) int dateStripDays,
+            @DefaultValue("15") @Min(1) @Max(60) int advanceBookingDays,
             @DefaultValue("20") @Min(1) @Max(1000) int holdRateLimitPerMinute,
             @DefaultValue("30000") @Min(50) @Max(300000) long holdSweepFixedDelayMs,
             @DefaultValue("100") @Min(1) @Max(1000) int holdSweepBatchSize,
@@ -118,10 +125,32 @@ public record AppProperties(
                 int cancelCutoffHours,
                 BigDecimal convenienceFeeRate,
                 BigDecimal convenienceFeeMaxInr,
+                int dateStripDays,
+                int holdRateLimitPerMinute,
+                long holdSweepFixedDelayMs,
+                int holdSweepBatchSize,
+                boolean holdSweepEnabled,
+                double dbPoolShedThreshold
+        ) {
+            this(holdMinutes, maxSeatsPerBooking, cancelCutoffHours, convenienceFeeRate, convenienceFeeMaxInr,
+                    dateStripDays, dateStripDays, holdRateLimitPerMinute, holdSweepFixedDelayMs,
+                    holdSweepBatchSize, holdSweepEnabled, dbPoolShedThreshold);
+        }
+
+        public Booking(
+                int holdMinutes,
+                int maxSeatsPerBooking,
+                int cancelCutoffHours,
+                BigDecimal convenienceFeeRate,
+                BigDecimal convenienceFeeMaxInr,
                 int dateStripDays
         ) {
             this(holdMinutes, maxSeatsPerBooking, cancelCutoffHours, convenienceFeeRate, convenienceFeeMaxInr,
-                    dateStripDays, 20, 30000L, 100, true, 0.85);
+                    dateStripDays, dateStripDays, 20, 30000L, 100, true, 0.85);
+        }
+
+        public int effectiveAdvanceBookingDays() {
+            return advanceBookingDays > 0 ? advanceBookingDays : Math.max(1, dateStripDays);
         }
     }
 

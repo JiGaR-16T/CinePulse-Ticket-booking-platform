@@ -69,8 +69,8 @@ class EntitySchemaValidationIT extends AbstractSpringFoundationIT {
                 String.class
         );
 
-        assertThat(pgTables).hasSize(33);
-        assertThat(entities).hasSize(33);
+        assertThat(pgTables).hasSize(48);
+        assertThat(entities).hasSize(48);
         assertThat(mappedTables).containsExactlyInAnyOrderElementsOf(pgTables);
     }
 

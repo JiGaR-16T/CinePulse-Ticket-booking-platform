@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useCallback, useState } from 'react'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { BookingStepper } from '../../features/booking/BookingStepper'
 import {
   getFormats,
@@ -18,9 +18,10 @@ import { Select } from '../../components/ui/Select'
 import { Skeleton } from '../../components/ui/Skeleton'
 import { DateStrip } from '../../features/showtimes/DateStrip'
 import { startSeatSelection } from '../../features/showtimes/seatSelection'
+import { groupShowsByTimeOfDay } from '../../features/showtimes/showtimeGroups'
 import { ShowPill } from '../../features/showtimes/ShowPill'
 import { useAsync } from '../../hooks/useAsync'
-import { buildDateStripOptions, DATE_STRIP_DAYS } from '../../lib/date'
+import { useBookingWindow } from '../../hooks/useBookingWindow'
 import { formatDuration } from '../../lib/format'
 import type {
   FormatDto,
@@ -47,8 +48,24 @@ export function ShowtimesPage() {
   const validMovieId = Number.isInteger(movieId) && movieId > 0
 
   const { selectedCity, openCityModal } = useCity()
-  const dates = useMemo(() => buildDateStripOptions(DATE_STRIP_DAYS), [])
-  const [selectedDate, setSelectedDate] = useState<string>(dates[0]?.dateIso ?? '')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const { dates } = useBookingWindow()
+  const urlDate = searchParams.get('date')
+  const selectedDate =
+    urlDate && dates.some((d) => d.dateIso === urlDate)
+      ? urlDate
+      : (dates[0]?.dateIso ?? '')
+
+  const setSelectedDate = useCallback(
+    (nextDate: string) => {
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev)
+        next.set('date', nextDate)
+        return next
+      })
+    },
+    [setSearchParams],
+  )
 
   const [formatId, setFormatId] = useState<number | undefined>(undefined)
   const [languageId, setLanguageId] = useState<number | undefined>(undefined)
@@ -317,25 +334,34 @@ export function ShowtimesPage() {
                     </Badge>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap">
-                    {theater.shows.map((show) => (
-                      <ShowPill
-                        key={show.showId}
-                        show={show}
-                        timezone={theater.timezone}
-                        movieTitle={movie?.title ?? ''}
-                        theatreName={theater.name}
-                        onSelect={() =>
-                          startSeatSelection({
-                            showId: show.showId,
-                            theatreName: theater.name,
-                            movieTitle: movie?.title ?? '',
-                            startAtLocal: show.startAtLocal,
-                            availableSeats: show.availableSeats,
-                            tierPriceSummary: show.tierPriceSummary,
-                          })
-                        }
-                      />
+                  <div className="space-y-3">
+                    {groupShowsByTimeOfDay(theater.shows, theater.timezone).map((bucket) => (
+                      <div key={bucket.key} className="space-y-1.5">
+                        <p className="text-[11px] font-bold tracking-wider text-text-muted uppercase">
+                          {bucket.label}
+                        </p>
+                        <div className="grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap">
+                          {bucket.shows.map((show) => (
+                            <ShowPill
+                              key={show.showId}
+                              show={show}
+                              timezone={theater.timezone}
+                              movieTitle={movie?.title ?? ''}
+                              theatreName={theater.name}
+                              onSelect={() =>
+                                startSeatSelection({
+                                  showId: show.showId,
+                                  theatreName: theater.name,
+                                  movieTitle: movie?.title ?? '',
+                                  startAtLocal: show.startAtLocal,
+                                  availableSeats: show.availableSeats,
+                                  tierPriceSummary: show.tierPriceSummary,
+                                })
+                              }
+                            />
+                          ))}
+                        </div>
+                      </div>
                     ))}
                   </div>
                 </Card>

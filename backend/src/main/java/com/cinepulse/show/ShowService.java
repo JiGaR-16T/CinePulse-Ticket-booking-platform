@@ -450,6 +450,7 @@ public class ShowService {
         if (!cityRepository.existsById(cityId)) {
             throw new NotFoundException("CITY_NOT_FOUND", "City not found");
         }
+        validateDateWithinBookingWindow(targetDate, ZoneId.of("Asia/Kolkata"));
         // Keep reference active check visible to query planner
         if (!movie.isActive()) {
             throw new NotFoundException("MOVIE_NOT_FOUND", "Movie not found");
@@ -600,6 +601,7 @@ public class ShowService {
                 .orElseThrow(() -> new NotFoundException("THEATER_NOT_FOUND", "Theater not found"));
 
         ZoneId theaterZone = ZoneId.of(theater.getTimezone());
+        validateDateWithinBookingWindow(targetDate, theaterZone);
         boolean allowsCancellation = theater.isAllowsCancellation();
 
         String sql = """
@@ -1210,6 +1212,18 @@ public class ShowService {
             return bd.setScale(2, RoundingMode.HALF_UP);
         }
         return new BigDecimal(value.toString()).setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private void validateDateWithinBookingWindow(LocalDate targetDate, ZoneId zone) {
+        int days = Math.max(1, appProperties.booking().effectiveAdvanceBookingDays());
+        LocalDate firstDate = LocalDate.now(clock.withZone(zone));
+        LocalDate lastDate = firstDate.plusDays(days - 1L);
+        if (targetDate.isBefore(firstDate) || targetDate.isAfter(lastDate)) {
+            throw new BadRequestException(
+                    "DATE_OUT_OF_RANGE",
+                    "Selected date must be between " + firstDate + " and " + lastDate
+            );
+        }
     }
 
     private record SeatPriceRow(long showId, long seatId, long screenId, BigDecimal price) {

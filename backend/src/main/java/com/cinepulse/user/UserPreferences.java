@@ -24,6 +24,9 @@ public class UserPreferences {
     @Column(name = "preferred_languages", columnDefinition = "text")
     private String preferredLanguages;
 
+    @Column(name = "ambient_glow_enabled", nullable = false)
+    private boolean ambientGlowEnabled = true;
+
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
@@ -44,6 +47,10 @@ public class UserPreferences {
 
     public String getPreferredLanguages() {
         return preferredLanguages;
+    }
+
+    public boolean isAmbientGlowEnabled() {
+        return ambientGlowEnabled;
     }
 
     public Instant getUpdatedAt() {

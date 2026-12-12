@@ -46,20 +46,30 @@ export function SeatLegend() {
         />
         <span>Booked</span>
       </span>
+      <span className="inline-flex items-center gap-1.5">
+        <span
+          aria-hidden="true"
+          className="h-4 w-4 rounded border-2 border-amber-400 bg-amber-500/15"
+        />
+        <span>Best View</span>
+      </span>
     </div>
   )
 }
 
 export function ScreenCurveIndicator() {
   return (
-    <div className="mx-auto mt-8 flex max-w-lg flex-col items-center">
+    <div
+      data-testid="auditorium-screen-indicator"
+      className="sticky top-0 z-10 mx-auto flex max-w-lg flex-col items-center bg-surface/95 py-2 backdrop-blur-xs"
+    >
       <div
         aria-hidden="true"
-        className="h-5 w-full rounded-t-full bg-gradient-to-b from-crimson/20 to-transparent blur-sm"
+        className="h-4 w-full rounded-t-full bg-gradient-to-b from-crimson/25 to-transparent blur-sm"
       />
       <svg
         viewBox="0 0 360 32"
-        className="h-7 w-full text-crimson drop-shadow-[0_0_10px_var(--color-crimson)]"
+        className="h-7 w-full text-crimson drop-shadow-[0_0_12px_var(--color-crimson)]"
         fill="none"
         aria-hidden="true"
       >
@@ -70,8 +80,8 @@ export function ScreenCurveIndicator() {
           strokeLinecap="round"
         />
       </svg>
-      <p className="text-xs font-medium tracking-wide text-text-secondary">
-        All eyes this way please!
+      <p className="text-[11px] font-bold tracking-[0.18em] text-text-secondary uppercase">
+        SCREEN THIS WAY
       </p>
     </div>
   )
@@ -81,7 +91,9 @@ export interface SeatTierSectionProps {
   tier: SeatTierDto
   seats: SeatLayoutItemDto[]
   selectedIds: ReadonlySet<number>
+  bestViewIds?: ReadonlySet<number>
   onToggleSeat: (seat: SeatLayoutItemDto) => void
+  onHoverSeat?: (seat: SeatLayoutItemDto | null) => void
   disabled?: boolean
 }
 
@@ -89,7 +101,9 @@ export function SeatTierSection({
   tier,
   seats,
   selectedIds,
+  bestViewIds,
   onToggleSeat,
+  onHoverSeat,
   disabled = false,
 }: SeatTierSectionProps) {
   const rowsMap = new Map<string, SeatLayoutItemDto[]>()
@@ -137,7 +151,9 @@ export function SeatTierSection({
                     <SeatButton
                       seat={seat}
                       selected={selectedIds.has(seat.seatId)}
+                      bestView={bestViewIds?.has(seat.seatId)}
                       onToggle={onToggleSeat}
+                      onHover={onHoverSeat}
                       disabled={disabled}
                     />
                   </div>

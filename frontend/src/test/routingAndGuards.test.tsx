@@ -60,7 +60,7 @@ function renderWithMockAuth(
 }
 
 function samplePathFor(pattern: string): string {
-  if (pattern === '/checkout/:bookingId' || pattern === '/payment/:bookingId') {
+  if (pattern === '/checkout/:bookingId' || pattern === '/payment/:bookingId' || pattern === '/grab-a-bite/:bookingId') {
     return pattern.replace(':bookingId', '42')
   }
   return pattern
@@ -82,6 +82,7 @@ const CUSTOMER_EXPECTED_HEADINGS: Record<string, string | RegExp> = {
   '/cinemas': 'Cinemas in Mumbai',
   '/cinemas/:theaterId/shows': 'CinePulse IMAX Lower Parel',
   '/shows/:showId/seats': 'Echoes of Horizon',
+  '/grab-a-bite/:bookingId': 'Grab a Bite',
   '/checkout/:bookingId': 'Booking Summary',
   '/payment/:bookingId': 'Simulated Payment',
   '/bookings': 'Booking History',
@@ -90,6 +91,7 @@ const CUSTOMER_EXPECTED_HEADINGS: Record<string, string | RegExp> = {
   '/bookings/:bookingId/ticket': 'Digital Ticket & Pass',
   '/profile': 'Aarav',
   '/offers': 'Offers Directory',
+  '/events': /Events & Live Entertainment/i,
   '/notifications': 'Notifications',
   '/help': 'Help & Support',
   '/admin/login': 'Admin Login',
@@ -106,19 +108,23 @@ const CUSTOMER_EXPECTED_HEADINGS: Record<string, string | RegExp> = {
   '/admin/payments': /Payment Records/i,
   '/admin/refunds': /Refund Records/i,
   '/admin/tickets/validate': /Digital Ticket Scanner & Desk Verify/,
+  '/admin/kitchen': /Kitchen & Interval Delivery/,
   '/admin/coupons': 'Coupon Management',
   '/admin/reviews': 'Review Moderation',
   '/admin/audit-logs': 'Audit Logs',
   '/admin/reports': /Reports & Analytics/,
   '/admin/notifications': /Notification & WhatsApp Monitor/,
+  '/admin/events': /Events Management/i,
+  '/admin/support': /Support Tickets/i,
+  '/admin/settings': /System Settings/i,
 }
 
 describe('Routing table and guards', () => {
   it('contains unique entries covering all 21 customer paths (24 screens) and all 19 admin modules', () => {
     const paths = ALL_ROUTE_ENTRIES.map((e) => e.path)
     expect(new Set(paths).size).toBe(paths.length)
-    expect(CUSTOMER_ROUTE_TABLE.length).toBe(21)
-    expect(ADMIN_ROUTE_TABLE.length).toBe(19)
+    expect(CUSTOMER_ROUTE_TABLE.length).toBe(23)
+    expect(ADMIN_ROUTE_TABLE.length).toBe(23)
   })
 
   it('renders all 21 customer routes and all 19 admin modules as real pages with zero placeholders, plus NotFound for unknown routes', async () => {
@@ -167,7 +173,7 @@ describe('Routing table and guards', () => {
     )
     expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
     unmount()
-  }, 20000)
+  }, 30000)
 
   it('waits while auth status is loading without premature redirect', () => {
     renderWithMockAuth(['/bookings'], { status: 'loading' })

@@ -16,8 +16,10 @@ import com.cinepulse.common.AuditService;
 import com.cinepulse.common.BadRequestException;
 import com.cinepulse.common.NotFoundException;
 import com.cinepulse.common.PageResponse;
+import com.cinepulse.config.AppProperties;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -58,7 +60,9 @@ public class MovieService {
     private final MovieCastRepository movieCastRepository;
     private final CatalogCacheService cacheService;
     private final AuditService auditService;
+    private final AppProperties appProperties;
 
+    @Autowired
     public MovieService(
             EntityManager entityManager,
             MovieRepository movieRepository,
@@ -70,7 +74,8 @@ public class MovieService {
             MovieFormatRepository movieFormatRepository,
             MovieCastRepository movieCastRepository,
             CatalogCacheService cacheService,
-            AuditService auditService) {
+            AuditService auditService,
+            AppProperties appProperties) {
         this.entityManager = entityManager;
         this.movieRepository = movieRepository;
         this.genreRepository = genreRepository;
@@ -82,6 +87,7 @@ public class MovieService {
         this.movieCastRepository = movieCastRepository;
         this.cacheService = cacheService;
         this.auditService = auditService;
+        this.appProperties = appProperties;
     }
 
     @Transactional(readOnly = true)
@@ -173,6 +179,7 @@ public class MovieService {
                       WHERE sh.movie_id = m.id
                         AND sh.status = 'SCHEDULED'
                         AND sh.start_at > NOW()
+                        AND (sh.start_at AT TIME ZONE t.timezone)::date <= ((NOW() AT TIME ZONE t.timezone)::date + :windowEndOffset)
                         AND t.is_active = TRUE
                         %s
                     ) THEN 'NOW_SHOWING'
@@ -187,6 +194,7 @@ public class MovieService {
 
         Query query = entityManager.createNativeQuery(sql);
         query.setParameter("movieId", movieId);
+        query.setParameter("windowEndOffset", advanceWindowEndOffset());
         if (cityId != null) {
             query.setParameter("cityId", cityId);
         }
@@ -206,12 +214,16 @@ public class MovieService {
                 .map(MovieService::toCastDto)
                 .toList();
 
+        String title = (String) row[1];
+        String normalizedTrailer = CatalogValidation.normalizeYoutubeWatchUrl((String) row[4]);
+        String trailerSearchUrl = CatalogValidation.buildYoutubeSearchUrl(title);
+
         return new MovieDetailDto(
                 ((Number) row[0]).longValue(),
-                (String) row[1],
+                title,
                 (String) row[2],
                 (String) row[3],
-                (String) row[4],
+                normalizedTrailer,
                 (String) row[5],
                 ((Number) row[6]).intValue(),
                 toBigDecimal(row[7]),
@@ -224,7 +236,9 @@ public class MovieService {
                 cast,
                 (String) row[11],
                 row[12] != null ? ((Number) row[12]).longValue() : null,
-                (String) row[13]);
+                (String) row[13],
+                normalizedTrailer,
+                trailerSearchUrl);
     }
 
     @Transactional(readOnly = true)
@@ -411,6 +425,7 @@ public class MovieService {
                         WHERE sh.movie_id = m.id
                           AND sh.status = 'SCHEDULED'
                           AND sh.start_at > NOW()
+                          AND (sh.start_at AT TIME ZONE t.timezone)::date <= ((NOW() AT TIME ZONE t.timezone)::date + :windowEndOffset)
                           AND t.is_active = TRUE
                           %s
                       ) THEN 'NOW_SHOWING'
@@ -418,7 +433,7 @@ public class MovieService {
                         THEN 'COMING_SOON'
                       ELSE 'NO_UPCOMING_SHOWS'
                     END AS derived_status,
-                    m.backdrop_url, m.tmdb_id, m.metadata_source
+                    m.backdrop_url, m.tmdb_id, m.metadata_source, m.trailer_url
                   FROM public.movies m
                   WHERE m.is_active = TRUE
                     %s
@@ -427,7 +442,7 @@ public class MovieService {
 
         String pageSql = baseCte + """
                 SELECT id, title, poster_url, certification, duration_minutes, rating, votes_count,
-                       release_date, derived_status, backdrop_url, tmdb_id, metadata_source,
+                       release_date, derived_status, backdrop_url, tmdb_id, metadata_source, trailer_url,
                        COUNT(*) OVER() AS total_count
                 FROM candidates
                 %s
@@ -437,6 +452,7 @@ public class MovieService {
 
         Query query = entityManager.createNativeQuery(pageSql);
         bindFilterParameters(query, cityId, statusFilter, genreId, languageId, formatId, titlePattern, minRating);
+        query.setParameter("windowEndOffset", advanceWindowEndOffset());
         query.setParameter("limit", size);
         query.setParameter("offset", (long) page * size);
 
@@ -450,6 +466,7 @@ public class MovieService {
                 Query countQuery = entityManager.createNativeQuery(countSql);
                 bindFilterParameters(countQuery, cityId, statusFilter, genreId, languageId, formatId, titlePattern,
                         minRating);
+                countQuery.setParameter("windowEndOffset", advanceWindowEndOffset());
                 totalElements = ((Number) countQuery.getSingleResult()).longValue();
             }
             int totalPages = totalElements == 0 ? 0 : (int) Math.ceil((double) totalElements / size);
@@ -457,7 +474,7 @@ public class MovieService {
             return new PageResponse<>(List.of(), page, size, totalElements, totalPages, last);
         }
 
-        long totalElements = ((Number) rows.getFirst()[12]).longValue();
+        long totalElements = ((Number) rows.getFirst()[13]).longValue();
         int totalPages = (int) Math.ceil((double) totalElements / size);
         boolean last = page >= totalPages - 1;
 
@@ -473,9 +490,11 @@ public class MovieService {
         List<MovieCardDto> content = new ArrayList<>(rows.size());
         for (Object[] row : rows) {
             long id = ((Number) row[0]).longValue();
+            String cardTitle = (String) row[1];
+            String watchUrl = CatalogValidation.normalizeYoutubeWatchUrl((String) row[12]);
             content.add(new MovieCardDto(
                     id,
-                    (String) row[1],
+                    cardTitle,
                     (String) row[2],
                     (String) row[3],
                     ((Number) row[4]).intValue(),
@@ -488,7 +507,9 @@ public class MovieService {
                     genresMap.getOrDefault(id, List.of()),
                     (String) row[9],
                     row[10] != null ? ((Number) row[10]).longValue() : null,
-                    (String) row[11]));
+                    (String) row[11],
+                    watchUrl,
+                    CatalogValidation.buildYoutubeSearchUrl(cardTitle)));
         }
         return new PageResponse<>(content, page, size, totalElements, totalPages, last);
     }
@@ -525,9 +546,14 @@ public class MovieService {
         }
     }
 
+    private int advanceWindowEndOffset() {
+        int days = appProperties != null ? appProperties.booking().effectiveAdvanceBookingDays() : 15;
+        return Math.max(0, days - 1);
+    }
+
     private ValidatedLookups validateLookupsAndUrls(AdminMovieRequest req) {
         String posterUrl = CatalogValidation.validateOptionalHttpUrl(req.posterUrl(), "posterUrl");
-        String trailerUrl = CatalogValidation.validateOptionalHttpUrl(req.trailerUrl(), "trailerUrl");
+        String trailerUrl = CatalogValidation.validateTrailerUrlForAdmin(req.trailerUrl());
 
         Set<Long> genreIds = new LinkedHashSet<>(req.genreIds());
         Set<Long> languageIds = new LinkedHashSet<>(req.languageIds());

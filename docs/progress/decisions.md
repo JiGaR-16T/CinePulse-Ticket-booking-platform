@@ -626,3 +626,28 @@
 3. **D3 (TMDB Real Movie Catalogue):** Movies, posters (`w500`), backdrops (`w1280`), cast photos (`w185`), trailers, Indian certifications, genres, and languages imported from TMDB (`region=IN`) with CDN hot-linking and required TMDB attribution in footer & Help page. Theatres, screens, shows, seats, and prices remain fictional/generated.
 4. **D4 (Schema Additions via `V3__upgrade_program.sql` & `V101__dev_seed_expansion.sql`):** Added `movies.tmdb_id`, `movies.backdrop_url`, `movies.metadata_source`, `movies.metadata_updated_at`, `movie_cast.photo_url`, `user_watchlist`, `user_preferences`, and `device_push_tokens` in `db/migration/common/V3__upgrade_program.sql` with least-privilege `cinepulse_app` grants, and expanded dev seed data in `db/migration/dev/V101__dev_seed_expansion.sql` (without modifying `V1`, `V2`, or `V100`).
 5. **D5 (Secrets Isolation):** TMDB, Meta WhatsApp, Firebase credentials, and owner test phone numbers reside exclusively in git-ignored `infra/secrets/` or environment variables.
+
+
+## Prompt #28 Decisions (Owner-Approved Deviations)
+
+1. **D1 — 15-Day Advance Booking Window:**
+   - Advance booking window is `15` calendar days INCLUDING today (`today` through `today + 14`) measured in the theatre's local timezone (overrides spec Section 4.11's 6–7 days).
+   - Configured via single property `cinepulse.booking.advance-booking-days` (default `15`), exposed to the frontend via `GET /api/v1/config/booking-window` returning `{ days, firstDate, lastDate }`.
+
+2. **D2 — Showtime Density & Deterministic Distribution:**
+   - Each cinema has 2–4 screens with 4–6 shows per screen per day (~10–20 shows per cinema per ordinary day) across Morning (`09:00–11:30`), Afternoon (`12:00–15:30`), Evening (`16:00–19:30`), Night (`20:00–22:30`), and optional Late Night (`23:00–00:45`).
+   - Deterministic offsets by `(theaterId, movieId)` in 5-minute steps (no `random()`), varied formats/languages, and realistic pricing (2D base, 3D/IMAX/4DX surcharges, evening/weekend uplift).
+
+3. **D3 — 10–15 Fictional Cinemas per Popular City:**
+   - Every popular/supported city has 10–15 active fictional cinemas with real city localities, plausible street addresses, 2–4 screens, mixed formats, and `theaters.facilities` (`TEXT[]`). Uniqueness enforced per city by `(city_id, lower(name), lower(area))`. Smaller test cities (e.g., Aurangabad entries) may keep fewer cinemas.
+
+4. **D4 — Validated YouTube Trailer URLs & Search Fallback:**
+   - Never invent YouTube IDs. Valid trailer links (`watch`/`embed`/`shorts` URL or 11-char ID) normalize to `https://www.youtube.com/watch?v=<id>` (`trailerWatchUrl`).
+   - Invalid seed URLs are set to `NULL` and fall back to `trailerSearchUrl` (`https://www.youtube.com/results?search_query=<title> official trailer`). Shared `TrailerButton` opens in a new tab / system browser without calling failing APIs.
+
+5. **D5 — Geometric Seat View (POV) Approximation:**
+   - Computed client-side from a documented auditorium geometry model (`W = 14m`, `screenBottom = 1.5m`, `screenHeight = 6m`, `firstRow = 5m`, `rowPitch = 1.0m`, `floorRake = 0.2m`, `seatPitch = 0.55m`, `eyeHeight = 1.1m`) and clearly labelled `"Approximate view"`. No new DB columns required.
+
+6. **D6–D8 — Additive Migrations, Preserved Features & Demo Density:**
+   - Schema additions go in `V6__prompt28_facilities_and_constraints.sql`, demo data in `V104__prompt28_cinemas_and_shows.sql`.
+   - `cinepulse.demo.density` (`FULL` or `LIGHT`) controls seeded/scheduled show volume while keeping all integrity triggers enabled.

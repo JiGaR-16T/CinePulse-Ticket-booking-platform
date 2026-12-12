@@ -117,7 +117,7 @@ describe('SeatQuantityModal, SeatLayout, Checkout & Coupons (4.12 - 4.15)', () =
     await waitFor(() => {
       expect(screen.getByTestId('loc-echo')).toHaveTextContent('/shows/501/seats?count=3')
     })
-    expect(await screen.findByText('All eyes this way please!')).toBeInTheDocument()
+    expect(await screen.findByText('SCREEN THIS WAY')).toBeInTheDocument()
     view.unmount()
   })
 
@@ -173,7 +173,7 @@ describe('SeatQuantityModal, SeatLayout, Checkout & Coupons (4.12 - 4.15)', () =
     setDesktopViewport(true)
     const view = renderFlow('/shows/501/seats?count=2', true)
 
-    expect(await screen.findByText('All eyes this way please!', {}, { timeout: 4000 })).toBeInTheDocument()
+    expect(await screen.findByText('SCREEN THIS WAY', {}, { timeout: 4000 })).toBeInTheDocument()
     expect(screen.getByText(/PREMIUM — ₹350\.00/)).toBeInTheDocument()
     expect(screen.getByText(/NORMAL — ₹200\.00/)).toBeInTheDocument()
 
@@ -213,7 +213,7 @@ describe('SeatQuantityModal, SeatLayout, Checkout & Coupons (4.12 - 4.15)', () =
 
     fireEvent.click(screen.getByRole('button', { name: 'Accept' }))
     await waitFor(() => {
-      expect(screen.getByTestId('loc-echo')).toHaveTextContent('/checkout/42')
+      expect(screen.getByTestId('loc-echo')).toHaveTextContent('/grab-a-bite/42')
     })
     expect(holdKeys).toHaveLength(2)
     expect(holdKeys[0]).toBe(holdKeys[1])

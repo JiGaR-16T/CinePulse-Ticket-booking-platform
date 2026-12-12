@@ -61,6 +61,12 @@ public class Movie {
     @Column(name = "metadata_updated_at")
     private Instant metadataUpdatedAt;
 
+    @Column(name = "poster_accent_hex", length = 16)
+    private String posterAccentHex;
+
+    @Column(name = "poster_glow_hex", length = 16)
+    private String posterGlowHex;
+
     protected Movie() {
     }
 
@@ -166,6 +172,22 @@ public class Movie {
 
     public Instant getMetadataUpdatedAt() {
         return metadataUpdatedAt;
+    }
+
+    public String getPosterAccentHex() {
+        return posterAccentHex;
+    }
+
+    public void setPosterAccentHex(String posterAccentHex) {
+        this.posterAccentHex = posterAccentHex;
+    }
+
+    public String getPosterGlowHex() {
+        return posterGlowHex;
+    }
+
+    public void setPosterGlowHex(String posterGlowHex) {
+        this.posterGlowHex = posterGlowHex;
     }
 
     public void enrichFromTmdb(

@@ -13,6 +13,24 @@ export interface MyNotificationsQuery {
   size?: number
 }
 
+export interface PushDeviceDto {
+  id: number
+  platform: 'ANDROID' | 'WEB' | string
+  deviceIdentifier: string | null
+  active: boolean
+  createdAt: string | null
+  lastSeenAt: string | null
+  tokenPreview: string
+}
+
+export interface PushTestResponseDto {
+  activeDeviceCount: number
+  sentCount: number
+  failedCount: number
+  firebaseConfigured: boolean
+  message: string
+}
+
 /** Customer notifications API module consumed in CustomerLayout & Prompt #19. */
 export async function getMyNotifications(
   params: MyNotificationsQuery = {},
@@ -42,19 +60,41 @@ export async function markNotificationRead(
   return data
 }
 
+export async function listMyPushDevices(
+  signal?: AbortSignal,
+): Promise<PushDeviceDto[]> {
+  const { data } = await apiClient.get<PushDeviceDto[]>(
+    '/notifications/push-tokens',
+    { signal },
+  )
+  return data
+}
+
 export async function registerPushToken(
   platform: 'ANDROID' | 'WEB',
   token: string,
-): Promise<{ id: number; platform: string; active: boolean; lastSeenAt: string }> {
-  const { data } = await apiClient.post('/notifications/push-tokens', {
+  deviceIdentifier?: string,
+): Promise<PushDeviceDto> {
+  const { data } = await apiClient.post<PushDeviceDto>('/notifications/push-tokens', {
     platform,
     token,
+    deviceIdentifier,
   })
   return data
 }
 
-export async function deletePushToken(token?: string): Promise<void> {
+export async function deletePushToken(
+  token?: string,
+  deviceIdentifier?: string,
+): Promise<void> {
   await apiClient.delete('/notifications/push-tokens', {
-    params: token ? { token } : undefined,
+    params: compactParams({ token, deviceIdentifier }),
   })
+}
+
+export async function sendTestPushNotification(): Promise<PushTestResponseDto> {
+  const { data } = await apiClient.post<PushTestResponseDto>(
+    '/notifications/push-tokens/test',
+  )
+  return data
 }

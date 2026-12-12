@@ -87,7 +87,9 @@ export function computeRemainingSeconds(
   return Math.ceil(remainingMs / 1000)
 }
 
-export const DATE_STRIP_DAYS = 7
+export const DEFAULT_BOOKING_WINDOW_DAYS = 15
+/** @deprecated Use useBookingWindow() / DEFAULT_BOOKING_WINDOW_DAYS instead. */
+export const DATE_STRIP_DAYS = DEFAULT_BOOKING_WINDOW_DAYS
 
 export interface DateStripOption {
   dateIso: string
@@ -95,10 +97,11 @@ export interface DateStripOption {
   dayNum: string
   monthShort: string
   relativeLabel?: 'Today' | 'Tomorrow'
+  isWeekend: boolean
 }
 
 export function buildDateStripOptions(
-  days: number = DATE_STRIP_DAYS,
+  days: number = DEFAULT_BOOKING_WINDOW_DAYS,
   timeZone = 'Asia/Kolkata',
   nowMs: number = Date.now(),
 ): DateStripOption[] {
@@ -124,13 +127,28 @@ export function buildDateStripOptions(
   const out: DateStripOption[] = []
   for (let i = 0; i < days; i += 1) {
     const dt = new Date(nowMs + i * 86_400_000)
+    const dayShort = weekdayFmt.format(dt).toUpperCase()
     out.push({
       dateIso: isoFmt.format(dt),
-      dayShort: weekdayFmt.format(dt).toUpperCase(),
+      dayShort,
       dayNum: dayFmt.format(dt),
       monthShort: monthFmt.format(dt).toUpperCase(),
       relativeLabel: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : undefined,
+      isWeekend: dayShort === 'SAT' || dayShort === 'SUN' || dayShort === 'FRI',
     })
   }
   return out
+}
+
+export function buildBookingWindowDates(
+  firstDateIso: string,
+  days: number,
+  timeZone = 'Asia/Kolkata',
+): DateStripOption[] {
+  const parts = firstDateIso.split('-').map((n) => Number.parseInt(n, 10))
+  if (parts.length !== 3 || parts.some((p) => Number.isNaN(p))) {
+    return buildDateStripOptions(days, timeZone)
+  }
+  const baseUtcMs = Date.UTC(parts[0], parts[1] - 1, parts[2], 6, 0, 0)
+  return buildDateStripOptions(days, timeZone, baseUtcMs)
 }

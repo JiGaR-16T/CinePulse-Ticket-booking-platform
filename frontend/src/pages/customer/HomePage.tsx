@@ -4,7 +4,6 @@ import { filterMovies, getMyBookings } from '../../api'
 import { useAuth } from '../../app/auth-context'
 import { useCity } from '../../app/city-context'
 import { useToast } from '../../app/toast-context'
-import { DemoBadge } from '../../components/common/DemoBadge'
 import { EmptyState } from '../../components/common/EmptyState'
 import { ErrorState } from '../../components/common/ErrorState'
 import { AppIcon } from '../../components/ui/AppIcon'
@@ -13,10 +12,12 @@ import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { Skeleton } from '../../components/ui/Skeleton'
 import { MovieCard } from '../../features/discovery/MovieCard'
+import { EventsAndFnbSection } from '../../features/discovery/EventsAndFnbSection'
 import { MovieGrid, MovieGridSkeleton } from '../../features/discovery/MovieGrid'
 import { PosterImage } from '../../features/discovery/PosterImage'
 import { QuickViewModal } from '../../features/discovery/QuickViewModal'
 import { RatingBadge } from '../../features/discovery/RatingBadge'
+import { TrailerButton } from '../../features/discovery/TrailerButton'
 import { useAsync } from '../../hooks/useAsync'
 import { cn } from '../../lib/classNames'
 import { formatDuration } from '../../lib/format'
@@ -46,6 +47,7 @@ export function HomePage() {
   const { isReminded, toggleReminder } = useReleaseReminders()
 
   const [heroIndex, setHeroIndex] = useState(0)
+  const [heroPaused, setHeroPaused] = useState(false)
   const [holdDismissed, setHoldDismissed] = useState(false)
   const [activeHold, setActiveHold] = useState<BookingSummaryDto | null>(null)
   const [heroQuickViewMovie, setHeroQuickViewMovie] = useState<MovieCardDto | null>(null)
@@ -107,7 +109,7 @@ export function HomePage() {
     { enabled: Boolean(selectedCity) },
   )
 
-  const featuredMovies = data?.nowShowing.content.slice(0, 5) ?? []
+  const featuredMovies = data?.nowShowing.content.slice(0, 7) ?? []
   const trendingMovies = useMemo(
     () => (data?.nowShowing.content ?? []).slice(0, 6),
     [data?.nowShowing.content],
@@ -121,12 +123,12 @@ export function HomePage() {
   )
 
   useEffect(() => {
-    if (featuredMovies.length <= 1) return
+    if (featuredMovies.length <= 1 || heroPaused) return
     const timer = window.setInterval(() => {
       setHeroIndex((prev) => (prev + 1) % featuredMovies.length)
     }, 5500)
     return () => window.clearInterval(timer)
-  }, [featuredMovies.length])
+  }, [featuredMovies.length, heroPaused])
 
   const safeHeroIdx = featuredMovies.length > 0 ? heroIndex % featuredMovies.length : 0
   const activeFeatured = featuredMovies[safeHeroIdx]
@@ -178,13 +180,13 @@ export function HomePage() {
           <AppIcon name="tag" size={14} className="text-crimson" />
           <span>Offers</span>
         </Link>
-        <a
-          href="#demo-events"
+        <Link
+          to="/events"
           className="inline-flex shrink-0 items-center gap-2 rounded-full border border-border bg-surface px-4 py-2 text-xs font-semibold text-text-primary shadow-xs transition-colors hover:border-crimson/40 hover:text-crimson"
         >
           <AppIcon name="partyPopper" size={14} className="text-crimson" />
           <span>Events</span>
-        </a>
+        </Link>
         <a
           href="#demo-fnb"
           className="inline-flex shrink-0 items-center gap-2 rounded-full border border-border bg-surface px-4 py-2 text-xs font-semibold text-text-primary shadow-xs transition-colors hover:border-crimson/40 hover:text-crimson"
@@ -236,68 +238,64 @@ export function HomePage() {
         </section>
       )}
 
-      {/* Cinematic Midnight Hero Carousel */}
-      <section aria-label="Featured releases">
+      {/* Atmospheric Cinematic Hero Carousel (Reference-Inspired Dark + Gold CTA + Poster Strip) */}
+      <section
+        aria-label="Featured releases"
+        onMouseEnter={() => setHeroPaused(true)}
+        onMouseLeave={() => setHeroPaused(false)}
+        onFocusCapture={() => setHeroPaused(true)}
+        onBlurCapture={() => setHeroPaused(false)}
+      >
         {loading ? (
-          <Skeleton className="h-72 w-full rounded-3xl" />
+          <Skeleton className="h-96 w-full rounded-3xl" />
         ) : activeFeatured ? (
-          <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-slate-header text-text-inverse shadow-[var(--shadow-floating)]">
+          <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-[#06070B] text-white shadow-[var(--shadow-floating)]">
             {(activeFeatured.backdropUrl || activeFeatured.posterUrl) && (
               <img
                 src={activeFeatured.backdropUrl || activeFeatured.posterUrl || undefined}
                 alt=""
                 aria-hidden="true"
                 className={cn(
-                  'pointer-events-none absolute inset-0 h-full w-full object-cover opacity-35',
-                  !activeFeatured.backdropUrl && 'scale-110 blur-xl',
+                  'pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-55 transition-opacity duration-500',
+                  !activeFeatured.backdropUrl && 'scale-110 blur-xl opacity-40',
                 )}
               />
             )}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 bg-gradient-to-r from-slate-header via-slate-header/90 to-slate-header/45"
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-header via-transparent to-transparent"
-            />
+            <div aria-hidden="true" className="cp-hero-vignette pointer-events-none absolute inset-0" />
 
-            <div className="relative z-10 flex flex-col gap-6 p-6 md:flex-row md:items-center md:justify-between md:p-10">
-              <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
-                <PosterImage
-                  src={activeFeatured.posterUrl}
-                  title={activeFeatured.title}
-                  aspect="poster"
-                  isDemo={activeFeatured.metadataSource === 'DEMO'}
-                  className="hidden h-52 w-36 shrink-0 rounded-2xl shadow-2xl ring-1 ring-white/15 sm:block"
-                />
-                <div className="max-w-xl space-y-3">
+            <div className="relative z-10 flex flex-col gap-8 p-6 md:p-10 lg:p-12">
+              <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end">
+                <div className="max-w-2xl space-y-4">
                   <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant="crimson">Now Showing in {selectedCity.name}</Badge>
+                    <span className="inline-flex items-center rounded-md bg-[var(--color-gold)] px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-[var(--color-gold-text,#0A0B10)]">
+                      Now Showing · {selectedCity.name}
+                    </span>
                     {activeFeatured.certification && (
-                      <Badge variant="neutral">{activeFeatured.certification}</Badge>
+                      <Badge variant="neutral" className="border-white/20 bg-white/10 text-white">
+                        {activeFeatured.certification}
+                      </Badge>
                     )}
-                    {activeFeatured.formats.slice(0, 2).map((fmt) => (
-                      <Badge key={fmt} variant="info">
+                    {activeFeatured.formats.slice(0, 3).map((fmt) => (
+                      <Badge key={fmt} variant="info" className="border-white/15 bg-white/10 text-white/90">
                         {fmt}
                       </Badge>
                     ))}
                   </div>
 
-                  <h1 className="font-display text-2xl font-extrabold tracking-tight md:text-4xl">
+                  <h1 className="font-display text-3xl font-extrabold tracking-tight text-white sm:text-4xl lg:text-5xl">
                     {activeFeatured.title}
                   </h1>
 
-                  <div className="flex flex-wrap items-center gap-3 text-sm text-text-inverse/85">
+                  <div className="flex flex-wrap items-center gap-3 text-sm text-white/85">
                     <RatingBadge rating={activeFeatured.rating} votesCount={activeFeatured.votesCount} />
-                    <span>{formatDuration(activeFeatured.durationMinutes)}</span>
+                    <span>· {formatDuration(activeFeatured.durationMinutes)}</span>
                     {activeFeatured.genres.length > 0 && (
                       <span>· {activeFeatured.genres.slice(0, 3).join(', ')}</span>
                     )}
                   </div>
 
                   {activeFeatured.languages.length > 0 && (
-                    <p className="text-xs text-text-inverse/75">
+                    <p className="text-xs text-white/75">
                       Available in {activeFeatured.languages.join(' · ')}
                     </p>
                   )}
@@ -305,61 +303,106 @@ export function HomePage() {
                   <div className="flex flex-wrap items-center gap-3 pt-1">
                     <Link
                       to={`/movies/${activeFeatured.id}`}
-                      className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-crimson px-6 py-2.5 text-sm font-semibold text-text-inverse shadow-lg transition-colors hover:bg-crimson-hover"
+                      className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--color-gold)] px-6 py-2.5 text-sm font-bold text-[var(--color-gold-text,#0A0B10)] shadow-lg transition-transform hover:scale-[1.02] hover:bg-[var(--color-gold-hover,#E0B214)]"
                     >
                       <AppIcon name="ticket" size={16} />
                       <span>Book Now</span>
                     </Link>
+                    <TrailerButton
+                      movieTitle={activeFeatured.title}
+                      trailerWatchUrl={activeFeatured.trailerWatchUrl}
+                      trailerSearchUrl={activeFeatured.trailerSearchUrl}
+                      variant="ghost"
+                      className="min-h-11 rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur-md hover:bg-white/20"
+                    />
                     <button
                       type="button"
                       onClick={() => setHeroQuickViewMovie(activeFeatured)}
-                      className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-semibold text-text-inverse backdrop-blur-md transition-colors hover:bg-white/20"
+                      className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/20 bg-black/30 px-4 py-2.5 text-sm font-semibold text-white/90 backdrop-blur-md transition-colors hover:bg-white/15"
                     >
                       <AppIcon name="eye" size={16} />
                       <span>Quick View</span>
                     </button>
                   </div>
                 </div>
+
+                {featuredMovies.length > 1 && (
+                  <div className="flex items-center gap-2.5 self-start md:self-end">
+                    <button
+                      type="button"
+                      aria-label="Previous featured movie"
+                      onClick={() =>
+                        setHeroIndex(
+                          (prev) => (prev - 1 + featuredMovies.length) % featuredMovies.length,
+                        )
+                      }
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/25 bg-black/45 text-sm font-bold text-white backdrop-blur-xs hover:bg-white/20"
+                    >
+                      ‹
+                    </button>
+                    <div className="flex items-center gap-1.5">
+                      {featuredMovies.map((item, idx) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          aria-label={`Slide ${idx + 1}: ${item.title}`}
+                          aria-pressed={idx === safeHeroIdx}
+                          onClick={() => setHeroIndex(idx)}
+                          className={`h-2 rounded-full transition-all ${
+                            idx === safeHeroIdx
+                              ? 'w-6 bg-[var(--color-gold)]'
+                              : 'w-2 bg-white/40 hover:bg-white/75'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      aria-label="Next featured movie"
+                      onClick={() =>
+                        setHeroIndex((prev) => (prev + 1) % featuredMovies.length)
+                      }
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/25 bg-black/45 text-sm font-bold text-white backdrop-blur-xs hover:bg-white/20"
+                    >
+                      ›
+                    </button>
+                  </div>
+                )}
               </div>
 
+              {/* Overlapping Horizontal Poster Strip (Reference-Inspired Active Poster Highlight) */}
               {featuredMovies.length > 1 && (
-                <div className="flex items-center gap-2.5 self-end md:self-end">
-                  <button
-                    type="button"
-                    aria-label="Previous featured movie"
-                    onClick={() =>
-                      setHeroIndex(
-                        (prev) => (prev - 1 + featuredMovies.length) % featuredMovies.length,
-                      )
-                    }
-                    className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/20 bg-slate-hover/80 text-sm font-bold text-text-inverse backdrop-blur-xs hover:bg-slate-hover"
-                  >
-                    ‹
-                  </button>
-                  <div className="flex items-center gap-1.5">
-                    {featuredMovies.map((item, idx) => (
+                <div
+                  role="region"
+                  aria-label="Featured movies strip"
+                  className="no-scrollbar flex items-end gap-3 overflow-x-auto pb-1 pt-3"
+                >
+                  {featuredMovies.map((item, idx) => {
+                    const isSelected = idx === safeHeroIdx
+                    return (
                       <button
                         key={item.id}
                         type="button"
-                        aria-label={`Slide ${idx + 1}: ${item.title}`}
-                        aria-pressed={idx === safeHeroIdx}
                         onClick={() => setHeroIndex(idx)}
-                        className={`h-2.5 rounded-full transition-all ${
-                          idx === safeHeroIdx ? 'w-6 bg-crimson' : 'w-2.5 bg-white/40 hover:bg-white/70'
-                        }`}
-                      />
-                    ))}
-                  </div>
-                  <button
-                    type="button"
-                    aria-label="Next featured movie"
-                    onClick={() =>
-                      setHeroIndex((prev) => (prev + 1) % featuredMovies.length)
-                    }
-                    className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/20 bg-slate-hover/80 text-sm font-bold text-text-inverse backdrop-blur-xs hover:bg-slate-hover"
-                  >
-                    ›
-                  </button>
+                        aria-label={`Preview ${item.title}`}
+                        aria-current={isSelected ? 'true' : undefined}
+                        className={cn(
+                          'group relative shrink-0 overflow-hidden rounded-xl transition-all duration-200 focus-visible:outline-none',
+                          isSelected
+                            ? 'h-36 w-24 -translate-y-1.5 ring-2 ring-[var(--color-gold)] shadow-2xl sm:h-44 sm:w-28'
+                            : 'h-28 w-20 opacity-65 hover:opacity-95 sm:h-36 sm:w-24',
+                        )}
+                      >
+                        <PosterImage
+                          src={item.posterUrl}
+                          title={item.title}
+                          aspect="poster"
+                          isDemo={item.metadataSource === 'DEMO'}
+                          className="h-full w-full"
+                        />
+                      </button>
+                    )
+                  })}
                 </div>
               )}
             </div>
@@ -606,81 +649,8 @@ export function HomePage() {
         </Card>
       </section>
 
-      {/* Demo Multi-Vertical Previews (Rule 6: Clearly Labelled Demo Data / Coming Soon) */}
-      <section id="demo-events" aria-label="Live events preview" className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <h2 className="font-display text-xl font-bold text-text-primary">
-              Live Events &amp; Experiences
-            </h2>
-            <DemoBadge kind="demo" />
-            <DemoBadge kind="coming-soon" />
-          </div>
-        </div>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          {[
-            {
-              title: 'Indie Acoustic Nights',
-              meta: `Music · ${selectedCity.name} Amphitheatre`,
-              price: 'Demo preview',
-            },
-            {
-              title: 'Stand-up Comedy Showcase',
-              meta: `Comedy · ${selectedCity.name} Studio`,
-              price: 'Demo preview',
-            },
-            {
-              title: 'Stage Theatre Festival',
-              meta: `Plays · ${selectedCity.name} Playhouse`,
-              price: 'Demo preview',
-            },
-          ].map((ev) => (
-            <Card key={ev.title} className="flex flex-col justify-between gap-3">
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-crimson-soft text-crimson">
-                    <AppIcon name="partyPopper" size={16} />
-                  </span>
-                  <DemoBadge kind="coming-soon" />
-                </div>
-                <h3 className="text-sm font-bold text-text-primary">{ev.title}</h3>
-                <p className="text-xs text-text-secondary">{ev.meta}</p>
-              </div>
-              <p className="text-xs font-medium text-text-muted">{ev.price}</p>
-            </Card>
-          ))}
-        </div>
-      </section>
-
-      <section id="demo-fnb" aria-label="Cinema food and beverages preview">
-        <Card className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
-          <div className="flex items-start gap-3">
-            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-crimson-soft text-crimson">
-              <AppIcon name="utensils" size={18} />
-            </span>
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-base font-bold text-text-primary">
-                  Cinema Food &amp; Beverages Pre-Order
-                </h2>
-                <DemoBadge kind="demo" />
-                <DemoBadge kind="coming-soon" />
-              </div>
-              <p className="mt-1 text-xs text-text-secondary">
-                Popcorn, gourmet nachos, and beverage combos pre-order at partner theatres is
-                planned for a future release.
-              </p>
-            </div>
-          </div>
-          <Link
-            to="/cinemas"
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-border-strong bg-surface px-4 py-2 text-xs font-semibold text-text-primary hover:bg-surface-subtle"
-          >
-            <span>Explore Partner Theatres</span>
-            <AppIcon name="chevronRight" size={14} />
-          </Link>
-        </Card>
-      </section>
+      {/* Stand-up Comedy, Live Concerts & Food & Beverages */}
+      <EventsAndFnbSection cityName={selectedCity.name} />
 
       <QuickViewModal
         movie={heroQuickViewMovie}

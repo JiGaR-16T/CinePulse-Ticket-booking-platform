@@ -46,6 +46,8 @@ export interface MovieCardDto {
   backdropUrl?: string | null
   tmdbId?: number | null
   metadataSource?: string | null
+  trailerWatchUrl?: string | null
+  trailerSearchUrl?: string | null
 }
 
 export interface MovieCastDto {
@@ -76,6 +78,8 @@ export interface MovieDetailDto {
   backdropUrl?: string | null
   tmdbId?: number | null
   metadataSource?: string | null
+  trailerWatchUrl?: string | null
+  trailerSearchUrl?: string | null
 }
 
 export interface TmdbStatusDto {
@@ -162,6 +166,14 @@ export interface TheaterSummaryDto {
   screenCount: number
   soundTypes: string[]
   supportedFormats: string[]
+  facilities?: string[]
+  showsTodayCount?: number
+}
+
+export interface BookingWindowDto {
+  days: number
+  firstDate: string
+  lastDate: string
 }
 
 export interface CityRequest {

@@ -42,6 +42,14 @@ export interface MarkReadResponse {
   inAppRead: boolean
 }
 
+export interface PushTestResponse {
+  activeDeviceCount: number
+  sentCount: number
+  failedCount: number
+  firebaseConfigured: boolean
+  message: string
+}
+
 export interface AdminConfigSummary {
   whatsappMode: string
   paymentMode: string

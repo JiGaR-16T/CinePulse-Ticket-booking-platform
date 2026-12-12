@@ -26,11 +26,17 @@ public class DevicePushToken {
     @Column(name = "token", nullable = false, columnDefinition = "text", unique = true)
     private String token;
 
+    @Column(name = "device_identifier", length = 128)
+    private String deviceIdentifier;
+
     @Column(name = "is_active", nullable = false)
     private boolean active = true;
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
+
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt;
 
     @Column(name = "last_seen_at", nullable = false)
     private Instant lastSeenAt;
@@ -64,5 +70,13 @@ public class DevicePushToken {
 
     public Instant getLastSeenAt() {
         return lastSeenAt;
+    }
+
+    public String getDeviceIdentifier() {
+        return deviceIdentifier;
+    }
+
+    public Instant getUpdatedAt() {
+        return updatedAt;
     }
 }

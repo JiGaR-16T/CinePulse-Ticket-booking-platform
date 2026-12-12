@@ -68,6 +68,7 @@ cinepulse:
   firebase:
     enabled: ${FIREBASE_ENABLED:false}
     credentials-file: ${FIREBASE_CREDENTIALS_FILE:}
+    credentials-base64: ${FIREBASE_CREDENTIALS_BASE64:}
   payment:
     mode: ${PAYMENT_MODE:MOCK}
   whatsapp:

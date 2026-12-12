@@ -1,4 +1,5 @@
 import type {
+  BookingWindowDto,
   CityDto,
   FormatDto,
   GenreDto,
@@ -26,6 +27,11 @@ export interface FilterMoviesParams {
 }
 
 /** Public catalog API module consumed by CitySelectorModal and Prompts #18-#19. */
+export async function getBookingWindow(signal?: AbortSignal): Promise<BookingWindowDto> {
+  const { data } = await apiClient.get<BookingWindowDto>('/config/booking-window', { signal })
+  return data
+}
+
 export async function getCities(search?: string): Promise<CityDto[]> {
   const { data } = await apiClient.get<CityDto[]>('/cities', {
     params: compactParams({ search }),

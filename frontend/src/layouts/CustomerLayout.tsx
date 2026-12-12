@@ -273,6 +273,9 @@ export function CustomerLayout() {
                 <NavLink to="/offers" className={desktopNavLinkClass}>
                   Offers
                 </NavLink>
+                <NavLink to="/events" className={desktopNavLinkClass}>
+                  Events
+                </NavLink>
                 <NavLink to="/bookings" className={desktopNavLinkClass}>
                   My Bookings
                 </NavLink>

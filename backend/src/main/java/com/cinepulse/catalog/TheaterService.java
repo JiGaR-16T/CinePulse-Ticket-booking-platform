@@ -71,7 +71,17 @@ public class TheaterService {
                   t.allows_cancellation,
                   COUNT(DISTINCT sc.id) AS screen_count,
                   COALESCE(STRING_AGG(DISTINCT sc.sound_type, chr(31)) FILTER (WHERE sc.sound_type IS NOT NULL AND BTRIM(sc.sound_type) <> ''), '') AS sound_types,
-                  COALESCE(STRING_AGG(DISTINCT f.code, chr(31)) FILTER (WHERE f.code IS NOT NULL), '') AS supported_formats
+                  COALESCE(STRING_AGG(DISTINCT f.code, chr(31)) FILTER (WHERE f.code IS NOT NULL), '') AS supported_formats,
+                  COALESCE(array_to_string(t.facilities, chr(31)), '') AS facilities_str,
+                  COALESCE((
+                    SELECT COUNT(*)
+                    FROM public.shows sh
+                    INNER JOIN public.screens sc2 ON sc2.id = sh.screen_id
+                    WHERE sc2.theater_id = t.id
+                      AND sh.status = 'SCHEDULED'
+                      AND sh.start_at > NOW()
+                      AND (sh.start_at AT TIME ZONE t.timezone)::date = (NOW() AT TIME ZONE t.timezone)::date
+                  ), 0) AS shows_today_count
                 FROM public.theaters t
                 LEFT JOIN public.screens sc ON sc.theater_id = t.id
                 LEFT JOIN public.screen_formats sf ON sf.screen_id = sc.id
@@ -79,9 +89,9 @@ public class TheaterService {
                 WHERE t.city_id = :cityId
                   AND t.is_active = TRUE
                   %s
-                GROUP BY t.id, t.name, t.area, t.address, t.timezone, t.allows_cancellation
+                GROUP BY t.id, t.name, t.area, t.address, t.timezone, t.allows_cancellation, t.facilities
                 ORDER BY t.name ASC, t.id ASC
-                LIMIT 200
+                LIMIT 50
                 """.formatted(searchClause);
 
         Query query = entityManager.createNativeQuery(sql);
@@ -103,7 +113,9 @@ public class TheaterService {
                     Boolean.TRUE.equals(row[5]),
                     ((Number) row[6]).longValue(),
                     splitSorted((String) row[7]),
-                    splitSorted((String) row[8])
+                    splitSorted((String) row[8]),
+                    splitSorted((String) row[9]),
+                    ((Number) row[10]).longValue()
             ));
         }
         return result;
@@ -227,7 +239,8 @@ public class TheaterService {
                 t.getTimezone(),
                 t.getLogoUrl(),
                 t.isAllowsCancellation(),
-                t.isActive()
+                t.isActive(),
+                t.getFacilities()
         );
     }
 }

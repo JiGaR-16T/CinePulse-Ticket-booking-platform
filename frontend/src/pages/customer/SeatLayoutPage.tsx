@@ -16,6 +16,7 @@ import {
   SeatLegend,
   SeatTierSection,
 } from '../../features/booking/SeatCanvas'
+import { SeatPovPreview } from '../../features/booking/SeatPovPreview'
 import { VenueTermsModal } from '../../features/booking/VenueTermsModal'
 import { startSeatSelection } from '../../features/showtimes/seatSelection'
 import { formatShowDateAndTime } from '../../lib/date'
@@ -108,6 +109,22 @@ export function SeatLayoutPage() {
   const [termsOpen, setTermsOpen] = useState(false)
   const [reserving, setReserving] = useState(false)
   const [siblingShows, setSiblingShows] = useState<PublicShowSummaryDto[]>([])
+  const [previewSeat, setPreviewSeat] = useState<SeatLayoutItemDto | null>(null)
+  const footerRef = useRef<HTMLDivElement | null>(null)
+  const [footerHeight, setFooterHeight] = useState(96)
+
+  useEffect(() => {
+    const el = footerRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const update = () => {
+      const h = el.getBoundingClientRect().height
+      if (h > 0) setFooterHeight(Math.ceil(h))
+    }
+    update()
+    const obs = new ResizeObserver(update)
+    obs.observe(el)
+    return () => obs.disconnect()
+  }, [selectedIds.length])
 
   const selectedIdsRef = useRef<number[]>([])
   useEffect(() => {
@@ -391,7 +408,7 @@ export function SeatLayoutPage() {
       clearActionIdempotencyKey(intentId)
       clearGuestSeatSelection()
       setTermsOpen(false)
-      navigate(`/checkout/${hold.bookingId}`)
+      navigate(`/grab-a-bite/${hold.bookingId}`)
     } catch (err) {
       const apiErr = isApiError(err) ? err : normalizeApiError(err)
       if (apiErr.status === 409) {
@@ -471,7 +488,10 @@ export function SeatLayoutPage() {
   }
 
   return (
-    <div className="space-y-5 pb-24">
+    <div
+      className="space-y-5"
+      style={{ paddingBottom: `${footerHeight + 24}px` }}
+    >
       <BookingStepper currentStep="seats" />
       {/* SeatHeaderBar */}
       <div className="rounded-2xl bg-slate-header p-5 text-text-inverse shadow-sm">
@@ -598,35 +618,102 @@ export function SeatLayoutPage() {
 
       <SeatLegend />
 
-      {/* Scrollable Seat Canvas Viewport */}
-      <Card className="mx-auto max-w-4xl overflow-hidden p-4 sm:p-6">
-        <div className="overflow-x-auto pb-2" tabIndex={0} aria-label="Auditorium seat map">
-          <div
-            className="min-w-fit space-y-6 transition-transform origin-top-left"
-            style={{ transform: zoom === 1 ? undefined : `scale(${zoom})` }}
-          >
-            {layout.tiers.map((tier) => {
-              const tierSeats = seatsByCategory.get(tier.categoryId) ?? []
-              if (tierSeats.length === 0) return null
-              return (
-                <SeatTierSection
-                  key={tier.categoryId}
-                  tier={tier}
-                  seats={tierSeats}
-                  selectedIds={selectedSet}
-                  onToggleSeat={handleToggleSeat}
-                  disabled={reserving}
-                />
-              )
-            })}
-          </div>
-        </div>
+      {(() => {
+        const allSeats = layout.seats
+        const rowsOrder = Array.from(new Set(allSeats.map((s) => s.row)))
+        const maxColumn = allSeats.reduce((m, s) => Math.max(m, s.column), 1)
+        const midRowStart = Math.floor(rowsOrder.length * 0.3)
+        const midRowEnd = Math.ceil(rowsOrder.length * 0.7)
+        const bestRows = new Set(rowsOrder.slice(midRowStart, Math.max(midRowStart + 1, midRowEnd)))
+        const minCol = Math.ceil(maxColumn * 0.25)
+        const maxCol = Math.floor(maxColumn * 0.75)
+        const bestViewIds = new Set(
+          allSeats
+            .filter((s) => bestRows.has(s.row) && s.column >= minCol && s.column <= maxCol)
+            .map((s) => s.seatId),
+        )
+        const activePreviewSeat =
+          previewSeat ??
+          (selectedSeats.length > 0 ? selectedSeats[selectedSeats.length - 1] : null)
+        return (
+          <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-6">
+            <div className="space-y-4">
+              <Card className="overflow-hidden p-4 sm:p-6">
+                <ScreenCurveIndicator />
 
-        <ScreenCurveIndicator />
-      </Card>
+                {/* Tablet (768-1023px): Seat View directly under screen indicator */}
+                <div className="mt-3 hidden md:block lg:hidden">
+                  <SeatPovPreview
+                    seat={activePreviewSeat}
+                    selectedSeats={selectedSeats}
+                    onSelectPreviewSeat={setPreviewSeat}
+                    rowsOrder={rowsOrder}
+                    maxColumn={maxColumn}
+                    compact
+                  />
+                </div>
+
+                <div className="mt-4 overflow-x-auto pb-2" tabIndex={0} aria-label="Auditorium seat map">
+                  <div
+                    className="min-w-fit space-y-6 transition-transform origin-top-left"
+                    style={{ transform: zoom === 1 ? undefined : `scale(${zoom})` }}
+                  >
+                    {layout.tiers.map((tier) => {
+                      const tierSeats = seatsByCategory.get(tier.categoryId) ?? []
+                      if (tierSeats.length === 0) return null
+                      return (
+                        <SeatTierSection
+                          key={tier.categoryId}
+                          tier={tier}
+                          seats={tierSeats}
+                          selectedIds={selectedSet}
+                          bestViewIds={bestViewIds}
+                          onToggleSeat={(s) => {
+                            setPreviewSeat(s)
+                            handleToggleSeat(s)
+                          }}
+                          onHoverSeat={setPreviewSeat}
+                          disabled={reserving}
+                        />
+                      )
+                    })}
+                  </div>
+                </div>
+              </Card>
+
+              {/* Mobile (<768px): Compact expandable Seat View card above footer */}
+              <div className="md:hidden">
+                <SeatPovPreview
+                  seat={activePreviewSeat}
+                  selectedSeats={selectedSeats}
+                  onSelectPreviewSeat={setPreviewSeat}
+                  rowsOrder={rowsOrder}
+                  maxColumn={maxColumn}
+                  compact
+                />
+              </div>
+            </div>
+
+            {/* Desktop (>=1024px): Sticky side panel next to seat grid */}
+            <div className="hidden lg:sticky lg:top-20 lg:block">
+              <SeatPovPreview
+                seat={activePreviewSeat}
+                selectedSeats={selectedSeats}
+                onSelectPreviewSeat={setPreviewSeat}
+                rowsOrder={rowsOrder}
+                maxColumn={maxColumn}
+              />
+            </div>
+          </div>
+        )
+      })()}
 
       {/* CheckoutStickyFooter */}
-      <div className="fixed right-0 bottom-0 left-0 z-30 border-t border-border bg-surface/95 px-4 py-3 shadow-lg backdrop-blur">
+      <div
+        ref={footerRef}
+        data-testid="seat-checkout-footer"
+        className="fixed right-0 bottom-0 left-0 z-30 border-t border-border bg-surface/95 px-4 py-3 shadow-lg backdrop-blur"
+      >
         <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3">
           <div>
             {selectedSeats.length > 0 ? (

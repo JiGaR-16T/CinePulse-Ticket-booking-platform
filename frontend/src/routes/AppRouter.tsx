@@ -20,6 +20,7 @@ const LazyCinemasPage = lazy(() => import('../pages/customer/CinemasPage'))
 const LazyCinemaShowsPage = lazy(() => import('../pages/customer/CinemaShowsPage'))
 const LazyShowtimesPage = lazy(() => import('../pages/customer/ShowtimesPage'))
 const LazySeatLayoutPage = lazy(() => import('../pages/customer/SeatLayoutPage'))
+const LazyGrabABitePage = lazy(() => import('../pages/customer/GrabABitePage'))
 const LazyCheckoutPage = lazy(() => import('../pages/customer/CheckoutPage'))
 const LazyPaymentPage = lazy(() => import('../pages/customer/PaymentPage'))
 const LazyBookingConfirmationPage = lazy(
@@ -34,6 +35,7 @@ const LazyBookingDetailPage = lazy(
 )
 const LazyProfilePage = lazy(() => import('../pages/customer/ProfilePage'))
 const LazyOffersPage = lazy(() => import('../pages/customer/OffersPage'))
+const LazyEventsPage = lazy(() => import('../pages/customer/EventsPage'))
 const LazyNotificationsPage = lazy(
   () => import('../pages/customer/NotificationsPage'),
 )
@@ -55,6 +57,7 @@ const LazyAdminRefundsPage = lazy(() => import('../pages/admin/AdminRefundsPage'
 const LazyAdminTicketScannerPage = lazy(
   () => import('../pages/admin/AdminTicketScannerPage'),
 )
+const LazyAdminKitchenPage = lazy(() => import('../pages/admin/AdminKitchenPage'))
 const LazyAdminCouponsPage = lazy(() => import('../pages/admin/AdminCouponsPage'))
 const LazyAdminReviewsPage = lazy(() => import('../pages/admin/AdminReviewsPage'))
 const LazyAdminAuditLogsPage = lazy(() => import('../pages/admin/AdminAuditLogsPage'))
@@ -62,6 +65,9 @@ const LazyAdminReportsPage = lazy(() => import('../pages/admin/AdminReportsPage'
 const LazyAdminNotificationsPage = lazy(
   () => import('../pages/admin/AdminNotificationsPage'),
 )
+const LazyAdminEventsPage = lazy(() => import('../pages/admin/AdminEventsPage'))
+const LazyAdminSupportPage = lazy(() => import('../pages/admin/AdminSupportPage'))
+const LazyAdminSettingsPage = lazy(() => import('../pages/admin/AdminSettingsPage'))
 
 function PageSuspenseFallback() {
   return (
@@ -107,6 +113,9 @@ function renderCustomerEntry(entry: RouteEntry) {
     case '/shows/:showId/seats':
       content = <LazySeatLayoutPage />
       break
+    case '/grab-a-bite/:bookingId':
+      content = <LazyGrabABitePage />
+      break
     case '/checkout/:bookingId':
       content = <LazyCheckoutPage />
       break
@@ -130,6 +139,9 @@ function renderCustomerEntry(entry: RouteEntry) {
       break
     case '/offers':
       content = <LazyOffersPage />
+      break
+    case '/events':
+      content = <LazyEventsPage />
       break
     case '/notifications':
       content = <LazyNotificationsPage />
@@ -190,6 +202,9 @@ function renderAdminEntry(entry: RouteEntry) {
     case '/admin/tickets/validate':
       content = <LazyAdminTicketScannerPage />
       break
+    case '/admin/kitchen':
+      content = <LazyAdminKitchenPage />
+      break
     case '/admin/coupons':
       content = <LazyAdminCouponsPage />
       break
@@ -204,6 +219,15 @@ function renderAdminEntry(entry: RouteEntry) {
       break
     case '/admin/notifications':
       content = <LazyAdminNotificationsPage />
+      break
+    case '/admin/events':
+      content = <LazyAdminEventsPage />
+      break
+    case '/admin/support':
+      content = <LazyAdminSupportPage />
+      break
+    case '/admin/settings':
+      content = <LazyAdminSettingsPage />
       break
     default:
       content = <LazyNotFoundPage />

@@ -11,6 +11,19 @@ import { cn } from '../../lib/classNames'
 import type { MovieCardDto, TheaterSummaryDto } from '../../types'
 import { PosterImage } from './PosterImage'
 
+const RECENT_SEARCHES_KEY = 'cinepulse.recentSearches'
+
+function loadRecentSearches(): string[] {
+  try {
+    const raw = window.localStorage.getItem(RECENT_SEARCHES_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string').slice(0, 6) : []
+  } catch {
+    return []
+  }
+}
+
 export interface GlobalSearchOverlayProps {
   open: boolean
   onClose: () => void
@@ -33,6 +46,7 @@ export function GlobalSearchOverlay({ open, onClose }: GlobalSearchOverlayProps)
   const [loading, setLoading] = useState(false)
   const [hasError, setHasError] = useState(false)
   const [activeIndex, setActiveIndex] = useState(-1)
+  const [recentSearches, setRecentSearches] = useState<string[]>(() => loadRecentSearches())
 
   const canSearch = debouncedQuery.length >= 2
 
@@ -132,6 +146,15 @@ export function GlobalSearchOverlay({ open, onClose }: GlobalSearchOverlayProps)
 
   const handleSubmitAll = () => {
     const trimmed = query.trim().slice(0, 100)
+    if (trimmed.length >= 2) {
+      const next = [trimmed, ...recentSearches.filter((q) => q.toLowerCase() !== trimmed.toLowerCase())].slice(0, 6)
+      setRecentSearches(next)
+      try {
+        window.localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(next))
+      } catch {
+        // Ignore storage errors
+      }
+    }
     onClose()
     if (trimmed.length > 0) {
       navigate(`/movies?title=${encodeURIComponent(trimmed)}`)
@@ -228,6 +251,43 @@ export function GlobalSearchOverlay({ open, onClose }: GlobalSearchOverlayProps)
           <p role="alert" className="rounded-lg bg-warning-bg px-3 py-2 text-xs text-warning">
             Search temporarily unavailable — press Enter to retry on Movies page
           </p>
+        )}
+
+        {!canSearch && recentSearches.length > 0 && (
+          <section aria-label="Recent searches" className="space-y-2">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-bold tracking-wide text-text-secondary uppercase">
+                Recent Searches
+              </h3>
+              <button
+                type="button"
+                onClick={() => {
+                  setRecentSearches([])
+                  try {
+                    window.localStorage.removeItem(RECENT_SEARCHES_KEY)
+                  } catch {
+                    // Ignore storage errors
+                  }
+                }}
+                className="text-[11px] font-semibold text-text-muted hover:text-crimson"
+              >
+                Clear all
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {recentSearches.map((term) => (
+                <button
+                  key={term}
+                  type="button"
+                  onClick={() => setQuery(term)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-subtle px-3 py-1 text-xs font-medium text-text-primary hover:border-crimson/40 hover:text-crimson"
+                >
+                  <AppIcon name="clock" size={12} className="text-text-muted" />
+                  <span>{term}</span>
+                </button>
+              ))}
+            </div>
+          </section>
         )}
 
         {!canSearch && trending.length > 0 && (

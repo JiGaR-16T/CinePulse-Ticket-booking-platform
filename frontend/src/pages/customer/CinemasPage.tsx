@@ -9,6 +9,7 @@ import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
 import { Modal } from '../../components/ui/Modal'
+import { Select } from '../../components/ui/Select'
 import { Skeleton } from '../../components/ui/Skeleton'
 import { TheatreCard } from '../../features/discovery/TheatreCard'
 import { useAsync } from '../../hooks/useAsync'
@@ -20,6 +21,9 @@ export function CinemasPage() {
   const { selectedCity, openCityModal } = useCity()
   const { showToast } = useToast()
   const [searchQuery, setSearchQuery] = useState('')
+  const [selectedFormat, setSelectedFormat] = useState('')
+  const [selectedFacility, setSelectedFacility] = useState('')
+  const [visibleCount, setVisibleCount] = useState(12)
   const [viewMode, setViewMode] = useState<'grid' | 'area'>('grid')
   const [compareIds, setCompareIds] = useState<number[]>([])
   const [compareOpen, setCompareOpen] = useState(false)
@@ -48,16 +52,45 @@ export function CinemasPage() {
     enabled: Boolean(selectedCity),
   })
 
+  const availableFormats = useMemo(() => {
+    const set = new Set<string>()
+    for (const t of theaters ?? []) {
+      for (const f of t.supportedFormats) set.add(f)
+    }
+    return Array.from(set).sort()
+  }, [theaters])
+
+  const availableFacilities = useMemo(() => {
+    const set = new Set<string>()
+    for (const t of theaters ?? []) {
+      for (const f of t.facilities ?? []) set.add(f)
+    }
+    return Array.from(set).sort()
+  }, [theaters])
+
+  const filteredTheaters = useMemo(() => {
+    return (theaters ?? []).filter((t) => {
+      if (selectedFormat && !t.supportedFormats.includes(selectedFormat)) return false
+      if (selectedFacility && !(t.facilities ?? []).includes(selectedFacility)) return false
+      return true
+    })
+  }, [theaters, selectedFormat, selectedFacility])
+
+  const visibleTheaters = useMemo(
+    () => filteredTheaters.slice(0, visibleCount),
+    [filteredTheaters, visibleCount],
+  )
+
   const groupedByArea = useMemo(() => {
     const map = new Map<string, TheaterSummaryDto[]>()
-    for (const theater of theaters ?? []) {
+    for (const theater of visibleTheaters) {
       const areaKey = theater.area?.trim() || 'Other Locations'
       const list = map.get(areaKey) ?? []
       list.push(theater)
       map.set(areaKey, list)
     }
     return Array.from(map.entries())
-  }, [theaters])
+  }, [visibleTheaters])
 
   const comparedTheaters = useMemo(
     () => (theaters ?? []).filter((t) => compareIds.includes(t.id)),
@@ -152,11 +185,50 @@ export function CinemasPage() {
             </Button>
           )}
 
+          <div className="w-full sm:w-44">
+            <Select
+              aria-label="Filter by format"
+              value={selectedFormat}
+              onChange={(e) => {
+                setSelectedFormat(e.target.value)
+                setVisibleCount(12)
+              }}
+            >
+              <option value="">All Formats</option>
+              {availableFormats.map((fmt) => (
+                <option key={fmt} value={fmt}>
+                  {fmt}
+                </option>
+              ))}
+            </Select>
+          </div>
+
+          <div className="w-full sm:w-48">
+            <Select
+              aria-label="Filter by facility"
+              value={selectedFacility}
+              onChange={(e) => {
+                setSelectedFacility(e.target.value)
+                setVisibleCount(12)
+              }}
+            >
+              <option value="">All Facilities</option>
+              {availableFacilities.map((fac) => (
+                <option key={fac} value={fac}>
+                  {fac.replace(/_/g, ' ')}
+                </option>
+              ))}
+            </Select>
+          </div>
+
           <div className="w-full sm:w-64">
             <Input
               type="search"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value)
+                setVisibleCount(12)
+              }}
               placeholder="Search by cinema or area"
               aria-label="Search by cinema or area"
             />
@@ -176,16 +248,23 @@ export function CinemasPage() {
           error={error}
           onRetry={refetch}
         />
-      ) : theaters && theaters.length === 0 ? (
+      ) : filteredTheaters.length === 0 ? (
         <EmptyState
           title={`No cinemas listed in ${selectedCity.name}${
             debouncedSearch ? ` matching '${debouncedSearch}'` : ''
           }`}
           description="Try a different search query or change your selected city."
           action={
-            debouncedSearch ? (
-              <Button variant="secondary" onClick={() => setSearchQuery('')}>
-                Clear Search
+            debouncedSearch || selectedFormat || selectedFacility ? (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setSearchQuery('')
+                  setSelectedFormat('')
+                  setSelectedFacility('')
+                }}
+              >
+                Clear Filters
               </Button>
             ) : (
               <Button variant="secondary" onClick={openCityModal}>
@@ -194,7 +273,7 @@ export function CinemasPage() {
             )
           }
         />
-      ) : theaters && viewMode === 'area' ? (
+      ) : viewMode === 'area' ? (
         <div className="space-y-6">
           {groupedByArea.map(([areaName, areaTheaters]) => (
             <section key={areaName} className="space-y-3">
@@ -222,25 +301,37 @@ export function CinemasPage() {
             </section>
           ))}
         </div>
-      ) : theaters ? (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {theaters.map((theater) => (
-            <div key={theater.id} className="space-y-2">
-              <TheatreCard theater={theater} />
-              <button
-                type="button"
-                onClick={() => toggleCompare(theater.id)}
-                className={cn(
-                  'text-xs font-semibold',
-                  compareIds.includes(theater.id) ? 'text-crimson' : 'text-text-secondary hover:text-crimson',
-                )}
+      ) : (
+        <div className="space-y-6">
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {visibleTheaters.map((theater) => (
+              <div key={theater.id} className="space-y-2">
+                <TheatreCard theater={theater} />
+                <button
+                  type="button"
+                  onClick={() => toggleCompare(theater.id)}
+                  className={cn(
+                    'text-xs font-semibold',
+                    compareIds.includes(theater.id) ? 'text-crimson' : 'text-text-secondary hover:text-crimson',
+                  )}
+                >
+                  {compareIds.includes(theater.id) ? '✓ Selected to Compare' : '+ Compare Cinema'}
+                </button>
+              </div>
+            ))}
+          </div>
+          {visibleTheaters.length < filteredTheaters.length && (
+            <div className="flex justify-center">
+              <Button
+                variant="secondary"
+                onClick={() => setVisibleCount((c) => c + 12)}
               >
-                {compareIds.includes(theater.id) ? '✓ Selected to Compare' : '+ Compare Cinema'}
-              </button>
+                Load more cinemas ({filteredTheaters.length - visibleTheaters.length} remaining)
+              </Button>
             </div>
-          ))}
+          )}
         </div>
-      ) : null}
+      )}
 
       <Modal
         open={compareOpen}

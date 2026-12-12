@@ -22,6 +22,7 @@ import com.cinepulse.coupon.Coupon;
 import com.cinepulse.coupon.CouponRepository;
 import com.cinepulse.coupon.CouponService;
 import com.cinepulse.coupon.CouponService.CouponDiscountComputation;
+import com.cinepulse.food.FoodService;
 import com.cinepulse.notification.BookingNotificationOutbox;
 import com.cinepulse.notification.BookingNotificationOutbox.OutboxResult;
 import com.cinepulse.notification.Notification;
@@ -90,6 +91,7 @@ public class PaymentService {
     private final RedisSeatLockService redisSeatLockService;
     private final IdempotencyKeyValidator idempotencyKeyValidator;
     private final AppProperties appProperties;
+    private final FoodService foodService;
     private final TransactionTemplate readCommittedTx;
     private final TransactionTemplate readOnlyTx;
 
@@ -113,6 +115,35 @@ public class PaymentService {
             AppProperties appProperties,
             PlatformTransactionManager transactionManager
     ) {
+        this(paymentProvider, paymentRepository, bookingRepository, bookingSeatRepository,
+                bookingStatusHistoryRepository, showSeatRepository, couponRepository, couponService,
+                pricingService, qrTokenService, ticketRepository, bookingNotificationOutbox,
+                settlementSteps, notificationRepository, redisSeatLockService, idempotencyKeyValidator,
+                appProperties, transactionManager, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public PaymentService(
+            PaymentProvider paymentProvider,
+            PaymentRepository paymentRepository,
+            BookingRepository bookingRepository,
+            BookingSeatRepository bookingSeatRepository,
+            BookingStatusHistoryRepository bookingStatusHistoryRepository,
+            ShowSeatRepository showSeatRepository,
+            CouponRepository couponRepository,
+            CouponService couponService,
+            PricingService pricingService,
+            QrTokenService qrTokenService,
+            TicketRepository ticketRepository,
+            BookingNotificationOutbox bookingNotificationOutbox,
+            PaymentSettlementSteps settlementSteps,
+            NotificationRepository notificationRepository,
+            RedisSeatLockService redisSeatLockService,
+            IdempotencyKeyValidator idempotencyKeyValidator,
+            AppProperties appProperties,
+            PlatformTransactionManager transactionManager,
+            FoodService foodService
+    ) {
         this.paymentProvider = paymentProvider;
         this.paymentRepository = paymentRepository;
         this.bookingRepository = bookingRepository;
@@ -130,6 +161,7 @@ public class PaymentService {
         this.redisSeatLockService = redisSeatLockService;
         this.idempotencyKeyValidator = idempotencyKeyValidator;
         this.appProperties = appProperties;
+        this.foodService = foodService;
 
         this.readCommittedTx = new TransactionTemplate(transactionManager);
         this.readCommittedTx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
@@ -425,6 +457,9 @@ public class PaymentService {
 
         // Step 6: Transition booking HOLD -> CONFIRMED with confirmed_at (financials untouched)
         booking = settlementSteps.confirmBooking(booking, dbNow);
+        if (foodService != null) {
+            foodService.onBookingConfirmed(booking.getId(), userId);
+        }
 
         // Step 7: Transition held show_seats HOLD -> BOOKED clearing held_by_user_id and hold_expires_at
         settlementSteps.bookShowSeats(lockedShowSeatIds);

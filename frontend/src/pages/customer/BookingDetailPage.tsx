@@ -9,6 +9,7 @@ import { Card } from '../../components/ui/Card'
 import { Skeleton } from '../../components/ui/Skeleton'
 import { CancelBookingModal } from '../../features/booking/CancelBookingModal'
 import { PriceBreakdownCard } from '../../features/booking/PriceBreakdownCard'
+import { FoodOrderTracker } from '../../features/booking/FoodOrderTracker'
 import { useAsync } from '../../hooks/useAsync'
 import { formatShowDateAndTime, formatUtcInstant } from '../../lib/date'
 import { formatInr } from '../../lib/money'
@@ -235,6 +236,8 @@ export function BookingDetailPage() {
             couponCode={detail.pricing.couponCode}
             seatCount={detail.seats.length}
           />
+
+          <FoodOrderTracker bookingId={detail.bookingId} />
 
           <Card>
             <h2 className="text-base font-bold text-text-primary">Payment Record</h2>

@@ -74,8 +74,31 @@ public final class CatalogDtos {
             List<String> genres,
             String backdropUrl,
             Long tmdbId,
-            String metadataSource
+            String metadataSource,
+            String trailerWatchUrl,
+            String trailerSearchUrl
     ) {
+        public MovieCardDto(
+                Long id,
+                String title,
+                String posterUrl,
+                String certification,
+                Integer durationMinutes,
+                BigDecimal rating,
+                Integer votesCount,
+                LocalDate releaseDate,
+                DerivedMovieStatus derivedStatus,
+                List<String> languages,
+                List<String> formats,
+                List<String> genres,
+                String backdropUrl,
+                Long tmdbId,
+                String metadataSource
+        ) {
+            this(id, title, posterUrl, certification, durationMinutes, rating, votesCount, releaseDate,
+                    derivedStatus, languages, formats, genres, backdropUrl, tmdbId, metadataSource,
+                    null, CatalogValidation.buildYoutubeSearchUrl(title));
+        }
     }
 
     public record MovieCastDto(
@@ -106,8 +129,36 @@ public final class CatalogDtos {
             List<MovieCastDto> cast,
             String backdropUrl,
             Long tmdbId,
-            String metadataSource
+            String metadataSource,
+            String trailerWatchUrl,
+            String trailerSearchUrl
     ) {
+        public MovieDetailDto(
+                Long id,
+                String title,
+                String description,
+                String posterUrl,
+                String trailerUrl,
+                String certification,
+                Integer durationMinutes,
+                BigDecimal rating,
+                Integer votesCount,
+                LocalDate releaseDate,
+                DerivedMovieStatus derivedStatus,
+                List<String> languages,
+                List<String> formats,
+                List<String> genres,
+                List<MovieCastDto> cast,
+                String backdropUrl,
+                Long tmdbId,
+                String metadataSource
+        ) {
+            this(id, title, description, posterUrl, trailerUrl, certification, durationMinutes, rating,
+                    votesCount, releaseDate, derivedStatus, languages, formats, genres, cast,
+                    backdropUrl, tmdbId, metadataSource,
+                    CatalogValidation.normalizeYoutubeWatchUrl(trailerUrl),
+                    CatalogValidation.buildYoutubeSearchUrl(title));
+        }
     }
 
     public record TheaterSummaryDto(
@@ -119,8 +170,24 @@ public final class CatalogDtos {
             boolean allowsCancellation,
             long screenCount,
             List<String> soundTypes,
-            List<String> supportedFormats
+            List<String> supportedFormats,
+            List<String> facilities,
+            long showsTodayCount
     ) {
+        public TheaterSummaryDto(
+                Long id,
+                String name,
+                String area,
+                String address,
+                String timezone,
+                boolean allowsCancellation,
+                long screenCount,
+                List<String> soundTypes,
+                List<String> supportedFormats
+        ) {
+            this(id, name, area, address, timezone, allowsCancellation, screenCount,
+                    soundTypes, supportedFormats, List.of(), 0L);
+        }
     }
 
     public record CityRequest(
@@ -286,7 +353,9 @@ public final class CatalogDtos {
 
             Boolean allowsCancellation,
 
-            Boolean isActive
+            Boolean isActive,
+
+            List<String> facilities
     ) {
         public TheaterRequest {
             name = trimOrNull(name);
@@ -294,6 +363,19 @@ public final class CatalogDtos {
             address = trimOrNull(address);
             timezone = trimOrNull(timezone);
             logoUrl = trimToEmptyNull(logoUrl);
+        }
+
+        public TheaterRequest(
+                Long cityId,
+                String name,
+                String area,
+                String address,
+                String timezone,
+                String logoUrl,
+                Boolean allowsCancellation,
+                Boolean isActive
+        ) {
+            this(cityId, name, area, address, timezone, logoUrl, allowsCancellation, isActive, null);
         }
     }
 
@@ -308,7 +390,8 @@ public final class CatalogDtos {
             String timezone,
             String logoUrl,
             boolean allowsCancellation,
-            @JsonProperty("isActive") boolean isActive
+            @JsonProperty("isActive") boolean isActive,
+            List<String> facilities
     ) {
     }
 

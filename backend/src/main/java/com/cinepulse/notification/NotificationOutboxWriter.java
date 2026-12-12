@@ -47,6 +47,7 @@ class NotificationOutboxWriter implements BookingNotificationOutbox {
                    u.whatsapp_number,
                    m.title AS movie_title,
                    t.name AS theater_name,
+                   c.name AS city_name,
                    t.timezone AS theater_timezone,
                    sh.start_at
             FROM public.bookings b
@@ -55,6 +56,7 @@ class NotificationOutboxWriter implements BookingNotificationOutbox {
             INNER JOIN public.movies m ON m.id = sh.movie_id
             INNER JOIN public.screens sc ON sc.id = sh.screen_id
             INNER JOIN public.theaters t ON t.id = sc.theater_id
+            INNER JOIN public.cities c ON c.id = t.city_id
             WHERE b.id = ?
             """;
 
@@ -94,20 +96,23 @@ class NotificationOutboxWriter implements BookingNotificationOutbox {
     private final JdbcTemplate jdbcTemplate;
     private final AppProperties appProperties;
     private final ApplicationEventPublisher eventPublisher;
+    private final FirebasePushDispatcher firebasePushDispatcher;
 
     NotificationOutboxWriter(JdbcTemplate jdbcTemplate, AppProperties appProperties) {
-        this(jdbcTemplate, appProperties, null);
+        this(jdbcTemplate, appProperties, null, null);
     }
 
     @Autowired
     NotificationOutboxWriter(
             JdbcTemplate jdbcTemplate,
             AppProperties appProperties,
-            ApplicationEventPublisher eventPublisher
+            ApplicationEventPublisher eventPublisher,
+            FirebasePushDispatcher firebasePushDispatcher
     ) {
         this.jdbcTemplate = jdbcTemplate;
         this.appProperties = appProperties;
         this.eventPublisher = eventPublisher;
+        this.firebasePushDispatcher = firebasePushDispatcher;
     }
 
     private record BookingTemplateContext(
@@ -119,6 +124,7 @@ class NotificationOutboxWriter implements BookingNotificationOutbox {
             String whatsappNumber,
             String movieTitle,
             String theaterName,
+            String cityName,
             String theaterTimezone,
             Instant showStartAt
     ) {
@@ -235,15 +241,24 @@ class NotificationOutboxWriter implements BookingNotificationOutbox {
                 && eventPublisher != null) {
             eventPublisher.publishEvent(new NotificationQueuedEvent(notificationId, bookingId, whatsappMode));
         }
+        FirebasePushDispatcher.PushNotificationEvent pushEvent =
+                new FirebasePushDispatcher.PushNotificationEvent(
+                        ctx.userId(),
+                        bookingId,
+                        "BOOKING_CONFIRMED",
+                        "Booking Confirmed! \uD83C\uDFAC",
+                        "Your booking for " + ctx.movieTitle() + " at " + ctx.theaterName()
+                                + ", " + ctx.cityName() + " has been confirmed.",
+                        ctx.bookingReference(),
+                        ctx.movieTitle(),
+                        ctx.theaterName(),
+                        "/bookings/" + bookingId + "/confirmation"
+                );
+        if (firebasePushDispatcher != null) {
+            firebasePushDispatcher.enqueueBookingOutbox(pushEvent);
+        }
         if (eventPublisher != null) {
-            eventPublisher.publishEvent(new FirebasePushDispatcher.PushNotificationEvent(
-                    ctx.userId(),
-                    bookingId,
-                    "BOOKING_CONFIRMED",
-                    "Booking Confirmed: " + ctx.movieTitle(),
-                    "Ref " + ctx.bookingReference() + " · " + ctx.theaterName() + " (" + localDate + " " + localTime + ")",
-                    ctx.bookingReference()
-            ));
+            eventPublisher.publishEvent(pushEvent);
         }
         return new OutboxResult(whatsappMode, persistedStatus);
     }
@@ -343,6 +358,7 @@ class NotificationOutboxWriter implements BookingNotificationOutbox {
                         rs.getString("whatsapp_number"),
                         rs.getString("movie_title"),
                         rs.getString("theater_name"),
+                        rs.getString("city_name"),
                         rs.getString("theater_timezone"),
                         rs.getTimestamp("start_at").toInstant()
                 ),

@@ -33,6 +33,10 @@ async function holdSeatInUi(page: Page, showId: number, seatIndex = 0) {
     await termsModal.getByRole('button', { name: /Accept/i }).click()
   }
 
+  await expect(page).toHaveURL(/\/(grab-a-bite|checkout)\/\d+/)
+  if (page.url().includes('/grab-a-bite/')) {
+    await page.getByRole('button', { name: /^Skip$/i }).click()
+  }
   await expect(page).toHaveURL(/\/checkout\/\d+/)
 }
 
@@ -172,9 +176,9 @@ test.describe('E2E Scenarios 3, 4, 5 & 7 — Booking, Outcomes, Race & Cancellat
         ])
 
         await pageA.waitForTimeout(1500)
-        const aOnCheckout = /\/checkout\/\d+/.test(pageA.url())
-        const bOnCheckout = /\/checkout\/\d+/.test(pageB.url())
-        expect(Number(aOnCheckout) + Number(bOnCheckout)).toBe(1)
+        const aWonHold = /\/(grab-a-bite|checkout)\/\d+/.test(pageA.url())
+        const bWonHold = /\/(grab-a-bite|checkout)\/\d+/.test(pageB.url())
+        expect(Number(aWonHold) + Number(bWonHold)).toBe(1)
       } finally {
         await ctxA.close()
         await ctxB.close()

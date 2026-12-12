@@ -299,9 +299,31 @@ public class BookingService {
             List<Long> sortedSeatIds
     ) {
         Instant dbNow = bookingRepository.selectDbNow();
-        Show showEntity = entityManager.find(Show.class, showId);
+        Show showEntity = entityManager.createQuery(
+                        "SELECT s FROM Show s JOIN FETCH s.screen sc JOIN FETCH sc.theater WHERE s.id = :showId",
+                        Show.class
+                )
+                .setParameter("showId", showId)
+                .getResultStream()
+                .findFirst()
+                .orElse(null);
         if (showEntity != null && showEntity.getStatus() != com.cinepulse.show.ShowStatus.SCHEDULED) {
             throw new ConflictException("SHOW_CANCELLED", "Show is no longer available for booking");
+        }
+        if (showEntity != null) {
+            if (!showEntity.getStartAt().isAfter(dbNow)) {
+                throw new ConflictException("SHOW_ALREADY_STARTED", "Showtime has already started");
+            }
+            java.time.ZoneId theaterZone = java.time.ZoneId.of(showEntity.getScreen().getTheater().getTimezone());
+            java.time.LocalDate todayLocal = dbNow.atZone(theaterZone).toLocalDate();
+            java.time.LocalDate showDate = showEntity.getStartAt().atZone(theaterZone).toLocalDate();
+            int advanceDays = Math.max(1, appProperties.booking().effectiveAdvanceBookingDays());
+            if (showDate.isAfter(todayLocal.plusDays(advanceDays - 1L))) {
+                throw new ConflictException(
+                        "SHOW_OUTSIDE_BOOKING_WINDOW",
+                        "Showtime is outside the " + advanceDays + "-day advance booking window"
+                );
+            }
         }
 
         // 1. Unlocked candidate lookup for expired HOLD bookings touching any requested seat

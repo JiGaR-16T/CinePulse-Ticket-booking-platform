@@ -97,7 +97,10 @@ describe('Movie details, Reviews, Cinemas & Showtimes (4.9 - 4.11)', () => {
     expect(await screen.findByRole('heading', { name: 'Midnight Monsoon' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Book Tickets' })).toBeDisabled()
     expect(screen.getByText('Releasing on 2026-12-25')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Trailer unavailable' })).toBeDisabled()
+    expect(screen.getAllByRole('link', { name: 'Search Trailer on YouTube' })[0]).toHaveAttribute(
+      'href',
+      'https://www.youtube.com/results?search_query=Midnight%20Monsoon%20official%20trailer',
+    )
   })
 
   it('creates review, switches to edit mode on duplicate 409, updates, and deletes own review', async () => {

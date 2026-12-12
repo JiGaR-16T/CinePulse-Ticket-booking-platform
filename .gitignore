@@ -37,6 +37,11 @@ frontend/android/local.properties
 *.apk
 *.aab
 
+# Firebase credentials & config (never commit service-account keys or app-specific google-services.json)
+frontend/android/app/google-services.json
+**/google-services.json
+*-firebase-adminsdk-*.json
+
 # IDE & OS files
 .idea/
 *.iml

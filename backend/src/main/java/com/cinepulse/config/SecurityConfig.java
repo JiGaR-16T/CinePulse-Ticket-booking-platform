@@ -137,11 +137,14 @@ public class SecurityConfig {
                             "/api/v1/mobile/auth/**")
                     .permitAll();
             auth.requestMatchers(HttpMethod.GET,
+                            "/api/v1/config/booking-window",
                             "/api/v1/cities", "/api/v1/cities/**",
                             "/api/v1/genres", "/api/v1/genres/**",
                             "/api/v1/languages", "/api/v1/languages/**",
                             "/api/v1/formats", "/api/v1/formats/**",
                             "/api/v1/offers", "/api/v1/offers/**",
+                            "/api/v1/events", "/api/v1/events/*",
+                            "/api/v1/food/menu",
                             "/api/v1/movies/**",
                             "/api/v1/tmdb/**",
                             "/api/v1/theaters/**",

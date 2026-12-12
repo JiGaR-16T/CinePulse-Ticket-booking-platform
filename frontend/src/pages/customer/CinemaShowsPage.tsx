@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useCallback, useMemo } from 'react'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { getTheaterShowsGrouped, getTheatersByCity } from '../../api'
 import { useCity } from '../../app/city-context'
 import { EmptyState } from '../../components/common/EmptyState'
@@ -10,9 +10,10 @@ import { Skeleton } from '../../components/ui/Skeleton'
 import { PosterImage } from '../../features/discovery/PosterImage'
 import { DateStrip } from '../../features/showtimes/DateStrip'
 import { startSeatSelection } from '../../features/showtimes/seatSelection'
+import { groupShowsByTimeOfDay } from '../../features/showtimes/showtimeGroups'
 import { ShowPill } from '../../features/showtimes/ShowPill'
 import { useAsync } from '../../hooks/useAsync'
-import { buildDateStripOptions, DATE_STRIP_DAYS } from '../../lib/date'
+import { useBookingWindow } from '../../hooks/useBookingWindow'
 import { formatDuration } from '../../lib/format'
 import type { MovieWithShowsDto, TheaterSummaryDto } from '../../types'
 
@@ -22,8 +23,24 @@ export function CinemaShowsPage() {
   const validTheaterId = Number.isInteger(parsedTheaterId) && parsedTheaterId > 0
 
   const { selectedCity } = useCity()
-  const dates = useMemo(() => buildDateStripOptions(DATE_STRIP_DAYS), [])
-  const [selectedDate, setSelectedDate] = useState<string>(dates[0]?.dateIso ?? '')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const { dates } = useBookingWindow()
+  const urlDate = searchParams.get('date')
+  const selectedDate =
+    urlDate && dates.some((d) => d.dateIso === urlDate)
+      ? urlDate
+      : (dates[0]?.dateIso ?? '')
+
+  const setSelectedDate = useCallback(
+    (nextDate: string) => {
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev)
+        next.set('date', nextDate)
+        return next
+      })
+    },
+    [setSearchParams],
+  )
 
   const loadTheaters = useCallback(
     (signal: AbortSignal) => {
@@ -164,25 +181,34 @@ export function CinemaShowsPage() {
                 </div>
               </div>
 
-              <div className="flex flex-wrap gap-2.5">
-                {movie.shows.map((show) => (
-                  <ShowPill
-                    key={show.showId}
-                    show={show}
-                    timezone={theatreTimezone}
-                    movieTitle={movie.title}
-                    theatreName={theatreName}
-                    onSelect={() =>
-                      startSeatSelection({
-                        showId: show.showId,
-                        theatreName,
-                        movieTitle: movie.title,
-                        startAtLocal: show.startAtLocal,
-                        availableSeats: show.availableSeats,
-                        tierPriceSummary: show.tierPriceSummary,
-                      })
-                    }
-                  />
+              <div className="space-y-3">
+                {groupShowsByTimeOfDay(movie.shows, theatreTimezone).map((bucket) => (
+                  <div key={bucket.key} className="space-y-1.5">
+                    <p className="text-[11px] font-bold tracking-wider text-text-muted uppercase">
+                      {bucket.label}
+                    </p>
+                    <div className="flex flex-wrap gap-2.5">
+                      {bucket.shows.map((show) => (
+                        <ShowPill
+                          key={show.showId}
+                          show={show}
+                          timezone={theatreTimezone}
+                          movieTitle={movie.title}
+                          theatreName={theatreName}
+                          onSelect={() =>
+                            startSeatSelection({
+                              showId: show.showId,
+                              theatreName,
+                              movieTitle: movie.title,
+                              startAtLocal: show.startAtLocal,
+                              availableSeats: show.availableSeats,
+                              tierPriceSummary: show.tierPriceSummary,
+                            })
+                          }
+                        />
+                      ))}
+                    </div>
+                  </div>
                 ))}
               </div>
             </Card>

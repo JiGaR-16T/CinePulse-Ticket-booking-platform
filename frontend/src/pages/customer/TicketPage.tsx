@@ -9,6 +9,7 @@ import { Skeleton } from '../../components/ui/Skeleton'
 import { CancelBookingModal } from '../../features/booking/CancelBookingModal'
 import { BookingStepper } from '../../features/booking/BookingStepper'
 import { DigitalTicketStub } from '../../features/booking/DigitalTicketStub'
+import { FoodOrderTracker } from '../../features/booking/FoodOrderTracker'
 import { useAsync } from '../../hooks/useAsync'
 import { formatShowDateAndTime } from '../../lib/date'
 import type { BookingDetailDto, CustomerTicketResponse } from '../../types'
@@ -174,10 +175,12 @@ export function TicketPage() {
 
       <DigitalTicketStub ticket={ticket} />
 
+      <FoodOrderTracker bookingId={parsedBookingId} />
+
       <div className="no-print flex flex-col gap-2">
         <div className="grid grid-cols-3 gap-2">
           <Button variant="secondary" onClick={() => window.print()}>
-            Print Ticket
+            Print / Save PDF
           </Button>
           <Button
             variant="secondary"

@@ -182,7 +182,8 @@ class AuthorizationMatrixIT extends AbstractSpringFoundationIT {
                 .replace("{theaterId}", "9999999")
                 .replace("{showId}", "9999999")
                 .replace("{category}", "now_playing")
-                .replace("{tmdbId}", "9999999");
+                .replace("{tmdbId}", "9999999")
+                .replace("{key}", "seat_lock_minutes");
     }
 
     private long registerCustomer(String email) {
@@ -231,6 +232,7 @@ class AuthorizationMatrixIT extends AbstractSpringFoundationIT {
                 new RouteSpec(HttpMethod.PATCH, "/api/v1/admin/users/{id}/role", AccessLevel.ADMIN),
 
                 // Public Catalog Discovery (Prompt #8)
+                new RouteSpec(HttpMethod.GET, "/api/v1/config/booking-window", AccessLevel.PUBLIC),
                 new RouteSpec(HttpMethod.GET, "/api/v1/cities", AccessLevel.PUBLIC),
                 new RouteSpec(HttpMethod.GET, "/api/v1/genres", AccessLevel.PUBLIC),
                 new RouteSpec(HttpMethod.GET, "/api/v1/languages", AccessLevel.PUBLIC),
@@ -329,8 +331,22 @@ class AuthorizationMatrixIT extends AbstractSpringFoundationIT {
                 // Customer Notifications (Prompt #13 + #27 Push Tokens)
                 new RouteSpec(HttpMethod.GET, "/api/v1/notifications/me", AccessLevel.AUTHENTICATED),
                 new RouteSpec(HttpMethod.PATCH, "/api/v1/notifications/{id}/read", AccessLevel.AUTHENTICATED),
+                new RouteSpec(HttpMethod.GET, "/api/v1/notifications/push-tokens", AccessLevel.AUTHENTICATED),
                 new RouteSpec(HttpMethod.POST, "/api/v1/notifications/push-tokens", AccessLevel.AUTHENTICATED),
                 new RouteSpec(HttpMethod.DELETE, "/api/v1/notifications/push-tokens", AccessLevel.AUTHENTICATED),
+                new RouteSpec(HttpMethod.POST, "/api/v1/notifications/push-tokens/test", AccessLevel.AUTHENTICATED),
+
+                // Food & Interval Delivery (Add-On)
+                new RouteSpec(HttpMethod.GET, "/api/v1/food/menu", AccessLevel.PUBLIC),
+                new RouteSpec(HttpMethod.GET, "/api/v1/bookings/{id}/food", AccessLevel.AUTHENTICATED),
+                new RouteSpec(HttpMethod.PUT, "/api/v1/bookings/{id}/food", AccessLevel.AUTHENTICATED),
+                new RouteSpec(HttpMethod.POST, "/api/v1/bookings/{id}/food/cancel", AccessLevel.AUTHENTICATED),
+                new RouteSpec(HttpMethod.GET, "/api/v1/admin/food/menu", AccessLevel.ADMIN),
+                new RouteSpec(HttpMethod.POST, "/api/v1/admin/food/items", AccessLevel.ADMIN),
+                new RouteSpec(HttpMethod.PUT, "/api/v1/admin/food/items/{id}", AccessLevel.ADMIN),
+                new RouteSpec(HttpMethod.GET, "/api/v1/admin/food/orders", AccessLevel.ADMIN),
+                new RouteSpec(HttpMethod.PATCH, "/api/v1/admin/food/orders/{id}/status", AccessLevel.ADMIN),
+                new RouteSpec(HttpMethod.POST, "/api/v1/admin/food/orders/simulate-step", AccessLevel.ADMIN),
 
                 // Public Webhooks & Admin Notifications (Prompt #14)
                 new RouteSpec(HttpMethod.GET, "/api/v1/webhooks/whatsapp", AccessLevel.PUBLIC),
@@ -364,7 +380,27 @@ class AuthorizationMatrixIT extends AbstractSpringFoundationIT {
                 new RouteSpec(HttpMethod.PUT, "/api/v1/users/me/preferences", AccessLevel.AUTHENTICATED),
                 new RouteSpec(HttpMethod.GET, "/api/v1/users/me/watchlist", AccessLevel.AUTHENTICATED),
                 new RouteSpec(HttpMethod.POST, "/api/v1/users/me/watchlist/{movieId}", AccessLevel.AUTHENTICATED),
-                new RouteSpec(HttpMethod.DELETE, "/api/v1/users/me/watchlist/{movieId}", AccessLevel.AUTHENTICATED)
+                new RouteSpec(HttpMethod.DELETE, "/api/v1/users/me/watchlist/{movieId}", AccessLevel.AUTHENTICATED),
+
+                // UI Transformation Features (V7: Reminders, Support, Events, Loyalty, System Settings)
+                new RouteSpec(HttpMethod.GET, "/api/v1/reminders", AccessLevel.AUTHENTICATED),
+                new RouteSpec(HttpMethod.POST, "/api/v1/reminders/{movieId}", AccessLevel.AUTHENTICATED),
+                new RouteSpec(HttpMethod.DELETE, "/api/v1/reminders/{movieId}", AccessLevel.AUTHENTICATED),
+                new RouteSpec(HttpMethod.GET, "/api/v1/support/tickets", AccessLevel.AUTHENTICATED),
+                new RouteSpec(HttpMethod.POST, "/api/v1/support/tickets", AccessLevel.AUTHENTICATED),
+                new RouteSpec(HttpMethod.GET, "/api/v1/events", AccessLevel.PUBLIC),
+                new RouteSpec(HttpMethod.GET, "/api/v1/events/{id}", AccessLevel.PUBLIC),
+                new RouteSpec(HttpMethod.POST, "/api/v1/events/{id}/book", AccessLevel.AUTHENTICATED),
+                new RouteSpec(HttpMethod.GET, "/api/v1/events/bookings/me", AccessLevel.AUTHENTICATED),
+                new RouteSpec(HttpMethod.GET, "/api/v1/loyalty/me", AccessLevel.AUTHENTICATED),
+                new RouteSpec(HttpMethod.GET, "/api/v1/admin/support/tickets", AccessLevel.ADMIN),
+                new RouteSpec(HttpMethod.PATCH, "/api/v1/admin/support/tickets/{id}", AccessLevel.ADMIN),
+                new RouteSpec(HttpMethod.GET, "/api/v1/admin/events", AccessLevel.ADMIN),
+                new RouteSpec(HttpMethod.POST, "/api/v1/admin/events", AccessLevel.ADMIN),
+                new RouteSpec(HttpMethod.PUT, "/api/v1/admin/events/{id}", AccessLevel.ADMIN),
+                new RouteSpec(HttpMethod.DELETE, "/api/v1/admin/events/{id}", AccessLevel.ADMIN),
+                new RouteSpec(HttpMethod.GET, "/api/v1/admin/settings", AccessLevel.ADMIN),
+                new RouteSpec(HttpMethod.PUT, "/api/v1/admin/settings/{key}", AccessLevel.ADMIN)
         };
         for (RouteSpec s : specs) {
             map.put(s.key(), s);

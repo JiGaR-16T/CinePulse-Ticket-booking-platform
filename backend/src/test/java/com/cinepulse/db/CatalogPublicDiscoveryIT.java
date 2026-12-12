@@ -201,17 +201,17 @@ class CatalogPublicDiscoveryIT extends AbstractSpringFoundationIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.derivedStatus").value("NOW_SHOWING"))
                 .andExpect(jsonPath("$.cast[0].personName").value("Lead Star"))
-                .andExpect(jsonPath("$.trailerUrl").value("https://www.youtube.com/watch?v=test"));
+                .andExpect(jsonPath("$.trailerUrl").value("https://www.youtube.com/watch?v=test1234567"));
         mockMvc.perform(get("/api/v1/movies/" + mInactive))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("MOVIE_NOT_FOUND"));
         mockMvc.perform(get("/api/v1/movies/99999999"))
                 .andExpect(status().isNotFound());
 
-        // Pagination bounds (Section 4.6: movies/filter max size is 24) + invalid filter/sort/size -> 400 ProblemDetail
-        mockMvc.perform(get("/api/v1/movies/filter?size=24"))
+        // Pagination bounds (raised to 50 to show all catalog titles) + invalid filter/sort/size -> 400 ProblemDetail
+        mockMvc.perform(get("/api/v1/movies/filter?size=50"))
                 .andExpect(status().isOk());
-        mockMvc.perform(get("/api/v1/movies/filter?size=25"))
+        mockMvc.perform(get("/api/v1/movies/filter?size=51"))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
         mockMvc.perform(get("/api/v1/movies/filter?status=INVALID"))
@@ -236,7 +236,7 @@ class CatalogPublicDiscoveryIT extends AbstractSpringFoundationIT {
         // Seed 6 more NOW_SHOWING movies in CityA and 4 more theaters in CityB
         for (int i = 0; i < 6; i++) {
             long extraM = createMovie("Extra Film " + i + " " + tag, pastDate, List.of(gAction), List.of(lHindi, lEnglish), List.of(f2d, fImax), true);
-            insertShow(extraM, screenA1, lHindi, fImax, Instant.now().plus(10 + i, ChronoUnit.DAYS), "SCHEDULED");
+            insertShow(extraM, screenA1, lHindi, fImax, Instant.now().plus(5 + i, ChronoUnit.DAYS), "SCHEDULED");
         }
         for (int i = 0; i < 4; i++) {
             long extraT = createTheater(cityB, "Extra Theater " + i + " " + tag, "Area " + i, "Addr", true, true);
@@ -373,7 +373,7 @@ class CatalogPublicDiscoveryIT extends AbstractSpringFoundationIT {
                                   "certification": "UA13+",
                                   "releaseDate": "%s",
                                   "posterUrl": "https://cdn.cinepulse.local/poster.jpg",
-                                  "trailerUrl": "https://www.youtube.com/watch?v=test",
+                                  "trailerUrl": "https://www.youtube.com/watch?v=test1234567",
                                   "isActive": %s
                                 }
                                 """.formatted(

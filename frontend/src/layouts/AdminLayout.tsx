@@ -34,6 +34,8 @@ const ADMIN_NAV_GROUPS: readonly AdminNavGroup[] = [
     items: [
       { to: '/admin/shows', label: 'Shows & Pricing', icon: 'calendar' },
       { to: '/admin/bookings', label: 'Bookings', icon: 'ticket' },
+      { to: '/admin/kitchen', label: 'Kitchen & Delivery', icon: 'utensils' },
+      { to: '/admin/events', label: 'Events & Live Shows', icon: 'partyPopper' },
       { to: '/admin/tickets/validate', label: 'QR & Desk Verify', icon: 'qrCode' },
     ],
   },
@@ -53,6 +55,8 @@ const ADMIN_NAV_GROUPS: readonly AdminNavGroup[] = [
       { to: '/admin/audit-logs', label: 'Audit Logs', icon: 'shield' },
       { to: '/admin/reports', label: 'Reports & Export', icon: 'barChart' },
       { to: '/admin/notifications', label: 'Notifications & WhatsApp', icon: 'bell' },
+      { to: '/admin/support', label: 'Support Tickets', icon: 'info' },
+      { to: '/admin/settings', label: 'System Settings', icon: 'sliders' },
     ],
   },
 ]

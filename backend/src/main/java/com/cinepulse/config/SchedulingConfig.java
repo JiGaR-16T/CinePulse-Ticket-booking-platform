@@ -35,4 +35,18 @@ public class SchedulingConfig {
         executor.initialize();
         return executor;
     }
+
+    @Bean(name = "pushOutboxExecutor")
+    public TaskExecutor pushOutboxExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(2);
+        executor.setMaxPoolSize(4);
+        executor.setQueueCapacity(200);
+        executor.setThreadNamePrefix("fcm-push-");
+        executor.setDaemon(true);
+        executor.setWaitForTasksToCompleteOnShutdown(true);
+        executor.setAwaitTerminationSeconds(5);
+        executor.initialize();
+        return executor;
+    }
 }

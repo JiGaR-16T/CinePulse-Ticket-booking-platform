@@ -14,3 +14,9 @@
 - **ISSUE-002 (Resolved):** `frontend/src/types/{auth,catalog,notification}.ts` synced (`npm run gen:types-check` reports 0 drift).
 - **ISSUE-003 (Resolved for Build):** Overrode `$env:ANDROID_HOME = 'C:\Users\ankus\AppData\Local\Android\Sdk'` (where `platforms\android-36` & `build-tools\36.0.0` are installed); `npm run android:debug` built `frontend/android/app/build/outputs/apk/debug/app-debug.apk` (8,751,795 bytes) and `npm run android:release:check` passed.
 - **ISSUE-004 (Workaround Ready):** `scripts/dev-up.ps1` now automatically loads `infra/secrets/integrations.env` when created by the owner per `docs/progress/OWNER-SETUP-GUIDE.md` while keeping `WHATSAPP_LIVE_ENABLED=false`.
+
+---
+
+## Prompt #28 Status
+- **NOT EXECUTED — On-device Android APK walkthrough (`adb devices` = 0 attached):** Debug APK rebuilt cleanly (`frontend/android/app/build/outputs/apk/debug/app-debug.apk`, 19,946,097 bytes) and `npm run android:release:check` passed, but no physical Android device or emulator was attached via ADB, so installing and manually verifying trailer links, 15-day DateStrip, and Seat POV layout inside the Android WebView shell was NOT EXECUTED.
+- **Transient Scheduler Race Observed During Full `clean verify`:** Full `mvnw.cmd -B clean verify` ran 209 integration tests with 208 passing and 1 failure (`BookingHoldAndSchedulerIT.schedulerBatchSweeps150ExpiredHoldsAndNullSeatOrphans`: swept 54 instead of `>= 150` because the background `@Scheduled` hold-expiry job ran mid-setup). Re-running `BookingHoldAndSchedulerIT` passed `9/9` with 0 failures.

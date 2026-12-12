@@ -67,7 +67,7 @@ export function ThemeSelector({ compact = false, className }: ThemeSelectorProps
         >
           <div className="mb-1.5 flex items-center justify-between border-b border-border px-2.5 py-1.5">
             <span className="text-xs font-bold uppercase tracking-wider text-text-muted">
-              Appearance (8 Themes)
+              Appearance ({themes.length} Themes)
             </span>
             <button
               type="button"
@@ -82,7 +82,7 @@ export function ThemeSelector({ compact = false, className }: ThemeSelectorProps
             </button>
           </div>
 
-          <ul role="listbox" aria-label="Available themes" className="space-y-1">
+          <ul role="listbox" aria-label="Available themes" className="max-h-80 space-y-1 overflow-y-auto pr-0.5">
             {themes.map((item) => {
               const selected = item.id === themeId
               return (

@@ -3,6 +3,7 @@ import { cn } from '../../lib/classNames'
 export type BookingStepId =
   | 'showtime'
   | 'seats'
+  | 'food'
   | 'review'
   | 'payment'
   | 'confirmation'
@@ -11,6 +12,7 @@ export type BookingStepId =
 const BOOKING_STEPS: ReadonlyArray<{ id: BookingStepId; label: string }> = [
   { id: 'showtime', label: 'Showtime' },
   { id: 'seats', label: 'Seats' },
+  { id: 'food', label: 'Grab a Bite' },
   { id: 'review', label: 'Review & Offer' },
   { id: 'payment', label: 'Mock Payment' },
   { id: 'confirmation', label: 'Confirmation' },
