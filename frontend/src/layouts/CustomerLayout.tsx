@@ -15,31 +15,15 @@ import {
 } from '../features/showtimes/seatSelection'
 import { AppIcon } from '../components/ui/AppIcon'
 import { ThemeSelector } from '../components/ui/ThemeSelector'
+import { BrandLogo } from '../components/common/BrandLogo'
 import { TmdbAttribution } from '../components/common/TmdbAttribution'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 import { cn } from '../lib/classNames'
 
-function BrandWordmark() {
+function BrandWordmark({ compact = false }: { compact?: boolean }) {
   return (
-    <Link
-      to="/"
-      className="inline-flex items-center gap-2 text-lg font-extrabold tracking-tight text-text-inverse"
-    >
-      <svg
-        width="26"
-        height="26"
-        viewBox="0 0 28 28"
-        fill="none"
-        aria-hidden="true"
-        className="shrink-0 text-crimson"
-      >
-        <rect width="28" height="28" rx="6" fill="currentColor" />
-        <path
-          d="M8.5 9.5h11a1 1 0 0 1 1 1v2.2a1.6 1.6 0 0 0 0 2.6v2.2a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1v-2.2a1.6 1.6 0 0 0 0-2.6V10.5a1 1 0 0 1 1-1Z"
-          className="fill-surface"
-        />
-      </svg>
-      <span>CinePulse</span>
+    <Link to="/" aria-label="CinePulse Home" className="inline-flex shrink-0 items-center">
+      <BrandLogo compact={compact} />
     </Link>
   )
 }
@@ -301,7 +285,7 @@ export function CustomerLayout() {
           )}
         >
           <div className="flex h-14 items-center justify-between gap-2 px-3">
-            <BrandWordmark />
+            <BrandWordmark compact />
             <div className="flex items-center gap-1.5">
               <button
                 type="button"

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { getCities } from '../../api'
 import { useCity } from '../../app/city-context'
 import { EmptyState } from '../../components/common/EmptyState'
@@ -12,20 +12,28 @@ import { Spinner } from '../../components/ui/Spinner'
 import { useAsync } from '../../hooks/useAsync'
 import { useDebounce } from '../../hooks/useDebounce'
 import { useMediaQuery } from '../../hooks/useMediaQuery'
+import { findNearestCity } from '../../lib/cityGeo'
 import { cn } from '../../lib/classNames'
+import { normalizeApiError, SERVER_UNREACHABLE_MESSAGE } from '../../lib/errors'
+import { detectCurrentCoordinates } from '../../platform'
 import type { CityDto } from '../../types'
 
 export function CitySelectorModal() {
   const isDesktop = useMediaQuery('(min-width: 768px)')
   const { selectedCity, setSelectedCity, isCityModalOpen, closeCityModal } = useCity()
   const [query, setQuery] = useState('')
-  const [geoNotice, setGeoNotice] = useState<string | null>(null)
+  const [geoNotice, setGeoNotice] = useState<{ text: string; isError: boolean } | null>(null)
+  const [detecting, setDetecting] = useState(false)
+  const cachedAllCitiesRef = useRef<CityDto[] | null>(null)
   const debouncedQuery = useDebounce(query.trim(), 250)
 
-  const fetchCities = useCallback(
-    () => getCities(debouncedQuery.length > 0 ? debouncedQuery : undefined),
-    [debouncedQuery],
-  )
+  const fetchCities = useCallback(async () => {
+    const result = await getCities(debouncedQuery.length > 0 ? debouncedQuery : undefined)
+    if (debouncedQuery.length === 0 && result.length > 0) {
+      cachedAllCitiesRef.current = result
+    }
+    return result
+  }, [debouncedQuery])
 
   const { data: cities, error, loading, refetch } = useAsync<CityDto[]>(
     fetchCities,
@@ -53,28 +61,76 @@ export function CitySelectorModal() {
     closeCityModal()
   }
 
-  const handleDetectLocation = () => {
-    if (!cities || cities.length === 0) return
-    const fallbackPopular = popularCities[0] ?? cities[0]
+  const handleDetectLocation = async () => {
+    if (detecting) return
+    setDetecting(true)
+    setGeoNotice(null)
 
-    if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      setGeoNotice(`Geolocation unavailable — selected ${fallbackPopular.name}.`)
-      handleSelectCity(fallbackPopular)
-      return
+    try {
+      let candidateCities: CityDto[] | null =
+        cachedAllCitiesRef.current && cachedAllCitiesRef.current.length > 0
+          ? cachedAllCitiesRef.current
+          : cities && cities.length > 0
+            ? cities
+            : null
+
+      if (!candidateCities) {
+        if (error?.isNetworkError) {
+          setGeoNotice({
+            text: `Can't reach server — ${SERVER_UNREACHABLE_MESSAGE}`,
+            isError: true,
+          })
+          return
+        }
+        try {
+          const loaded = await getCities()
+          if (loaded.length > 0) {
+            cachedAllCitiesRef.current = loaded
+            candidateCities = loaded
+          }
+        } catch (err: unknown) {
+          const apiErr = normalizeApiError(err)
+          setGeoNotice({
+            text: apiErr.isNetworkError
+              ? `Can't reach server — ${SERVER_UNREACHABLE_MESSAGE}`
+              : apiErr.detail,
+            isError: true,
+          })
+          return
+        }
+      }
+
+      if (!candidateCities || candidateCities.length === 0) {
+        setGeoNotice({
+          text: 'No serviceable cities are available right now. Please try again later.',
+          isError: true,
+        })
+        return
+      }
+
+      const geoResult = await detectCurrentCoordinates()
+      if (!geoResult.ok) {
+        setGeoNotice({ text: geoResult.message, isError: true })
+        return
+      }
+
+      const match = findNearestCity(candidateCities, geoResult.coords)
+      if (!match) {
+        setGeoNotice({
+          text: 'Could not match a serviceable city. Please search for your city below.',
+          isError: true,
+        })
+        return
+      }
+
+      setGeoNotice({
+        text: `Detected nearest city: ${match.city.name}.`,
+        isError: false,
+      })
+      handleSelectCity(match.city)
+    } finally {
+      setDetecting(false)
     }
-
-    navigator.geolocation.getCurrentPosition(
-      () => {
-        setGeoNotice(`Detected nearest hub: ${fallbackPopular.name}.`)
-        handleSelectCity(fallbackPopular)
-      },
-      () => {
-        setGeoNotice(
-          `Location permission unavailable — please choose a city or pick ${fallbackPopular.name}.`,
-        )
-      },
-      { timeout: 3000 },
-    )
   }
 
   const dismissible = selectedCity !== null
@@ -100,16 +156,24 @@ export function CitySelectorModal() {
         <Button
           variant="secondary"
           size="sm"
-          onClick={handleDetectLocation}
-          disabled={!cities || cities.length === 0}
+          onClick={() => void handleDetectLocation()}
+          disabled={detecting}
         >
-          Detect Current Location
+          {detecting ? 'Detecting Location…' : 'Detect Current Location'}
         </Button>
       </div>
 
       {geoNotice && (
-        <p role="status" className="text-xs text-text-secondary">
-          {geoNotice}
+        <p
+          role={geoNotice.isError ? 'alert' : 'status'}
+          className={cn(
+            'rounded-lg px-3 py-2 text-xs font-medium',
+            geoNotice.isError
+              ? 'border border-danger/30 bg-danger-bg text-danger'
+              : 'text-text-secondary',
+          )}
+        >
+          {geoNotice.text}
         </p>
       )}
 

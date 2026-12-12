@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../app/auth-context'
+import { BrandLogo } from '../components/common/BrandLogo'
 import { AppIcon, type AppIconName } from '../components/ui/AppIcon'
 import { Badge } from '../components/ui/Badge'
 import { Drawer } from '../components/ui/Drawer'
@@ -143,10 +144,10 @@ export function AdminLayout() {
             </button>
             <Link
               to="/admin/dashboard"
-              className="inline-flex items-center gap-2 text-sm font-extrabold tracking-tight sm:text-base"
+              aria-label="CinePulse Admin Dashboard"
+              className="inline-flex items-center gap-2"
             >
-              <AppIcon name="shield" size={17} className="text-crimson" />
-              <span>CinePulse Admin</span>
+              <BrandLogo compact subtitle="ADMIN CONSOLE" />
             </Link>
           </div>
 

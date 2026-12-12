@@ -8,13 +8,18 @@ const frontendDir = path.resolve(__dirname, '..')
 const androidDir = path.join(frontendDir, 'android')
 const isWindows = process.platform === 'win32'
 
+function quoteCmdArg(arg) {
+  return /[\s"&|<>^()]/.test(arg) ? `"${arg.replace(/"/g, '""')}"` : arg
+}
+
 function run(command, args, { cwd = frontendDir, env = process.env } = {}) {
   const isWindowsBatch = isWindows && /\.(cmd|bat)$/i.test(command)
   const result = isWindowsBatch
-    ? spawnSync('cmd.exe', ['/d', '/s', '/c', command, ...args], {
+    ? spawnSync('cmd.exe', ['/d', '/s', '/c', `"${[quoteCmdArg(command), ...args.map(quoteCmdArg)].join(' ')}"`], {
         cwd,
         env,
         stdio: 'inherit',
+        windowsVerbatimArguments: true,
       })
     : spawnSync(command, args, {
         cwd,
@@ -49,16 +54,34 @@ function hasFullAndroidSdk() {
   return null
 }
 
+function readEnvFileVar(filePath, key) {
+  if (!fs.existsSync(filePath)) return undefined
+  for (const rawLine of fs.readFileSync(filePath, 'utf8').split(/\r?\n/)) {
+    const line = rawLine.trim()
+    if (!line || line.startsWith('#')) continue
+    const eqIndex = line.indexOf('=')
+    if (eqIndex <= 0) continue
+    if (line.slice(0, eqIndex).trim() !== key) continue
+    const value = line.slice(eqIndex + 1).trim().replace(/^(['"])(.*)\1$/, '$2')
+    return value || undefined
+  }
+  return undefined
+}
+
 const mode = process.argv[2]
 const npmCmd = isWindows ? 'npm.cmd' : 'npm'
 const npxCmd = isWindows ? 'npx.cmd' : 'npx'
 const gradleCmd = isWindows ? path.join(androidDir, 'gradlew.bat') : path.join(androidDir, 'gradlew')
+const debugApiBaseUrl =
+  process.env.VITE_API_BASE_URL ||
+  readEnvFileVar(path.join(frontendDir, '.env.android'), 'VITE_API_BASE_URL') ||
+  'http://10.0.2.2:8080/api/v1'
 
 if (mode === 'web-debug') {
   const env = {
     ...process.env,
     CAP_ENV: 'debug',
-    VITE_API_BASE_URL: process.env.VITE_API_BASE_URL || 'http://10.0.2.2:8080/api/v1',
+    VITE_API_BASE_URL: debugApiBaseUrl,
   }
   run(npmCmd, ['run', 'build'], { env })
 } else if (mode === 'sync-debug') {
@@ -71,7 +94,7 @@ if (mode === 'web-debug') {
   const env = {
     ...process.env,
     CAP_ENV: 'debug',
-    VITE_API_BASE_URL: process.env.VITE_API_BASE_URL || 'http://10.0.2.2:8080/api/v1',
+    VITE_API_BASE_URL: debugApiBaseUrl,
   }
   run(npmCmd, ['run', 'build'], { env })
   run(npxCmd, ['cap', 'sync', 'android'], { env })

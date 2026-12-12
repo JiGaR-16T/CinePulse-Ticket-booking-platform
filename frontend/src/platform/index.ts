@@ -27,3 +27,11 @@ export {
   prepareScannerCameraAccess,
   type ScannerCameraCheckResult,
 } from './cameraPermission'
+export {
+  detectCurrentCoordinates,
+  type CapacitorGeolocationLike,
+  type Coordinates,
+  type DetectLocationOptions,
+  type GeolocationFailureReason,
+  type GeolocationResult,
+} from './geolocation'
