@@ -142,6 +142,9 @@ describe('YouPI PG UPI Checkout & Admin Visibility', () => {
     renderAsUser('/payment/42', 'USER')
 
     const payBtn = await screen.findByRole('button', { name: /Pay with UPI/i })
+    expect(screen.getByRole('heading', { name: /UPI Payment/i })).toBeInTheDocument()
+    expect(screen.queryByText(/Demo Payment Sandbox/i)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Simulate Success/i })).not.toBeInTheDocument()
     fireEvent.click(payBtn)
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/still on hold/i)
@@ -152,6 +155,40 @@ describe('YouPI PG UPI Checkout & Admin Visibility', () => {
     expect(payMock).toHaveBeenCalledTimes(2)
     expect(createdKeys).toHaveLength(2)
     expect(createdKeys[0]).not.toBe(createdKeys[1])
+  })
+
+  it('shows YouPI PG UPI instead of Demo Payment Method on CheckoutPage when YouPI is enabled', async () => {
+    savePersistedCity({ id: 1, name: 'Mumbai', state: 'Maharashtra' })
+
+    server.use(
+      http.get('*/api/v1/bookings/42', () =>
+        HttpResponse.json({
+          ...MOCK_BOOKING_HOLD_DETAIL,
+          serverTime: '2099-01-01T00:00:00Z',
+          holdExpiresAt: '2099-01-01T00:10:00Z',
+        }),
+      ),
+      http.get('*/api/v1/users/me', () =>
+        HttpResponse.json({
+          userId: 5,
+          name: 'Aarav',
+          email: 'aarav@cinepulse.local',
+          phone: '+919876543210',
+          ticketMode: 'M_TICKET',
+          whatsappNumber: '+919876543210',
+          whatsappOptIn: true,
+        }),
+      ),
+      http.get('*/api/v1/payments/youpi/config', () =>
+        HttpResponse.json({ enabled: true, portalUrl: 'http://localhost:7000' }),
+      ),
+    )
+
+    renderAsUser('/checkout/42', 'USER')
+
+    expect(await screen.findByText(/Payment Method — YouPI PG \(UPI\)/i)).toBeInTheDocument()
+    expect(screen.queryByText(/Demo Payment Method/i)).not.toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: /Proceed to UPI Payment/i }).length).toBeGreaterThanOrEqual(1)
   })
 
   it('displays NEEDS_REFUND warning when late YouPI payment arrives after hold expiry', async () => {

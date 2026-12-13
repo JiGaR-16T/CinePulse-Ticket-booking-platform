@@ -158,11 +158,17 @@ export function PaymentPage() {
     }
   }, [booking, nonSuccessResult, navigate])
 
+  const youpiActive = youpiConfig.enabled
+  const effectiveMethod: PaymentMethod = youpiActive ? 'UPI' : selectedMethod
+
   useEffect(() => {
     const controller = new AbortController()
     getYoupiConfig(controller.signal)
       .then((cfg) => {
         setYoupiConfig(cfg)
+        if (cfg.enabled) {
+          setSelectedMethod('UPI')
+        }
       })
       .catch(() => {
         // Keep env fallback or disabled when endpoint is unavailable in MOCK-only mode
@@ -566,7 +572,7 @@ export function PaymentPage() {
   }
 
   const activeMethod =
-    METHOD_OPTIONS.find((m) => m.id === selectedMethod) ?? METHOD_OPTIONS[0]
+    METHOD_OPTIONS.find((m) => m.id === effectiveMethod) ?? METHOD_OPTIONS[0]
   const displayDiscount =
     initialDraft?.discountAmount !== undefined
       ? initialDraft.discountAmount
@@ -580,7 +586,9 @@ export function PaymentPage() {
     <div className="mx-auto max-w-4xl space-y-5">
       <BookingStepper currentStep="payment" />
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-extrabold text-text-primary">Simulated Payment</h1>
+        <h1 className="text-2xl font-extrabold text-text-primary">
+          {youpiActive ? 'UPI Payment' : 'Simulated Payment'}
+        </h1>
         <Link
           to={`/checkout/${booking.bookingId}`}
           className="text-sm font-semibold text-crimson hover:underline"
@@ -589,57 +597,70 @@ export function PaymentPage() {
         </Link>
       </div>
 
-      {/* Mandatory Sandbox Amber Banner */}
-      <div
-        role="note"
-        className="rounded-xl border border-seat-filling-fast/45 bg-warning-bg px-4 py-3 text-sm font-bold text-warning"
-      >
-        Demo Payment Sandbox — No Real Money Charged (Mode: MOCK)
-      </div>
+      {/* Mode Banner: YouPI PG UPI vs MOCK Sandbox */}
+      {youpiActive ? (
+        <div
+          role="note"
+          className="rounded-xl border border-info/35 bg-info-bg px-4 py-3 text-sm font-bold text-info"
+        >
+          YouPI PG Verified UPI Checkout — Booking confirms automatically once UPI payment completes
+        </div>
+      ) : (
+        <div
+          role="note"
+          className="rounded-xl border border-seat-filling-fast/45 bg-warning-bg px-4 py-3 text-sm font-bold text-warning"
+        >
+          Demo Payment Sandbox — No Real Money Charged (Mode: MOCK)
+        </div>
+      )}
 
       <HoldCountdownBanner remainingSeconds={remainingSeconds} expired={isExpired} />
 
       <div className="grid gap-6 lg:grid-cols-12">
         <Card className="space-y-5 lg:col-span-7">
-          <div>
-            <h2 className="text-base font-bold text-text-primary">
-              Select Payment Method
-            </h2>
-            <p className="mt-1 text-xs text-text-secondary">
-              All methods use the internal MockPaymentProvider (MOCK_GATEWAY).
-            </p>
-          </div>
+          {!youpiActive && (
+            <>
+              <div>
+                <h2 className="text-base font-bold text-text-primary">
+                  Select Payment Method
+                </h2>
+                <p className="mt-1 text-xs text-text-secondary">
+                  All methods use the internal MockPaymentProvider (MOCK_GATEWAY).
+                </p>
+              </div>
 
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="tablist" aria-label="Payment method options">
-            {METHOD_OPTIONS.map((option) => {
-              const active = option.id === selectedMethod
-              return (
-                <button
-                  key={option.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  disabled={processing || isExpired}
-                  onClick={() => setSelectedMethod(option.id)}
-                  className={cn(
-                    'rounded-lg border px-3 py-2 text-xs font-semibold transition-colors',
-                    active
-                      ? 'border-crimson bg-crimson-soft text-crimson'
-                      : 'border-border bg-surface text-text-secondary hover:text-text-primary',
-                  )}
-                >
-                  {option.tabLabel}
-                </button>
-              )
-            })}
-          </div>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="tablist" aria-label="Payment method options">
+                {METHOD_OPTIONS.map((option) => {
+                  const active = option.id === effectiveMethod
+                  return (
+                    <button
+                      key={option.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      disabled={processing || isExpired}
+                      onClick={() => setSelectedMethod(option.id)}
+                      className={cn(
+                        'rounded-lg border px-3 py-2 text-xs font-semibold transition-colors',
+                        active
+                          ? 'border-crimson bg-crimson-soft text-crimson'
+                          : 'border-border bg-surface text-text-secondary hover:text-text-primary',
+                      )}
+                    >
+                      {option.tabLabel}
+                    </button>
+                  )
+                })}
+              </div>
+            </>
+          )}
 
           <div className="rounded-xl border border-border bg-surface-subtle p-4">
             <p className="text-sm font-bold text-text-primary">
-              {youpiConfig.enabled && selectedMethod === 'UPI' ? 'YouPI PG UPI Checkout' : activeMethod.demoLabel}
+              {youpiActive ? 'YouPI PG UPI Checkout' : activeMethod.demoLabel}
             </p>
             <p className="mt-1 text-xs text-text-secondary">
-              {youpiConfig.enabled && selectedMethod === 'UPI'
+              {youpiActive
                 ? 'Pay directly via UPI QR with WhatsApp pre-checkout verification. Booking confirms automatically on signed webhook.'
                 : activeMethod.description}
             </p>
@@ -653,7 +674,7 @@ export function PaymentPage() {
             </div>
           </div>
 
-          {youpiConfig.enabled && selectedMethod === 'UPI' ? (
+          {youpiActive && displayTotal > 0 ? (
             <div className="space-y-3 border-t border-border pt-4">
               {youpiRetryReason && (
                 <div
@@ -682,6 +703,18 @@ export function PaymentPage() {
                 {youpiRetryReason
                   ? `Retry Pay with UPI (${formatInr(displayTotal)})`
                   : `Pay with UPI (${formatInr(displayTotal)})`}
+              </Button>
+            </div>
+          ) : youpiActive ? (
+            <div className="space-y-3 border-t border-border pt-4">
+              <Button
+                size="lg"
+                className="w-full"
+                loading={processing}
+                disabled={isExpired}
+                onClick={() => void handleSimulateOutcome('SUCCESS')}
+              >
+                Confirm Free Booking ({formatInr(displayTotal)})
               </Button>
             </div>
           ) : (
@@ -750,9 +783,9 @@ export function PaymentPage() {
         </div>
       </div>
 
-      {/* 1.2s Processing Modal */}
+      {/* 1.2s Processing Modal (MOCK mode only) */}
       <Modal
-        open={processing}
+        open={processing && !youpiActive}
         onClose={() => {}}
         dismissible={false}
         closeOnBackdropClick={false}
