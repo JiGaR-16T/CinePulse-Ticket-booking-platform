@@ -174,6 +174,41 @@ class FailFastModeValidatorTest {
         assertThatCode(goodProd::validate).doesNotThrowAnyException();
     }
 
+    @Test
+    void youpiEnabledRequiresNonBlankGatewayCredentialsWithoutSecretLeak() {
+        AppProperties invalidProps = new AppProperties(
+                new AppProperties.Booking(10, 10, 2, new BigDecimal("0.10"), new BigDecimal("150.00"), 7),
+                new AppProperties.Payment("MOCK", new AppProperties.Youpi(
+                        true, "http://localhost:6100", "http://localhost:7000",
+                        "merchant-1", "", "", true, 3600000L, 5000, 10000
+                )),
+                new AppProperties.Whatsapp("MOCK", false, false, "", "", "", "", "", false, "tpl", 5000, 20000, 120),
+                new AppProperties.Security(VALID_JWT_SECRET, VALID_PEPPER, Map.of(1, VALID_HMAC),
+                        1, List.of("http://localhost:5173"), List.of("https://localhost"), true, 15, 7, 60, 10, 5)
+        );
+        FailFastModeValidator invalidValidator = new FailFastModeValidator(
+                invalidProps, new MockEnvironment(), List.of("classpath:db/migration/common")
+        );
+        assertThatThrownBy(invalidValidator::validate)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("YOUPI_ENABLED=true");
+
+        AppProperties validProps = new AppProperties(
+                new AppProperties.Booking(10, 10, 2, new BigDecimal("0.10"), new BigDecimal("150.00"), 7),
+                new AppProperties.Payment("MOCK", new AppProperties.Youpi(
+                        true, "http://localhost:6100", "http://localhost:7000",
+                        "merchant-1", "secret-key", "secret-webhook", true, 3600000L, 5000, 10000
+                )),
+                new AppProperties.Whatsapp("MOCK", false, false, "", "", "", "", "", false, "tpl", 5000, 20000, 120),
+                new AppProperties.Security(VALID_JWT_SECRET, VALID_PEPPER, Map.of(1, VALID_HMAC),
+                        1, List.of("http://localhost:5173"), List.of("https://localhost"), true, 15, 7, 60, 10, 5)
+        );
+        FailFastModeValidator validValidator = new FailFastModeValidator(
+                validProps, new MockEnvironment(), List.of("classpath:db/migration/common")
+        );
+        assertThatCode(validValidator::validate).doesNotThrowAnyException();
+    }
+
     private static AppProperties baseProperties(
             String paymentMode,
             String whatsappMode,
