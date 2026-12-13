@@ -54,6 +54,19 @@ public class FailFastModeValidator {
                             + sanitizeModeLabel(mode) + "')"
             );
         }
+        AppProperties.Youpi youpi = properties.payment().youpi();
+        if (youpi != null && youpi.enabled()) {
+            if (!StringUtils.hasText(youpi.apiUrl())
+                    || !StringUtils.hasText(youpi.portalUrl())
+                    || !StringUtils.hasText(youpi.merchantId())
+                    || !StringUtils.hasText(youpi.merchantKey())
+                    || !StringUtils.hasText(youpi.webhookSecret())) {
+                throw new IllegalStateException(
+                        "YOUPI_ENABLED=true requires non-blank YOUPI_API_URL, YOUPI_PORTAL_URL, "
+                                + "YOUPI_MERCHANT_ID, YOUPI_MERCHANT_KEY, and YOUPI_WEBHOOK_SECRET"
+                );
+            }
+        }
     }
 
     private void validateWhatsappMode() {

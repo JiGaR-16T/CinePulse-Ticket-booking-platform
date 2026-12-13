@@ -5,5 +5,6 @@ public enum PaymentStatus {
     SUCCESS,
     FAILED,
     CANCELLED,
-    TIMED_OUT
+    TIMED_OUT,
+    NEEDS_REFUND
 }
