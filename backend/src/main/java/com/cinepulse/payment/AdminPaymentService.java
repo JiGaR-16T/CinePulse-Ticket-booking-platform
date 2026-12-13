@@ -45,7 +45,8 @@ public class AdminPaymentService {
             SELECT p.id, p.booking_id, b.booking_reference, b.user_id,
                    u.name AS user_name, u.email AS user_email,
                    p.amount, p.payment_status, p.payment_method, p.payment_mode,
-                   p.provider_code, p.transaction_ref, p.created_at, p.paid_at
+                   p.provider_code, p.transaction_ref, p.created_at, p.paid_at,
+                   p.external_payment_id, p.utr, p.settlement_state
             """ + BASE_FROM;
 
     private final JdbcTemplate jdbcTemplate;
@@ -154,7 +155,10 @@ public class AdminPaymentService {
                                 rs.getString("provider_code"),
                                 rs.getString("transaction_ref"),
                                 rs.getTimestamp("created_at").toInstant(),
-                                paidTs == null ? null : paidTs.toInstant()
+                                paidTs == null ? null : paidTs.toInstant(),
+                                rs.getString("external_payment_id"),
+                                rs.getString("utr"),
+                                rs.getString("settlement_state")
                         );
                     },
                     pageParams.toArray()
@@ -181,14 +185,7 @@ public class AdminPaymentService {
     }
 
     private static PaymentMode parsePaymentMode(String raw) {
-        if (!StringUtils.hasText(raw)) {
-            return null;
-        }
-        String trimmed = raw.trim().toUpperCase(Locale.ROOT);
-        if (!PaymentMode.MOCK.name().equals(trimmed)) {
-            throw new BadRequestException("INVALID_PAYMENT_MODE", "Only MOCK paymentMode is supported");
-        }
-        return PaymentMode.MOCK;
+        return parseEnumOptional(raw, PaymentMode.class, "INVALID_PAYMENT_MODE");
     }
 
     private static String toLowerPrefixPattern(String raw) {

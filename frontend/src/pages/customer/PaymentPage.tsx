@@ -1,6 +1,12 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { getBookingDetail, simulatePayment } from '../../api'
+import {
+  createYoupiOrder,
+  getBookingDetail,
+  getYoupiConfig,
+  getYoupiPaymentStatus,
+  simulatePayment,
+} from '../../api'
 import { useAuth } from '../../app/auth-context'
 import { useToast } from '../../app/toast-context'
 import { ErrorState } from '../../components/common/ErrorState'
@@ -29,12 +35,16 @@ import {
 } from '../../lib/idempotency'
 import { formatInr } from '../../lib/money'
 import { cn } from '../../lib/classNames'
+import { openYoupiCheckout } from '../../lib/youpiSdk'
 import type {
   BookingDetailDto,
+  CreateYoupiOrderResponse,
   PaymentMethod,
   SimulatePaymentResponse,
   SimulatedPaymentOutcome,
   TicketDeliveryMode,
+  YoupiConfigResponse,
+  YoupiPaymentStatusResponse,
 } from '../../types'
 
 const METHOD_OPTIONS: ReadonlyArray<{
@@ -101,6 +111,16 @@ export function PaymentPage() {
   const [processing, setProcessing] = useState(false)
   const [holdExpiredError, setHoldExpiredError] = useState(false)
   const [nonSuccessResult, setNonSuccessResult] = useState<SimulatePaymentResponse | null>(null)
+  const [youpiConfig, setYoupiConfig] = useState<YoupiConfigResponse>(() => ({
+    enabled: import.meta.env.VITE_YOUPI_ENABLED === 'true',
+    portalUrl: import.meta.env.VITE_YOUPI_PORTAL_URL || null,
+  }))
+  const [youpiOrder, setYoupiOrder] = useState<CreateYoupiOrderResponse | null>(null)
+  const [youpiPolling, setYoupiPolling] = useState(false)
+  const [youpiRetrySeq, setYoupiRetrySeq] = useState(0)
+  const [youpiRetryReason, setYoupiRetryReason] = useState<string | null>(null)
+  const [youpiNeedsRefund, setYoupiNeedsRefund] = useState<YoupiPaymentStatusResponse | null>(null)
+  const closeModalRef = useRef<(() => void) | null>(null)
 
   const loadBooking = useCallback(
     (signal: AbortSignal) => getBookingDetail(parsedBookingId, signal),
@@ -137,6 +157,201 @@ export function PaymentPage() {
       navigate(`/bookings/${booking.bookingId}/confirmation`, { replace: true })
     }
   }, [booking, nonSuccessResult, navigate])
+
+  const youpiActive = youpiConfig.enabled
+  const effectiveMethod: PaymentMethod = youpiActive ? 'UPI' : selectedMethod
+
+  useEffect(() => {
+    const controller = new AbortController()
+    getYoupiConfig(controller.signal)
+      .then((cfg) => {
+        setYoupiConfig(cfg)
+        if (cfg.enabled) {
+          setSelectedMethod('UPI')
+        }
+      })
+      .catch(() => {
+        // Keep env fallback or disabled when endpoint is unavailable in MOCK-only mode
+      })
+    return () => controller.abort()
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      closeModalRef.current?.()
+    }
+  }, [])
+
+  const applyYoupiStatus = useCallback(
+    (statusRes: YoupiPaymentStatusResponse) => {
+      if (statusRes.paymentStatus === 'SUCCESS' && statusRes.bookingStatus === 'CONFIRMED') {
+        setYoupiPolling(false)
+        closeModalRef.current?.()
+        clearCheckoutDraft(statusRes.bookingId)
+        clearGuestSeatSelection()
+        navigate(`/bookings/${statusRes.bookingId}/confirmation`, { replace: true })
+        return true
+      }
+      if (statusRes.paymentStatus === 'NEEDS_REFUND') {
+        setYoupiPolling(false)
+        closeModalRef.current?.()
+        setYoupiNeedsRefund(statusRes)
+        return true
+      }
+      if (
+        statusRes.paymentStatus === 'FAILED' ||
+        statusRes.paymentStatus === 'TIMED_OUT' ||
+        statusRes.paymentStatus === 'CANCELLED'
+      ) {
+        setYoupiPolling(false)
+        setYoupiOrder(null)
+        setYoupiRetrySeq((s) => s + 1)
+        setYoupiRetryReason(
+          statusRes.paymentStatus === 'TIMED_OUT'
+            ? 'UPI payment timed out. Your seats are still on hold — you can retry.'
+            : 'UPI payment did not complete. Your seats are still on hold — you can retry.',
+        )
+        return true
+      }
+      return false
+    },
+    [navigate],
+  )
+
+  useEffect(() => {
+    if (!youpiOrder || !youpiPolling) return
+
+    let cancelled = false
+    const checkStatus = async () => {
+      try {
+        const res = await getYoupiPaymentStatus(youpiOrder.paymentId)
+        if (!cancelled) {
+          applyYoupiStatus(res)
+        }
+      } catch {
+        // Transient poll error; next tick will retry
+      }
+    }
+
+    const interval = window.setInterval(() => {
+      void checkStatus()
+    }, 1500)
+    return () => {
+      cancelled = true
+      window.clearInterval(interval)
+    }
+  }, [youpiOrder, youpiPolling, applyYoupiStatus])
+
+  const handlePayWithYoupi = async () => {
+    if (!booking || processing || isExpired || booking.status !== 'HOLD') return
+
+    const activeCoupon = couponCode ?? booking.pricing.couponCode ?? null
+    const intentId = `youpi:${booking.bookingId}:${activeCoupon ?? 'NONE'}:${deliveryMode}:${youpiRetrySeq}`
+    const idempotencyKey = getOrCreateActionIdempotencyKey(intentId)
+
+    setYoupiRetryReason(null)
+    setProcessing(true)
+    try {
+      const created = await createYoupiOrder(
+        {
+          bookingId: booking.bookingId,
+          couponCode: activeCoupon,
+          deliveryMode,
+        },
+        idempotencyKey,
+      )
+      setYoupiOrder(created)
+      setYoupiPolling(true)
+
+      const portalUrl =
+        created.portalUrl ||
+        youpiConfig.portalUrl ||
+        import.meta.env.VITE_YOUPI_PORTAL_URL ||
+        'http://localhost:7000'
+
+      const finishNonSuccessModal = (message: string) => {
+        void getYoupiPaymentStatus(created.paymentId)
+          .then((statusRes) => {
+            if (!applyYoupiStatus(statusRes)) {
+              setYoupiPolling(false)
+              setYoupiOrder(null)
+              setYoupiRetrySeq((s) => s + 1)
+              setYoupiRetryReason(message)
+            }
+          })
+          .catch(() => {
+            setYoupiPolling(false)
+            setYoupiOrder(null)
+            setYoupiRetrySeq((s) => s + 1)
+            setYoupiRetryReason(message)
+          })
+      }
+
+      const closeModal = await openYoupiCheckout({
+        portalUrl,
+        checkoutUrl: created.checkoutUrl,
+        paymentId: created.youpiPaymentId,
+        orderId: created.youpiOrderId ?? created.bookingReference,
+        amount: created.amount,
+        name: 'CinePulse Tickets',
+        description: `${booking.show.movieTitle} (${booking.bookingReference})`,
+        onObserved: () => {
+          void getYoupiPaymentStatus(created.paymentId)
+            .then((res) => applyYoupiStatus(res))
+            .catch(() => {})
+        },
+        onFailed: () => {
+          finishNonSuccessModal('UPI payment failed. Your booking is still on hold — click Retry to try again.')
+        },
+        onExpired: () => {
+          finishNonSuccessModal('YouPI payment window expired. Your seat hold is still active — click Retry to generate a fresh QR.')
+        },
+        onCancelled: () => {
+          finishNonSuccessModal('UPI checkout was cancelled. Your booking is still on hold — you can retry.')
+        },
+        onClose: () => {
+          void getYoupiPaymentStatus(created.paymentId)
+            .then((statusRes) => {
+              if (!applyYoupiStatus(statusRes)) {
+                setYoupiPolling(false)
+                setYoupiOrder(null)
+                setYoupiRetrySeq((s) => s + 1)
+                setYoupiRetryReason('Checkout window closed before confirmation. You can retry while your hold is active.')
+              }
+            })
+            .catch(() => {
+              setYoupiPolling(false)
+            })
+        },
+      })
+      closeModalRef.current = closeModal
+    } catch (err) {
+      const apiErr = isApiError(err) ? err : normalizeApiError(err)
+      if (apiErr.code === 'HOLD_EXPIRED' || apiErr.status === 409) {
+        clearActionIdempotencyKey(intentId)
+        if (apiErr.code === 'HOLD_EXPIRED') {
+          setHoldExpiredError(true)
+        } else {
+          showToast({
+            title: 'Payment conflict',
+            description: apiErr.detail,
+            variant: 'danger',
+            requestId: apiErr.requestId,
+          })
+          refetch()
+        }
+      } else {
+        showToast({
+          title: 'UPI checkout error',
+          description: apiErr.detail,
+          variant: 'danger',
+          requestId: apiErr.requestId,
+        })
+      }
+    } finally {
+      setProcessing(false)
+    }
+  }
 
   const isExpired =
     !nonSuccessResult &&
@@ -245,6 +460,46 @@ export function PaymentPage() {
 
   if (!booking) return null
 
+  if (youpiNeedsRefund) {
+    return (
+      <div className="mx-auto max-w-2xl space-y-5">
+        <Card className="space-y-4 border-danger/40">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h1 className="text-2xl font-extrabold text-text-primary">
+              Late Payment Flagged for Refund
+            </h1>
+            <Badge variant="danger">NEEDS REFUND</Badge>
+          </div>
+          <p className="text-sm text-text-secondary">
+            Your UPI payment arrived after the seat hold expired, so the seats were not booked.
+            The transaction has been recorded and flagged for refund review.
+          </p>
+          <dl className="grid gap-3 rounded-xl border border-border bg-surface-subtle p-4 text-xs sm:grid-cols-2">
+            <div>
+              <dt className="font-semibold text-text-secondary">Transaction Reference</dt>
+              <dd className="mt-0.5 font-mono font-bold text-text-primary">{youpiNeedsRefund.transactionRef}</dd>
+            </div>
+            <div>
+              <dt className="font-semibold text-text-secondary">UTR</dt>
+              <dd className="mt-0.5 font-mono font-bold text-text-primary">{youpiNeedsRefund.utr ?? 'Recorded'}</dd>
+            </div>
+          </dl>
+          <div className="flex flex-wrap gap-3 pt-2">
+            <Button onClick={() => navigate(`/shows/${booking.show.showId}/seats`)}>
+              Select Seats Again
+            </Button>
+            <Link
+              to="/bookings"
+              className="inline-flex h-10 items-center rounded-lg border border-border-strong bg-surface px-4 text-sm font-semibold text-text-primary hover:bg-surface-subtle"
+            >
+              My Bookings
+            </Link>
+          </div>
+        </Card>
+      </div>
+    )
+  }
+
   // Non-success outcome status screen (FAILED / CANCELLED / TIMED_OUT)
   if (nonSuccessResult) {
     const reasonText =
@@ -317,7 +572,7 @@ export function PaymentPage() {
   }
 
   const activeMethod =
-    METHOD_OPTIONS.find((m) => m.id === selectedMethod) ?? METHOD_OPTIONS[0]
+    METHOD_OPTIONS.find((m) => m.id === effectiveMethod) ?? METHOD_OPTIONS[0]
   const displayDiscount =
     initialDraft?.discountAmount !== undefined
       ? initialDraft.discountAmount
@@ -331,7 +586,9 @@ export function PaymentPage() {
     <div className="mx-auto max-w-4xl space-y-5">
       <BookingStepper currentStep="payment" />
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-extrabold text-text-primary">Simulated Payment</h1>
+        <h1 className="text-2xl font-extrabold text-text-primary">
+          {youpiActive ? 'UPI Payment' : 'Simulated Payment'}
+        </h1>
         <Link
           to={`/checkout/${booking.bookingId}`}
           className="text-sm font-semibold text-crimson hover:underline"
@@ -340,54 +597,73 @@ export function PaymentPage() {
         </Link>
       </div>
 
-      {/* Mandatory Sandbox Amber Banner */}
-      <div
-        role="note"
-        className="rounded-xl border border-seat-filling-fast/45 bg-warning-bg px-4 py-3 text-sm font-bold text-warning"
-      >
-        Demo Payment Sandbox — No Real Money Charged (Mode: MOCK)
-      </div>
+      {/* Mode Banner: YouPI PG UPI vs MOCK Sandbox */}
+      {youpiActive ? (
+        <div
+          role="note"
+          className="rounded-xl border border-info/35 bg-info-bg px-4 py-3 text-sm font-bold text-info"
+        >
+          YouPI PG Verified UPI Checkout — Booking confirms automatically once UPI payment completes
+        </div>
+      ) : (
+        <div
+          role="note"
+          className="rounded-xl border border-seat-filling-fast/45 bg-warning-bg px-4 py-3 text-sm font-bold text-warning"
+        >
+          Demo Payment Sandbox — No Real Money Charged (Mode: MOCK)
+        </div>
+      )}
 
       <HoldCountdownBanner remainingSeconds={remainingSeconds} expired={isExpired} />
 
       <div className="grid gap-6 lg:grid-cols-12">
         <Card className="space-y-5 lg:col-span-7">
-          <div>
-            <h2 className="text-base font-bold text-text-primary">
-              Select Payment Method
-            </h2>
-            <p className="mt-1 text-xs text-text-secondary">
-              All methods use the internal MockPaymentProvider (MOCK_GATEWAY).
-            </p>
-          </div>
+          {!youpiActive && (
+            <>
+              <div>
+                <h2 className="text-base font-bold text-text-primary">
+                  Select Payment Method
+                </h2>
+                <p className="mt-1 text-xs text-text-secondary">
+                  All methods use the internal MockPaymentProvider (MOCK_GATEWAY).
+                </p>
+              </div>
 
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="tablist" aria-label="Payment method options">
-            {METHOD_OPTIONS.map((option) => {
-              const active = option.id === selectedMethod
-              return (
-                <button
-                  key={option.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  disabled={processing || isExpired}
-                  onClick={() => setSelectedMethod(option.id)}
-                  className={cn(
-                    'rounded-lg border px-3 py-2 text-xs font-semibold transition-colors',
-                    active
-                      ? 'border-crimson bg-crimson-soft text-crimson'
-                      : 'border-border bg-surface text-text-secondary hover:text-text-primary',
-                  )}
-                >
-                  {option.tabLabel}
-                </button>
-              )
-            })}
-          </div>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="tablist" aria-label="Payment method options">
+                {METHOD_OPTIONS.map((option) => {
+                  const active = option.id === effectiveMethod
+                  return (
+                    <button
+                      key={option.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      disabled={processing || isExpired}
+                      onClick={() => setSelectedMethod(option.id)}
+                      className={cn(
+                        'rounded-lg border px-3 py-2 text-xs font-semibold transition-colors',
+                        active
+                          ? 'border-crimson bg-crimson-soft text-crimson'
+                          : 'border-border bg-surface text-text-secondary hover:text-text-primary',
+                      )}
+                    >
+                      {option.tabLabel}
+                    </button>
+                  )
+                })}
+              </div>
+            </>
+          )}
 
           <div className="rounded-xl border border-border bg-surface-subtle p-4">
-            <p className="text-sm font-bold text-text-primary">{activeMethod.demoLabel}</p>
-            <p className="mt-1 text-xs text-text-secondary">{activeMethod.description}</p>
+            <p className="text-sm font-bold text-text-primary">
+              {youpiActive ? 'YouPI PG UPI Checkout' : activeMethod.demoLabel}
+            </p>
+            <p className="mt-1 text-xs text-text-secondary">
+              {youpiActive
+                ? 'Pay directly via UPI QR with WhatsApp pre-checkout verification. Booking confirms automatically on signed webhook.'
+                : activeMethod.description}
+            </p>
             <div className="mt-3 flex flex-wrap gap-2 text-xs text-text-secondary">
               <Badge variant="neutral">Delivery: {deliveryMode.replaceAll('_', ' ')}</Badge>
               {(couponCode ?? booking.pricing.couponCode) && (
@@ -398,48 +674,93 @@ export function PaymentPage() {
             </div>
           </div>
 
-          <div className="space-y-3 border-t border-border pt-4">
-            <p className="text-xs font-bold tracking-wide text-text-secondary uppercase">
-              Choose Simulated Payment Outcome
-            </p>
-
-            <Button
-              size="lg"
-              className="w-full"
-              loading={processing}
-              disabled={isExpired}
-              onClick={() => void handleSimulateOutcome('SUCCESS')}
-            >
-              Pay {formatInr(displayTotal)} (Simulate Success)
-            </Button>
-
-            <div className="grid gap-2 sm:grid-cols-3">
+          {youpiActive && displayTotal > 0 ? (
+            <div className="space-y-3 border-t border-border pt-4">
+              {youpiRetryReason && (
+                <div
+                  role="alert"
+                  className="rounded-lg border border-seat-filling-fast/45 bg-warning-bg px-3 py-2 text-xs font-semibold text-warning"
+                >
+                  {youpiRetryReason}
+                </div>
+              )}
+              {youpiPolling && youpiOrder && (
+                <div
+                  role="status"
+                  className="flex items-center justify-between gap-2 rounded-lg border border-info/30 bg-info-bg px-3 py-2 text-xs font-semibold text-info"
+                >
+                  <span>Awaiting UPI confirmation for {youpiOrder.transactionRef}...</span>
+                  <Spinner size="sm" label="Verifying UPI payment" />
+                </div>
+              )}
               <Button
-                variant="secondary"
-                size="sm"
-                disabled={processing || isExpired}
-                onClick={() => void handleSimulateOutcome('FAILED')}
+                size="lg"
+                className="w-full"
+                loading={processing}
+                disabled={isExpired}
+                onClick={() => void handlePayWithYoupi()}
               >
-                Simulate Failed
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={processing || isExpired}
-                onClick={() => void handleSimulateOutcome('CANCELLED')}
-              >
-                Cancel Payment
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={processing || isExpired}
-                onClick={() => void handleSimulateOutcome('TIMED_OUT')}
-              >
-                Simulate Timeout
+                {youpiRetryReason
+                  ? `Retry Pay with UPI (${formatInr(displayTotal)})`
+                  : `Pay with UPI (${formatInr(displayTotal)})`}
               </Button>
             </div>
-          </div>
+          ) : youpiActive ? (
+            <div className="space-y-3 border-t border-border pt-4">
+              <Button
+                size="lg"
+                className="w-full"
+                loading={processing}
+                disabled={isExpired}
+                onClick={() => void handleSimulateOutcome('SUCCESS')}
+              >
+                Confirm Free Booking ({formatInr(displayTotal)})
+              </Button>
+            </div>
+          ) : (
+            <div className="space-y-3 border-t border-border pt-4">
+              <p className="text-xs font-bold tracking-wide text-text-secondary uppercase">
+                Choose Simulated Payment Outcome
+              </p>
+
+              <Button
+                size="lg"
+                className="w-full"
+                loading={processing}
+                disabled={isExpired}
+                onClick={() => void handleSimulateOutcome('SUCCESS')}
+              >
+                Pay {formatInr(displayTotal)} (Simulate Success)
+              </Button>
+
+              <div className="grid gap-2 sm:grid-cols-3">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={processing || isExpired}
+                  onClick={() => void handleSimulateOutcome('FAILED')}
+                >
+                  Simulate Failed
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={processing || isExpired}
+                  onClick={() => void handleSimulateOutcome('CANCELLED')}
+                >
+                  Cancel Payment
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={processing || isExpired}
+                  onClick={() => void handleSimulateOutcome('TIMED_OUT')}
+                >
+                  Simulate Timeout
+                </Button>
+              </div>
+            </div>
+          )}
         </Card>
 
         <div className="space-y-4 lg:col-span-5">
@@ -462,9 +783,9 @@ export function PaymentPage() {
         </div>
       </div>
 
-      {/* 1.2s Processing Modal */}
+      {/* 1.2s Processing Modal (MOCK mode only) */}
       <Modal
-        open={processing}
+        open={processing && !youpiActive}
         onClose={() => {}}
         dismissible={false}
         closeOnBackdropClick={false}

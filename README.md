@@ -174,6 +174,12 @@ npm run build
 - **Android Push Notifications (FCM):** Place `google-services.json` in `frontend/android/app/` (git-ignored) and set `FIREBASE_CREDENTIALS_FILE` for backend `FirebasePushDispatcher`.
 - **Meta Sandbox Limit:** Meta's test environment limits outbound delivery to **5 pre-registered sandbox recipient phone numbers** in your Meta App Dashboard.
 
+### YouPI PG V2 Self-Hosted UPI Integration
+- **Default Safe Mode:** `YOUPI_ENABLED=false` (and `PAYMENT_MODE=MOCK`) by default so standalone dev and automated test suites continue using `MOCK_GATEWAY`.
+- **Architecture:** Native Java `HttpClient` (`HttpYoupiGatewayClient`) and constant-time HMAC-SHA256 verification (`YoupiWebhookVerifier`) inside Spring Boot (`POST /api/v1/payments/youpi/create-order`, `GET /api/v1/payments/youpi/{paymentId}`, `POST /api/v1/webhooks/youpi`), paired with the `youpi.js` checkout modal on `PaymentPage` and `NEEDS_REFUND` / UTR visibility on `AdminPaymentsPage`.
+- **Verification & Replay Protection:** Every webhook checks `X-Gateway-Signature` / `X-Gateway-Signature-V2` over raw request bytes, `X-Gateway-Timestamp` freshness, `X-Gateway-Delivery-Id` idempotency (`youpi_webhook_deliveries`), exact integer-paise amount & `INR` currency matching, and server-to-server confirmation (`GET /api/v1/payments/{id}`) before atomically confirming bookings. Webhooks arriving after hold expiry are never confirmed and are flagged as `NEEDS_REFUND`.
+- **Local Manual Setup (`YouPI-PG/`):** Configure `YOUPI_ENABLED=true`, `YOUPI_API_URL=http://localhost:6100`, `YOUPI_PORTAL_URL=http://localhost:7000`, `YOUPI_MERCHANT_ID`, `YOUPI_MERCHANT_KEY`, `YOUPI_WEBHOOK_SECRET`, `YOUPI_CONFIRM_ON_OBSERVED=true` (keep secrets out of git), and set `VITE_YOUPI_ENABLED=true` + `VITE_YOUPI_PORTAL_URL=http://localhost:7000` in `frontend/.env.local`. Point your YouPI merchant webhook URL at `http://localhost:8080/api/v1/webhooks/youpi`.
+
 ### Troubleshooting
 - **Expired demo shows (~7 days after initial seed):** Run `.\infra\scripts\reset-demo.ps1` (or `./infra/scripts/reset-demo.sh`) to wipe volumes and regenerate fresh future showtimes.
 - **Port conflicts (`5173`, `8080`, `5432`, `6379`):** Ensure no leftover local Vite, Spring Boot, or local PostgreSQL/Redis services are bound to those ports before running `start-demo`.

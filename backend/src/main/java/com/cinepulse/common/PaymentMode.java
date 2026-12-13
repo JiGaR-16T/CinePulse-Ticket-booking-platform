@@ -1,5 +1,6 @@
 package com.cinepulse.common;
 
 public enum PaymentMode {
-    MOCK
+    MOCK,
+    YOUPI
 }

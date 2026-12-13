@@ -72,6 +72,17 @@ cinepulse:
     credentials-base64: ${FIREBASE_CREDENTIALS_BASE64:}
   payment:
     mode: ${PAYMENT_MODE:MOCK}
+    youpi:
+      enabled: ${YOUPI_ENABLED:false}
+      api-url: ${YOUPI_API_URL:http://localhost:6100}
+      portal-url: ${YOUPI_PORTAL_URL:http://localhost:7000}
+      merchant-id: ${YOUPI_MERCHANT_ID:}
+      merchant-key: ${YOUPI_MERCHANT_KEY:}
+      webhook-secret: ${YOUPI_WEBHOOK_SECRET:}
+      confirm-on-observed: ${YOUPI_CONFIRM_ON_OBSERVED:true}
+      webhook-timestamp-tolerance-ms: ${YOUPI_WEBHOOK_TIMESTAMP_TOLERANCE_MS:3600000}
+      connect-timeout-ms: ${YOUPI_CONNECT_TIMEOUT_MS:5000}
+      read-timeout-ms: ${YOUPI_READ_TIMEOUT_MS:10000}
   whatsapp:
     mode: ${WHATSAPP_MODE:MOCK}
     test-enabled: ${WHATSAPP_TEST_ENABLED:false}

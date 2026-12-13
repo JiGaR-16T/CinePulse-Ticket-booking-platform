@@ -51,3 +51,6 @@ frontend/android/app/google-services.json
 .settings/
 .DS_Store
 Thumbs.db
+
+# Nested local YouPI PG repository
+/YouPI-PG/

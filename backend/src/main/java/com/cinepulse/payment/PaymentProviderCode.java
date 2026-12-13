@@ -1,5 +1,6 @@
 package com.cinepulse.payment;
 
 public enum PaymentProviderCode {
-    MOCK_GATEWAY
+    MOCK_GATEWAY,
+    YOUPI_PG
 }

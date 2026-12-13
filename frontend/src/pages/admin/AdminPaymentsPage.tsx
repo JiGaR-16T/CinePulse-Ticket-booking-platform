@@ -19,10 +19,11 @@ import type { AdminPaymentDto, PaymentMethod, PaymentMode, PaymentStatus } from 
 
 export function AdminPaymentsPage() {
   const { showToast } = useToast()
+  const defaultPaymentMode = import.meta.env.VITE_YOUPI_ENABLED === 'true' ? '' : 'MOCK'
   const { filters, page, size, setFilter, setPage, resetFilters } = useAdminList({
     defaults: {
       paymentStatus: '',
-      paymentMode: 'MOCK',
+      paymentMode: defaultPaymentMode,
       method: '',
       transactionRef: '',
       from: '',
@@ -132,10 +133,18 @@ export function AdminPaymentsPage() {
       key: 'mode',
       header: 'Method / Provider',
       cell: (row) => (
-        <div className="flex flex-wrap items-center gap-1.5 text-xs">
-          <Badge variant="neutral">{row.paymentMethod}</Badge>
-          <Badge variant="info">{row.paymentMode}</Badge>
-          <span className="font-mono text-[11px] text-text-muted">{row.providerCode}</span>
+        <div className="space-y-1 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Badge variant="neutral">{row.paymentMethod}</Badge>
+            <Badge variant="info">{row.paymentMode}</Badge>
+            <span className="font-mono text-[11px] text-text-muted">{row.providerCode}</span>
+          </div>
+          {(row.utr || row.settlementState) && (
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-text-secondary">
+              {row.utr && <span className="font-mono">UTR: {row.utr}</span>}
+              {row.settlementState && <Badge variant="neutral">{row.settlementState}</Badge>}
+            </div>
+          )}
         </div>
       ),
     },
@@ -167,7 +176,9 @@ export function AdminPaymentsPage() {
             Created: {formatUtcInstant(row.createdAt, 'UTC')}
           </p>
           <p className="text-text-primary">
-            Paid: {row.paymentStatus === 'SUCCESS' ? formatUtcInstant(row.paidAt, 'UTC') : '—'}
+            Paid: {row.paymentStatus === 'SUCCESS' || row.paymentStatus === 'NEEDS_REFUND'
+              ? formatUtcInstant(row.paidAt, 'UTC')
+              : '—'}
           </p>
         </div>
       ),
@@ -176,7 +187,7 @@ export function AdminPaymentsPage() {
 
   const hasActiveFilters = Boolean(
     filters.paymentStatus ||
-      (filters.paymentMode && filters.paymentMode !== 'MOCK') ||
+      (filters.paymentMode && filters.paymentMode !== defaultPaymentMode) ||
       filters.method ||
       filters.transactionRef ||
       filters.from ||
@@ -187,13 +198,24 @@ export function AdminPaymentsPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h1 className="text-2xl font-bold text-text-primary">Payment Records (MOCK)</h1>
+          <h1 className="text-2xl font-bold text-text-primary">Payment Records</h1>
           <p className="text-sm text-text-secondary">
-            Read-only simulated payment audit ledger — no real money charged and no payment mode
-            switches exist
+            Read-only payment audit ledger across MOCK sandbox and YouPI PG UPI sessions
           </p>
         </div>
-        <Badge variant="info">Simulated MOCK_GATEWAY · Read-Only</Badge>
+        <div className="flex flex-wrap items-center gap-2">
+          {import.meta.env.VITE_YOUPI_ENABLED === 'true' && (
+            <a
+              href={import.meta.env.VITE_YOUPI_PORTAL_URL ? `${String(import.meta.env.VITE_YOUPI_PORTAL_URL).replace(/7000\/?$/, '6001')}` : 'http://localhost:6001'}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex h-8 items-center rounded-lg border border-crimson/40 bg-crimson-soft px-3 text-xs font-semibold text-crimson hover:bg-crimson hover:text-text-inverse"
+            >
+              Open YouPI Admin (Approve UPI) ↗
+            </a>
+          )}
+          <Badge variant="info">MOCK_GATEWAY &amp; YOUPI_PG · Read-Only</Badge>
+        </div>
       </div>
 
       <AdminToolbar
@@ -218,6 +240,7 @@ export function AdminPaymentsPage() {
           >
             <option value="">All Modes</option>
             <option value="MOCK">MOCK</option>
+            <option value="YOUPI">YOUPI</option>
           </Select>
         </div>
         <div className="w-full sm:w-40">
@@ -235,6 +258,7 @@ export function AdminPaymentsPage() {
             <option value="FAILED">FAILED</option>
             <option value="CANCELLED">CANCELLED</option>
             <option value="TIMED_OUT">TIMED_OUT</option>
+            <option value="NEEDS_REFUND">NEEDS_REFUND</option>
           </Select>
         </div>
 

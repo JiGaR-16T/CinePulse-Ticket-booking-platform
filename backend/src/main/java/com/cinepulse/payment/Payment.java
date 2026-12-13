@@ -64,6 +64,21 @@ public class Payment {
     @Column(name = "paid_at")
     private Instant paidAt;
 
+    @Column(name = "external_payment_id", length = 64)
+    private String externalPaymentId;
+
+    @Column(name = "utr", length = 64)
+    private String utr;
+
+    @Column(name = "settlement_state", length = 32)
+    private String settlementState;
+
+    @Column(name = "checkout_url", columnDefinition = "TEXT")
+    private String checkoutUrl;
+
+    @Column(name = "last_webhook_delivery_id", length = 64)
+    private String lastWebhookDeliveryId;
+
     protected Payment() {
     }
 
@@ -92,6 +107,23 @@ public class Payment {
     public void markOutcome(PaymentStatus terminalStatus, Instant paidAt) {
         this.paymentStatus = terminalStatus;
         this.paidAt = paidAt;
+    }
+
+    public void attachExternalOrder(String externalPaymentId, String checkoutUrl) {
+        this.externalPaymentId = externalPaymentId;
+        this.checkoutUrl = checkoutUrl;
+    }
+
+    public void updateYoupiMetadata(String utr, String settlementState, String deliveryId) {
+        if (utr != null && !utr.isBlank()) {
+            this.utr = utr;
+        }
+        if (settlementState != null && !settlementState.isBlank()) {
+            this.settlementState = settlementState;
+        }
+        if (deliveryId != null && !deliveryId.isBlank()) {
+            this.lastWebhookDeliveryId = deliveryId;
+        }
     }
 
     public Long getId() {
@@ -136,5 +168,25 @@ public class Payment {
 
     public Instant getPaidAt() {
         return paidAt;
+    }
+
+    public String getExternalPaymentId() {
+        return externalPaymentId;
+    }
+
+    public String getUtr() {
+        return utr;
+    }
+
+    public String getSettlementState() {
+        return settlementState;
+    }
+
+    public String getCheckoutUrl() {
+        return checkoutUrl;
+    }
+
+    public String getLastWebhookDeliveryId() {
+        return lastWebhookDeliveryId;
     }
 }

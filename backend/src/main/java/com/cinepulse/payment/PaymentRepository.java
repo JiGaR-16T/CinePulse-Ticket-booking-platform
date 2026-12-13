@@ -43,4 +43,33 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     Optional<Payment> findSuccessByBookingIdForUpdate(@Param("bookingId") Long bookingId);
 
     Optional<Payment> findTopByBookingIdOrderByCreatedAtDescIdDesc(Long bookingId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT p
+            FROM Payment p
+            WHERE p.externalPaymentId = :externalPaymentId
+            """)
+    Optional<Payment> findByExternalPaymentIdForUpdate(@Param("externalPaymentId") String externalPaymentId);
+
+    @Query("""
+            SELECT p
+            FROM Payment p
+            JOIN FETCH p.booking b
+            JOIN FETCH b.user u
+            WHERE p.externalPaymentId = :externalPaymentId
+            """)
+    Optional<Payment> findByExternalPaymentIdWithBooking(@Param("externalPaymentId") String externalPaymentId);
+
+    @Query("""
+            SELECT p
+            FROM Payment p
+            WHERE p.booking.id = :bookingId
+              AND p.providerCode = com.cinepulse.payment.PaymentProviderCode.YOUPI_PG
+              AND p.paymentStatus = com.cinepulse.payment.PaymentStatus.PENDING
+            ORDER BY p.createdAt DESC, p.id DESC
+            """)
+    java.util.List<Payment> findPendingYoupiByBookingIdOrderByCreatedAtDesc(@Param("bookingId") Long bookingId);
+
+    long countByBookingIdAndProviderCode(Long bookingId, PaymentProviderCode providerCode);
 }

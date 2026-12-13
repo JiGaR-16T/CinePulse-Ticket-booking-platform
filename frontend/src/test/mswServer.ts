@@ -38,6 +38,9 @@ import {
 } from './fixtures'
 
 export const defaultHandlers = [
+  http.get('*/api/v1/payments/youpi/config', () =>
+    HttpResponse.json({ enabled: false, portalUrl: null }),
+  ),
   http.get('*/api/v1/food/menu', () =>
     HttpResponse.json({
       categories: [{ id: 1, name: 'Popcorn', displayOrder: 1, active: true }],
