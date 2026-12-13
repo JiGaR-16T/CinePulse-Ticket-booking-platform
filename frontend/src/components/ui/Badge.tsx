@@ -53,6 +53,7 @@ const STATUS_VARIANT_MAP: Record<string, BadgeVariant> = {
   FAILED: 'danger',
   CANCELLED: 'danger',
   VOIDED: 'danger',
+  NEEDS_REFUND: 'danger',
   EXPIRED: 'neutral',
   TIMED_OUT: 'danger',
   SKIPPED_NO_CONSENT: 'neutral',

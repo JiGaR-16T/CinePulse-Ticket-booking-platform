@@ -4,9 +4,15 @@ import type { NotificationStatus } from './notification'
 
 export type PaymentMethod = 'UPI' | 'CARD' | 'NET_BANKING' | 'WALLET'
 
-export type PaymentStatus = 'PENDING' | 'SUCCESS' | 'FAILED' | 'CANCELLED' | 'TIMED_OUT'
+export type PaymentStatus =
+  | 'PENDING'
+  | 'SUCCESS'
+  | 'FAILED'
+  | 'CANCELLED'
+  | 'TIMED_OUT'
+  | 'NEEDS_REFUND'
 
-export type PaymentProviderCode = 'MOCK_GATEWAY'
+export type PaymentProviderCode = 'MOCK_GATEWAY' | 'YOUPI_PG'
 
 export type SimulatedPaymentOutcome = 'SUCCESS' | 'FAILED' | 'CANCELLED' | 'TIMED_OUT'
 
@@ -60,6 +66,59 @@ export interface AdminPaymentDto {
   transactionRef: string
   createdAt: string
   paidAt: string | null
+  externalPaymentId?: string | null
+  utr?: string | null
+  settlementState?: string | null
+}
+
+export interface YoupiConfigResponse {
+  enabled: boolean
+  portalUrl: string | null
+}
+
+export interface CreateYoupiOrderRequest {
+  bookingId: number
+  couponCode?: string | null
+  deliveryMode?: TicketDeliveryMode
+  returnUrl?: string | null
+}
+
+export interface CreateYoupiOrderResponse {
+  paymentId: number
+  bookingId: number
+  bookingReference: string
+  youpiPaymentId: string
+  youpiOrderId?: string | null
+  checkoutUrl: string
+  portalUrl: string
+  amount: number
+  amountPaise: number
+  currency: string
+  paymentStatus: PaymentStatus
+  paymentMode: PaymentMode
+  providerCode: PaymentProviderCode
+  bookingStatus: BookingStatus
+  transactionRef: string
+  holdExpiresAt: string
+  createdAt: string
+}
+
+export interface YoupiPaymentStatusResponse {
+  paymentId: number
+  bookingId: number
+  bookingReference: string
+  bookingStatus: BookingStatus
+  paymentStatus: PaymentStatus
+  paymentMode: PaymentMode
+  providerCode: PaymentProviderCode
+  externalPaymentId?: string | null
+  utr?: string | null
+  settlementState?: string | null
+  amount: number
+  transactionRef: string
+  createdAt: string
+  paidAt: string | null
+  ticketCode?: string | null
 }
 
 export type DiscountType = 'PERCENTAGE' | 'FLAT'
