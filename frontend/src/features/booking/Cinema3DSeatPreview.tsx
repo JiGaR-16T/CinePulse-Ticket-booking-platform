@@ -829,11 +829,15 @@ export function Cinema3DSeatPreview({
         screenTexture.needsUpdate = true
       }
 
-      // House lights
-      const targetAmbient = playing || dim ? 0.48 : 0.95
-      const targetWarm = playing || dim ? 0.5 : 1.45
-      ambientLight.intensity += (targetAmbient - ambientLight.intensity) * (1 - Math.exp(-dt * 4))
-      warmHouseLight.intensity += (targetWarm - warmHouseLight.intensity) * (1 - Math.exp(-dt * 4))
+      // House lights (Dim = dark cinema atmosphere lit by screen; Bright = full overhead house lights)
+      const targetAmbient = dim ? 0.25 : 1.35
+      const targetWarm = dim ? 0.15 : 2.2
+      const targetRear = dim ? 0.2 : 0.9
+      const lightFade = 1 - Math.exp(-dt * 5)
+      ambientLight.intensity += (targetAmbient - ambientLight.intensity) * lightFade
+      warmHouseLight.intensity += (targetWarm - warmHouseLight.intensity) * lightFade
+      rearFillLight.intensity += (targetRear - rearFillLight.intensity) * lightFade
+      sconceMat.color.setHex(dim ? 0x805600 : 0xffcc33)
 
       // Raycast hover
       raycaster.setFromCamera(pointer, camera)
