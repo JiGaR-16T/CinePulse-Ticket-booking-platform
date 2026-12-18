@@ -160,10 +160,29 @@ export function Cinema3DSeatPreview({
     bestViewIds,
     trailerPlaying,
     houseLightsDim,
+    seatStatusById: new Map<number, SeatLayoutItemDto['effectiveStatus']>(),
   })
   useEffect(() => {
-    stateRef.current = { selectedIds, bestViewIds, trailerPlaying, houseLightsDim }
-  }, [selectedIds, bestViewIds, trailerPlaying, houseLightsDim])
+    const statusMap = new Map<number, SeatLayoutItemDto['effectiveStatus']>()
+    for (const s of seats) statusMap.set(s.seatId, s.effectiveStatus)
+    stateRef.current = {
+      selectedIds,
+      bestViewIds,
+      trailerPlaying,
+      houseLightsDim,
+      seatStatusById: statusMap,
+    }
+  }, [selectedIds, bestViewIds, trailerPlaying, houseLightsDim, seats])
+
+  const layoutKey = useMemo(
+    () => `${rowsOrder.join('|')}:${seats.length}:${maxColumn}`,
+    [rowsOrder, seats.length, maxColumn],
+  )
+
+  const latestLayoutRef = useRef({ seats, rowsOrder, maxColumn, posterUrl, backdropUrl, movieTitle, formatCode })
+  useEffect(() => {
+    latestLayoutRef.current = { seats, rowsOrder, maxColumn, posterUrl, backdropUrl, movieTitle, formatCode }
+  }, [seats, rowsOrder, maxColumn, posterUrl, backdropUrl, movieTitle, formatCode])
 
   const rowCount = Math.max(1, rowsOrder.length)
   const rowGap = 1.24
@@ -364,6 +383,13 @@ export function Cinema3DSeatPreview({
       cssContainer.appendChild(cssRenderer.domElement)
     }
 
+    const {
+      posterUrl: initPosterUrl,
+      backdropUrl: initBackdropUrl,
+      movieTitle: initMovieTitle,
+      formatCode: initFormatCode,
+    } = latestLayoutRef.current
+
     const camera = new THREE.PerspectiveCamera(58, width / height, 0.1, 120)
     camera.position.copy(overviewEye)
     rigRef.current.targetPos.copy(overviewEye)
@@ -487,7 +513,7 @@ export function Cinema3DSeatPreview({
     screenTexture.colorSpace = THREE.SRGBColorSpace
 
     let loadedBgImg: HTMLImageElement | null = null
-    const imgSrc = backdropUrl || posterUrl
+    const imgSrc = initBackdropUrl || initPosterUrl
     if (imgSrc) {
       const img = new Image()
       img.crossOrigin = 'anonymous'
@@ -523,7 +549,7 @@ export function Cinema3DSeatPreview({
       wrapper.style.overflow = 'hidden'
 
       const iframe = document.createElement('iframe')
-      iframe.title = `${movieTitle} Trailer`
+      iframe.title = `${initMovieTitle} Trailer`
       iframe.src = `https://www.youtube.com/embed/${youtubeId}?autoplay=1&mute=1&enablejsapi=1&controls=0&disablekb=1&fs=0&iv_load_policy=3&modestbranding=1&rel=0&loop=1&playlist=${youtubeId}&playsinline=1`
       iframe.allow = 'autoplay; encrypted-media'
       iframe.tabIndex = -1
@@ -777,13 +803,13 @@ export function Cinema3DSeatPreview({
         screenCtx.fillStyle = '#ff4d6d'
         screenCtx.font = 'bold 22px Inter, system-ui, sans-serif'
         screenCtx.fillText(
-          playing ? 'NOW PLAYING TRAILER PREVIEW' : `${formatCode} · CINEMA SCREEN`,
+          playing ? 'NOW PLAYING TRAILER PREVIEW' : `${initFormatCode} · CINEMA SCREEN`,
           screenCanvas.width / 2,
           screenCanvas.height * 0.44,
         )
         screenCtx.fillStyle = '#ffffff'
         screenCtx.font = '900 58px Inter, system-ui, sans-serif'
-        screenCtx.fillText(movieTitle.toUpperCase(), screenCanvas.width / 2, screenCanvas.height * 0.57)
+        screenCtx.fillText(initMovieTitle.toUpperCase(), screenCanvas.width / 2, screenCanvas.height * 0.57)
 
         if (playing) {
           const pulseAlpha = 0.6 + Math.sin(elapsed * 4) * 0.25
@@ -827,7 +853,8 @@ export function Cinema3DSeatPreview({
       // Seat materials & cushion fold animation
       for (const rec of seatRecords) {
         const isSel = sel.has(rec.seat.seatId)
-        const isAvail = rec.seat.effectiveStatus === 'AVAILABLE'
+        const liveStatus = stateRef.current.seatStatusById.get(rec.seat.seatId) ?? rec.seat.effectiveStatus
+        const isAvail = liveStatus === 'AVAILABLE'
         const isBest = best.has(rec.seat.seatId)
         const isHov = currentHovered?.seat.seatId === rec.seat.seatId
 
@@ -905,7 +932,7 @@ export function Cinema3DSeatPreview({
       iframeRef.current = null
       renderer.dispose()
     }
-  }, [seats, rowsOrder, maxColumn, posterUrl, backdropUrl, movieTitle, formatCode, youtubeId, overviewEye, overviewAim, lastRowZ])
+  }, [layoutKey, youtubeId])
 
   const activeMetrics = useMemo(() => {
     if (!activeSeat) return null
