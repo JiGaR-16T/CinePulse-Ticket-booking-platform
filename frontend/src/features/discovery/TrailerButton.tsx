@@ -1,5 +1,7 @@
+import { useState } from 'react'
 import { AppIcon } from '../../components/ui/AppIcon'
 import { cn } from '../../lib/classNames'
+import { TrailerModal } from './TrailerModal'
 
 const YOUTUBE_ID_PATTERN = /^[A-Za-z0-9_-]{11}$/
 
@@ -46,7 +48,7 @@ export interface TrailerButtonProps {
   size?: 'sm' | 'md'
   variant?: 'secondary' | 'ghost'
   className?: string
-  onClick?: (e: React.MouseEvent<HTMLAnchorElement>) => void
+  onClick?: (e: React.MouseEvent<HTMLElement>) => void
 }
 
 /**
@@ -65,28 +67,55 @@ export function TrailerButton({
   className,
   onClick,
 }: TrailerButtonProps) {
+  const [modalOpen, setModalOpen] = useState(false)
   const normalizedWatch =
     trailerWatchUrl && extractNormalizedYouTubeWatchUrl(trailerWatchUrl)
       ? trailerWatchUrl
       : extractNormalizedYouTubeWatchUrl(trailerUrl)
   const fallbackSearch = trailerSearchUrl || buildYouTubeSearchUrl(movieTitle)
-  const href = normalizedWatch ?? fallbackSearch
-  const label = normalizedWatch ? 'Watch Trailer' : 'Search Trailer on YouTube'
+  const label = 'View Trailer'
+  const buttonClasses = cn(
+    'inline-flex items-center justify-center gap-1.5 rounded-xl font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crimson',
+    size === 'sm' ? 'h-8 px-3 text-xs' : 'h-10 px-4 text-sm',
+    variant === 'secondary'
+      ? 'border border-border bg-surface text-text-primary hover:bg-surface-subtle'
+      : 'text-text-secondary hover:bg-surface-subtle hover:text-text-primary',
+    className,
+  )
+
+  if (normalizedWatch) {
+    return (
+      <>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.preventDefault()
+            e.stopPropagation()
+            onClick?.(e)
+            setModalOpen(true)
+          }}
+          className={buttonClasses}
+        >
+          <AppIcon name="play" size={size === 'sm' ? 13 : 15} />
+          <span>{label}</span>
+        </button>
+        <TrailerModal
+          open={modalOpen}
+          onClose={() => setModalOpen(false)}
+          movieTitle={movieTitle}
+          trailerUrl={normalizedWatch}
+        />
+      </>
+    )
+  }
 
   return (
     <a
-      href={href}
+      href={fallbackSearch}
       target="_blank"
       rel="noopener noreferrer"
       onClick={onClick}
-      className={cn(
-        'inline-flex items-center justify-center gap-1.5 rounded-xl font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crimson',
-        size === 'sm' ? 'h-8 px-3 text-xs' : 'h-10 px-4 text-sm',
-        variant === 'secondary'
-          ? 'border border-border bg-surface text-text-primary hover:bg-surface-subtle'
-          : 'text-text-secondary hover:bg-surface-subtle hover:text-text-primary',
-        className,
-      )}
+      className={buttonClasses}
     >
       <AppIcon name="play" size={size === 'sm' ? 13 : 15} />
       <span>{label}</span>
