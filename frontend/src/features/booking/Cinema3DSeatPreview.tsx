@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import { CSS3DObject, CSS3DRenderer } from 'three/examples/jsm/renderers/CSS3DRenderer.js'
 import { AppIcon } from '../../components/ui/AppIcon'
 import { cn } from '../../lib/classNames'
 import { formatInr } from '../../lib/money'
@@ -128,7 +129,7 @@ export function Cinema3DSeatPreview({
 }: Cinema3DSeatPreviewProps) {
   const sectionRef = useRef<HTMLElement | null>(null)
   const mountRef = useRef<HTMLDivElement | null>(null)
-  const screenOverlayRef = useRef<HTMLDivElement | null>(null)
+  const cssMountRef = useRef<HTMLDivElement | null>(null)
   const iframeRef = useRef<HTMLIFrameElement | null>(null)
 
   const [webglSupported, setWebglSupported] = useState(true)
@@ -349,6 +350,20 @@ export function Cinema3DSeatPreview({
     scene.background = new THREE.Color(0x090b12)
     scene.fog = new THREE.FogExp2(0x090b12, 0.012)
 
+    // True 3D CSS renderer so the YouTube trailer stays fixed on the 3D front screen wall
+    const cssScene = new THREE.Scene()
+    const cssRenderer = new CSS3DRenderer()
+    cssRenderer.setSize(width, height)
+    cssRenderer.domElement.style.position = 'absolute'
+    cssRenderer.domElement.style.inset = '0'
+    cssRenderer.domElement.style.pointerEvents = 'none'
+    cssRenderer.domElement.style.overflow = 'hidden'
+    const cssContainer = cssMountRef.current
+    if (cssContainer) {
+      cssContainer.innerHTML = ''
+      cssContainer.appendChild(cssRenderer.domElement)
+    }
+
     const camera = new THREE.PerspectiveCamera(58, width / height, 0.1, 120)
     camera.position.copy(overviewEye)
     rigRef.current.targetPos.copy(overviewEye)
@@ -496,10 +511,36 @@ export function Cinema3DSeatPreview({
     screenMesh.position.set(0, screenY, screenZ)
     scene.add(screenMesh)
 
-    const screenTopLeft = new THREE.Vector3(-screenW / 2, screenY + screenH / 2, screenZ + 0.35)
-    const screenTopRight = new THREE.Vector3(screenW / 2, screenY + screenH / 2, screenZ + 0.35)
-    const screenBottomLeft = new THREE.Vector3(-screenW / 2, screenY - screenH / 2, screenZ + 0.35)
-    const screenBottomRight = new THREE.Vector3(screenW / 2, screenY - screenH / 2, screenZ + 0.35)
+    // Mount the YouTube iframe as a true CSS3DObject locked to the 3D screen's exact world position & size
+    let cssScreenObj: CSS3DObject | null = null
+    let cssWrapperEl: HTMLDivElement | null = null
+    if (youtubeId && cssContainer) {
+      const wrapper = document.createElement('div')
+      wrapper.style.width = '1280px'
+      wrapper.style.height = '552px'
+      wrapper.style.background = '#000'
+      wrapper.style.pointerEvents = 'none'
+      wrapper.style.overflow = 'hidden'
+
+      const iframe = document.createElement('iframe')
+      iframe.title = `${movieTitle} Trailer`
+      iframe.src = `https://www.youtube.com/embed/${youtubeId}?autoplay=1&mute=1&enablejsapi=1&controls=0&disablekb=1&fs=0&iv_load_policy=3&modestbranding=1&rel=0&loop=1&playlist=${youtubeId}&playsinline=1`
+      iframe.allow = 'autoplay; encrypted-media'
+      iframe.tabIndex = -1
+      iframe.style.width = '100%'
+      iframe.style.height = '100%'
+      iframe.style.border = '0'
+      iframe.style.pointerEvents = 'none'
+      wrapper.appendChild(iframe)
+      iframeRef.current = iframe
+      cssWrapperEl = wrapper
+
+      cssScreenObj = new CSS3DObject(wrapper)
+      cssScreenObj.position.set(0, screenY, screenZ + 0.08)
+      const scale = screenW / 1280
+      cssScreenObj.scale.set(scale, scale, scale)
+      cssScene.add(cssScreenObj)
+    }
 
     const topMask = new THREE.Mesh(
       new THREE.BoxGeometry(16.6, 0.28, 0.3),
@@ -686,13 +727,13 @@ export function Cinema3DSeatPreview({
       camera.aspect = w / h
       camera.updateProjectionMatrix()
       renderer.setSize(w, h)
+      cssRenderer.setSize(w, h)
     }
     const resizeObs = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onResize) : null
     resizeObs?.observe(container)
 
     let rafId = 0
     const clock = new THREE.Clock()
-    const projVecs = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]
     const lookTarget = new THREE.Vector3()
 
     const renderLoop = () => {
@@ -840,37 +881,14 @@ export function Cinema3DSeatPreview({
       camera.lookAt(lookTarget)
       camera.updateMatrixWorld()
 
-      // Project the 3D cinema screen corners onto 2D viewport coordinates
-      const overlayEl = screenOverlayRef.current
-      if (overlayEl && playing) {
-        const cw = container.clientWidth
-        const ch = container.clientHeight
-        projVecs[0].copy(screenTopLeft).project(camera)
-        projVecs[1].copy(screenTopRight).project(camera)
-        projVecs[2].copy(screenBottomLeft).project(camera)
-        projVecs[3].copy(screenBottomRight).project(camera)
-
-        const xs = projVecs.map((v) => ((v.x + 1) / 2) * cw)
-        const ys = projVecs.map((v) => ((-v.y + 1) / 2) * ch)
-        const minX = Math.max(0, Math.min(...xs))
-        const maxX = Math.min(cw, Math.max(...xs))
-        const minY = Math.max(0, Math.min(...ys))
-        const maxY = Math.min(ch, Math.max(...ys))
-        const boxW = Math.max(0, maxX - minX)
-        const boxH = Math.max(0, maxY - minY)
-
-        if (boxW > 20 && boxH > 20 && projVecs[0].z < 1) {
-          overlayEl.style.display = 'block'
-          overlayEl.style.left = `${minX}px`
-          overlayEl.style.top = `${minY}px`
-          overlayEl.style.width = `${boxW}px`
-          overlayEl.style.height = `${boxH}px`
-        } else {
-          overlayEl.style.display = 'none'
-        }
+      if (cssWrapperEl) {
+        // Hide CSS3D screen when looking behind (> ~85 deg away from front wall)
+        cssWrapperEl.style.visibility =
+          Math.abs(rig.currentYaw) > Math.PI * 0.48 ? 'hidden' : 'visible'
       }
 
       renderer.render(scene, camera)
+      cssRenderer.render(cssScene, camera)
     }
 
     rafId = window.requestAnimationFrame(renderLoop)
@@ -883,9 +901,11 @@ export function Cinema3DSeatPreview({
       renderer.domElement.removeEventListener('wheel', onWheel)
       window.removeEventListener('pointerup', onPointerUp)
       renderer.domElement.removeEventListener('pointerleave', onPointerLeave)
+      if (cssContainer) cssContainer.innerHTML = ''
+      iframeRef.current = null
       renderer.dispose()
     }
-  }, [seats, rowsOrder, maxColumn, posterUrl, backdropUrl, movieTitle, formatCode, overviewEye, overviewAim, lastRowZ])
+  }, [seats, rowsOrder, maxColumn, posterUrl, backdropUrl, movieTitle, formatCode, youtubeId, overviewEye, overviewAim, lastRowZ])
 
   const activeMetrics = useMemo(() => {
     if (!activeSeat) return null
@@ -915,24 +935,12 @@ export function Cinema3DSeatPreview({
           )}
         </div>
 
-        {/* Plain non-interactive movie trailer projected directly inside the 3D cinema screen */}
-        {youtubeId && (
-          <div
-            ref={screenOverlayRef}
-            aria-hidden="true"
-            className="pointer-events-none absolute z-10 overflow-hidden rounded-sm bg-black select-none shadow-[0_0_50px_rgba(248,68,100,0.35)]"
-            style={{ display: 'none' }}
-          >
-            <iframe
-              ref={iframeRef}
-              title={`${movieTitle} Trailer`}
-              src={`https://www.youtube.com/embed/${youtubeId}?autoplay=1&mute=1&enablejsapi=1&controls=0&disablekb=1&fs=0&iv_load_policy=3&modestbranding=1&rel=0&loop=1&playlist=${youtubeId}&playsinline=1`}
-              allow="autoplay; encrypted-media"
-              tabIndex={-1}
-              className="pointer-events-none h-full w-full border-0"
-            />
-          </div>
-        )}
+        {/* CSS3D mount for the non-interactive movie trailer fixed to the 3D screen */}
+        <div
+          ref={cssMountRef}
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-10 overflow-hidden select-none"
+        />
 
         {/* Top HUD */}
         <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-wrap items-start justify-between gap-2 bg-gradient-to-b from-black/75 via-black/30 to-transparent p-4">
