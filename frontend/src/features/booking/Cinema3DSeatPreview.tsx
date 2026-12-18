@@ -114,6 +114,11 @@ export function Cinema3DSeatPreview({
     callbacksRef.current = { onSelectSeat, onHoverSeat, disabled }
   }, [onSelectSeat, onHoverSeat, disabled])
 
+  const activeSeatRef = useRef<SeatLayoutItemDto | null>(activeSeat)
+  useEffect(() => {
+    activeSeatRef.current = activeSeat
+  }, [activeSeat])
+
   const stateRef = useRef({
     selectedIds,
     bestViewIds,
@@ -219,6 +224,20 @@ export function Cinema3DSeatPreview({
     return () => document.removeEventListener('fullscreenchange', onFsChange)
   }, [])
 
+  const flyToSeat = (seat: SeatLayoutItemDto) => {
+    const entry = seatPosMapRef.current.get(seat.seatId)
+    if (!entry) return false
+    rigRef.current.lastFlownSeatId = seat.seatId
+    setIsSeatedView(true)
+    // Position camera slightly forward of the backrest at eye height so you sit IN the seat looking at the screen & rows ahead
+    const seatEye = new THREE.Vector3(entry.pos.x, entry.pos.y + 1.24, entry.pos.z - 0.24)
+    const aim = computeAimAngles(seatEye, screenAimPoint)
+    rigRef.current.targetPos.copy(seatEye)
+    rigRef.current.targetYaw = aim.yaw
+    rigRef.current.targetPitch = aim.pitch
+    return true
+  }
+
   // Smoothly fly camera to the selected seat ONLY when the selected seatId actually changes
   useEffect(() => {
     if (!activeSeat) {
@@ -228,16 +247,7 @@ export function Cinema3DSeatPreview({
       return
     }
     if (rigRef.current.lastFlownSeatId === activeSeat.seatId) return
-    const entry = seatPosMapRef.current.get(activeSeat.seatId)
-    if (!entry) return
-
-    rigRef.current.lastFlownSeatId = activeSeat.seatId
-    setIsSeatedView(true)
-    const seatEye = new THREE.Vector3(entry.pos.x, entry.pos.y + 1.18, entry.pos.z - 0.14)
-    const aim = computeAimAngles(seatEye, screenAimPoint)
-    rigRef.current.targetPos.copy(seatEye)
-    rigRef.current.targetYaw = aim.yaw
-    rigRef.current.targetPitch = aim.pitch
+    flyToSeat(activeSeat)
   }, [activeSeat, screenAimPoint])
 
   // Keyboard navigation (WASD / Arrow keys / Escape)
@@ -538,6 +548,11 @@ export function Cinema3DSeatPreview({
     }
     seatPosMapRef.current = posMap
 
+    // If a seat is already selected when the 3D scene finishes initializing, fly directly into that seat's POV
+    if (activeSeatRef.current) {
+      flyToSeat(activeSeatRef.current)
+    }
+
     // Smooth, stable pointer interaction (no snap-back!)
     const raycaster = new THREE.Raycaster()
     const pointer = new THREE.Vector2(-99, -99)
@@ -827,7 +842,13 @@ export function Cinema3DSeatPreview({
     const totalRows = Math.max(1, rowsOrder.length)
     const rowIdx = Math.max(0, rowsOrder.indexOf(activeSeat.row))
     const centerCol = (Math.max(1, maxColumn) + 1) / 2
-    return computeSeatGeometry(rowIdx, totalRows, activeSeat.column - centerCol)
+    // Map compact halls (e.g., 4 rows) proportionally across a 12-row auditorium scale so back/middle rows aren't all flagged "Too close"
+    const normalizedTotal = totalRows < 8 ? 12 : totalRows
+    const normalizedRowIdx =
+      totalRows < 8 && totalRows > 1
+        ? Math.round((rowIdx / (totalRows - 1)) * (normalizedTotal - 1))
+        : rowIdx
+    return computeSeatGeometry(normalizedRowIdx, normalizedTotal, activeSeat.column - centerCol)
   }, [activeSeat, rowsOrder, maxColumn])
 
   return (
@@ -891,7 +912,18 @@ export function Cinema3DSeatPreview({
           <div className="pointer-events-auto flex items-center gap-2">
             {activeMetrics && (
               <div className="flex items-center gap-2 rounded-xl border border-white/15 bg-black/65 px-3 py-1.5 text-[11px] backdrop-blur-md">
-                <span className="font-semibold text-amber-300">{activeMetrics.verdict}</span>
+                <span
+                  className={cn(
+                    'font-semibold',
+                    activeMetrics.verdictTone === 'ideal'
+                      ? 'text-emerald-400'
+                      : activeMetrics.verdictTone === 'caution'
+                        ? 'text-amber-300'
+                        : 'text-rose-400',
+                  )}
+                >
+                  {activeMetrics.verdict}
+                </span>
                 <span className="text-white/50">·</span>
                 <span className="text-white/85">{activeMetrics.distanceMeters.toFixed(1)}m from screen</span>
               </div>
