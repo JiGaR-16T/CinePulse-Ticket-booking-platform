@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { AppIcon } from '../../components/ui/AppIcon'
 import { cn } from '../../lib/classNames'
 import { formatInr } from '../../lib/money'
@@ -56,9 +57,11 @@ export interface Cinema3DSeatPreviewProps {
 interface SeatMeshRecord {
   seat: SeatLayoutItemDto
   group: THREE.Group
+  cushionPivot: THREE.Group
   cushionMat: THREE.MeshStandardMaterial
   backMat: THREE.MeshStandardMaterial
   pos: THREE.Vector3
+  angle: number
 }
 
 export function Cinema3DSeatPreview({
@@ -85,7 +88,7 @@ export function Cinema3DSeatPreview({
   const [hoveredSeat, setHoveredSeat] = useState<SeatLayoutItemDto | null>(null)
   const [isSeatedView, setIsSeatedView] = useState(false)
   const [trailerPlaying, setTrailerPlaying] = useState(false)
-  const [houseLightsDim, setHouseLightsDim] = useState(true)
+  const [houseLightsDim, setHouseLightsDim] = useState(false)
 
   const youtubeId = useMemo(
     () => extractYouTubeVideoId(trailerWatchUrl) ?? extractYouTubeVideoId(trailerUrl),
@@ -107,44 +110,96 @@ export function Cinema3DSeatPreview({
     stateRef.current = { selectedIds, bestViewIds, trailerPlaying, houseLightsDim }
   }, [selectedIds, bestViewIds, trailerPlaying, houseLightsDim])
 
-  // Camera target ref so React state updates smoothly fly the 3D camera
-  const cameraTargetRef = useRef<{
-    pos: THREE.Vector3
-    lookAt: THREE.Vector3
+  // Camera rig state supporting both smooth Bezier seat flight and free-roam WASD / wheel / drag exploration
+  const overviewEye = useMemo(
+    () => new THREE.Vector3(0, Math.max(6.2, rowsOrder.length * 0.45 + 3.2), Math.max(11.5, rowsOrder.length * 1.15 + 4)),
+    [rowsOrder.length],
+  )
+
+  const rigRef = useRef<{
+    targetPos: THREE.Vector3
+    targetLook: THREE.Vector3
     yawOffset: number
     pitchOffset: number
+    keys: Set<string>
+    roomHalfW: number
+    minZ: number
+    maxZ: number
   }>({
-    pos: new THREE.Vector3(0, 7.2, 13.5),
-    lookAt: new THREE.Vector3(0, 2.2, -10.5),
+    targetPos: new THREE.Vector3(0, 6.5, 13),
+    targetLook: new THREE.Vector3(0, 2.8, -11),
     yawOffset: 0,
     pitchOffset: 0,
+    keys: new Set(),
+    roomHalfW: 11,
+    minZ: -8.5,
+    maxZ: 18,
   })
 
-  const seatPosMapRef = useRef<Map<number, THREE.Vector3>>(new Map())
+  const seatPosMapRef = useRef<Map<number, { pos: THREE.Vector3; angle: number }>>(new Map())
 
   const resetToOverview = () => {
     setIsSeatedView(false)
-    cameraTargetRef.current = {
-      pos: new THREE.Vector3(0, 7.4, Math.max(12, rowsOrder.length * 0.95 + 5)),
-      lookAt: new THREE.Vector3(0, 2.2, -10.5),
-      yawOffset: 0,
-      pitchOffset: 0,
-    }
+    rigRef.current.targetPos.copy(overviewEye)
+    rigRef.current.targetLook.set(0, 2.5, -10.5)
+    rigRef.current.yawOffset = 0
+    rigRef.current.pitchOffset = 0
+  }
+
+  const moveCameraBy = (forward: number, strafe: number) => {
+    const rig = rigRef.current
+    const forwardVec = new THREE.Vector3(
+      Math.sin(rig.yawOffset),
+      0,
+      -Math.cos(rig.yawOffset),
+    ).normalize()
+    const rightVec = new THREE.Vector3(
+      Math.cos(rig.yawOffset),
+      0,
+      Math.sin(rig.yawOffset),
+    ).normalize()
+
+    rig.targetPos.addScaledVector(forwardVec, forward)
+    rig.targetPos.addScaledVector(rightVec, strafe)
+    rig.targetPos.x = THREE.MathUtils.clamp(rig.targetPos.x, -rig.roomHalfW + 1.2, rig.roomHalfW - 1.2)
+    rig.targetPos.z = THREE.MathUtils.clamp(rig.targetPos.z, rig.minZ, rig.maxZ)
+    rig.targetPos.y = THREE.MathUtils.clamp(rig.targetPos.y, 1.35, 9.5)
   }
 
   // Fly camera to activeSeat when selected/changed
   useEffect(() => {
     if (!activeSeat) return
-    const pos = seatPosMapRef.current.get(activeSeat.seatId)
-    if (!pos) return
+    const entry = seatPosMapRef.current.get(activeSeat.seatId)
+    if (!entry) return
     setIsSeatedView(true)
-    cameraTargetRef.current = {
-      pos: new THREE.Vector3(pos.x, pos.y + 1.15, pos.z - 0.15),
-      lookAt: new THREE.Vector3(0, 3.1, -11.5),
-      yawOffset: 0,
-      pitchOffset: 0,
-    }
+    rigRef.current.targetPos.set(entry.pos.x, entry.pos.y + 1.18, entry.pos.z - 0.12)
+    rigRef.current.targetLook.set(0, 3.2, -11.5)
+    rigRef.current.yawOffset = 0
+    rigRef.current.pitchOffset = 0
   }, [activeSeat])
+
+  // Keyboard navigation (WASD / Arrow keys / Escape)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+      const key = e.key.toLowerCase()
+      if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) {
+        rigRef.current.keys.add(key)
+      } else if (key === 'escape') {
+        resetToOverview()
+      }
+    }
+    const onKeyUp = (e: KeyboardEvent) => {
+      rigRef.current.keys.delete(e.key.toLowerCase())
+    }
+    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('keyup', onKeyUp)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('keyup', onKeyUp)
+    }
+  }, [overviewEye])
 
   // Main Three.js scene setup
   useEffect(() => {
@@ -164,84 +219,121 @@ export function Cinema3DSeatPreview({
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
     renderer.setSize(width, height)
     renderer.toneMapping = THREE.ACESFilmicToneMapping
-    renderer.toneMappingExposure = 1.15
+    renderer.toneMappingExposure = 1.25
     container.innerHTML = ''
     container.appendChild(renderer.domElement)
 
     const scene = new THREE.Scene()
-    scene.background = new THREE.Color(0x04050a)
-    scene.fog = new THREE.FogExp2(0x04050a, 0.022)
+    scene.background = new THREE.Color(0x090b12)
+    scene.fog = new THREE.FogExp2(0x090b12, 0.014)
 
-    const camera = new THREE.PerspectiveCamera(58, width / height, 0.1, 100)
-    const overviewZ = Math.max(12, rowsOrder.length * 0.95 + 5)
-    camera.position.set(0, 7.4, overviewZ)
-    cameraTargetRef.current.pos.set(0, 7.4, overviewZ)
+    const camera = new THREE.PerspectiveCamera(58, width / height, 0.1, 120)
+    camera.position.copy(overviewEye)
+    rigRef.current.targetPos.copy(overviewEye)
 
     const currentCamPos = camera.position.clone()
-    const currentLookAt = new THREE.Vector3(0, 2.2, -10.5)
+    const currentLookAt = new THREE.Vector3(0, 2.5, -10.5)
 
-    // Lighting
-    const ambientLight = new THREE.AmbientLight(0x8fa4d4, 0.65)
+    // Warm, balanced cinema lighting (house lights + screen bounce)
+    const ambientLight = new THREE.AmbientLight(0xd6deff, 0.85)
     scene.add(ambientLight)
 
-    const ceilingLight = new THREE.DirectionalLight(0xffe6cc, 0.95)
-    ceilingLight.position.set(0, 14, 6)
-    scene.add(ceilingLight)
+    const warmHouseLight = new THREE.DirectionalLight(0xffdfb8, 1.35)
+    warmHouseLight.position.set(0, 13, 8)
+    scene.add(warmHouseLight)
 
-    const screenBounceLight = new THREE.PointLight(0xff4d6d, 4.5, 38, 1.4)
-    screenBounceLight.position.set(0, 3.6, -9.2)
+    const rearFillLight = new THREE.DirectionalLight(0x88a4e6, 0.55)
+    rearFillLight.position.set(0, 6, -12)
+    scene.add(rearFillLight)
+
+    const screenBounceLight = new THREE.PointLight(0xffe0c2, 5.5, 42, 1.3)
+    screenBounceLight.position.set(0, 3.8, -8.5)
     scene.add(screenBounceLight)
 
-    // Auditorium floor & walls
-    const roomWidth = Math.max(18, maxColumn * 1.15 + 6)
-    const roomDepth = Math.max(24, rowsOrder.length * 1.3 + 14)
+    // Auditorium dimensions
+    const roomWidth = Math.max(20, maxColumn * 1.15 + 8)
+    const roomDepth = Math.max(28, rowsOrder.length * 1.45 + 16)
+    rigRef.current.roomHalfW = roomWidth / 2
+    rigRef.current.minZ = -8.5
+    rigRef.current.maxZ = roomDepth / 2 + 2
 
-    const wallMat = new THREE.MeshStandardMaterial({
-      color: 0x0c0f18,
-      roughness: 0.88,
-      metalness: 0.1,
-    })
     const floorMat = new THREE.MeshStandardMaterial({
-      color: 0x090b12,
-      roughness: 0.9,
-      metalness: 0.05,
+      color: 0x131724,
+      roughness: 0.85,
+      metalness: 0.08,
+    })
+    const wallMat = new THREE.MeshStandardMaterial({
+      color: 0x171b29,
+      roughness: 0.8,
+      metalness: 0.12,
+    })
+    const acousticPanelMat = new THREE.MeshStandardMaterial({
+      color: 0x1e2436,
+      roughness: 0.72,
+      metalness: 0.15,
     })
 
-    const baseFloor = new THREE.Mesh(new THREE.PlaneGeometry(roomWidth, roomDepth), floorMat)
+    const baseFloor = new THREE.Mesh(new THREE.PlaneGeometry(roomWidth, roomDepth + 8), floorMat)
     baseFloor.rotation.x = -Math.PI / 2
-    baseFloor.position.set(0, -0.1, 0)
+    baseFloor.position.set(0, -0.05, 1)
     scene.add(baseFloor)
 
-    // Acoustic side walls
-    const leftWall = new THREE.Mesh(new THREE.PlaneGeometry(roomDepth, 12), wallMat)
+    // Side walls + acoustic ribbed panels + warm wall sconces
+    const leftWall = new THREE.Mesh(new THREE.PlaneGeometry(roomDepth + 8, 12.5), wallMat)
     leftWall.rotation.y = Math.PI / 2
-    leftWall.position.set(-roomWidth / 2, 5.5, 0)
+    leftWall.position.set(-roomWidth / 2, 5.8, 1)
     scene.add(leftWall)
 
-    const rightWall = new THREE.Mesh(new THREE.PlaneGeometry(roomDepth, 12), wallMat)
+    const rightWall = new THREE.Mesh(new THREE.PlaneGeometry(roomDepth + 8, 12.5), wallMat)
     rightWall.rotation.y = -Math.PI / 2
-    rightWall.position.set(roomWidth / 2, 5.5, 0)
+    rightWall.position.set(roomWidth / 2, 5.8, 1)
     scene.add(rightWall)
 
-    const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(roomWidth, roomDepth), wallMat)
+    const backWall = new THREE.Mesh(new THREE.PlaneGeometry(roomWidth, 12.5), wallMat)
+    backWall.rotation.y = Math.PI
+    backWall.position.set(0, 5.8, roomDepth / 2 + 4)
+    scene.add(backWall)
+
+    const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(roomWidth, roomDepth + 8), wallMat)
     ceiling.rotation.x = Math.PI / 2
-    ceiling.position.set(0, 11, 0)
+    ceiling.position.set(0, 11.8, 1)
     scene.add(ceiling)
 
-    // Wall cove accent strips
-    const stripGeo = new THREE.BoxGeometry(0.08, 0.12, roomDepth - 4)
-    const stripMat = new THREE.MeshBasicMaterial({ color: 0xf84464 })
-    const leftStrip = new THREE.Mesh(stripGeo, stripMat)
-    leftStrip.position.set(-roomWidth / 2 + 0.08, 4.2, -1)
-    scene.add(leftStrip)
-    const rightStrip = new THREE.Mesh(stripGeo, stripMat)
-    rightStrip.position.set(roomWidth / 2 - 0.08, 4.2, -1)
-    scene.add(rightStrip)
+    // Acoustic wall panels & warm amber sconces (Codrops-style architectural warmth)
+    const panelGeo = new THREE.BoxGeometry(0.18, 7.2, 2.2)
+    const sconceMat = new THREE.MeshBasicMaterial({ color: 0xffb703 })
+    const sconceGeo = new THREE.BoxGeometry(0.12, 1.3, 0.14)
 
-    // Curved Cinema Screen
+    for (let z = -8; z <= roomDepth / 2; z += 3.6) {
+      const lp = new THREE.Mesh(panelGeo, acousticPanelMat)
+      lp.position.set(-roomWidth / 2 + 0.1, 4.4, z)
+      scene.add(lp)
+
+      const rp = new THREE.Mesh(panelGeo, acousticPanelMat)
+      rp.position.set(roomWidth / 2 - 0.1, 4.4, z)
+      scene.add(rp)
+
+      const ls = new THREE.Mesh(sconceGeo, sconceMat)
+      ls.position.set(-roomWidth / 2 + 0.22, 4.6, z)
+      scene.add(ls)
+
+      const rs = new THREE.Mesh(sconceGeo, sconceMat)
+      rs.position.set(roomWidth / 2 - 0.22, 4.6, z)
+      scene.add(rs)
+    }
+
+    // Stage under screen
+    const stageMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(17.5, 0.55, 2.4),
+      new THREE.MeshStandardMaterial({ color: 0x0e111b, roughness: 0.75 }),
+    )
+    stageMesh.position.set(0, 0.22, -10.8)
+    scene.add(stageMesh)
+
+    // Curved Cinema Screen (built with normal-facing curved plane so UVs are NEVER mirrored!)
     const screenCanvas = document.createElement('canvas')
-    screenCanvas.width = 1024
-    screenCanvas.height = 480
+    screenCanvas.width = 1280
+    screenCanvas.height = 560
     const screenCtx = screenCanvas.getContext('2d')
     const screenTexture = new THREE.CanvasTexture(screenCanvas)
     screenTexture.colorSpace = THREE.SRGBColorSpace
@@ -257,94 +349,116 @@ export function Cinema3DSeatPreview({
       img.src = imgSrc
     }
 
-    const screenGeo = new THREE.CylinderGeometry(16, 16, 6.8, 40, 1, true, Math.PI * 0.82, Math.PI * 0.36)
-    const screenMat = new THREE.MeshBasicMaterial({
-      map: screenTexture,
-      side: THREE.BackSide,
-    })
+    const screenGeo = new THREE.PlaneGeometry(16.8, 7.2, 36, 1)
+    const posAttr = screenGeo.attributes.position
+    for (let i = 0; i < posAttr.count; i++) {
+      const vx = posAttr.getX(i)
+      // Gentle concave cinema curve toward the audience (+Z)
+      const curveZ = (vx * vx) * 0.012
+      posAttr.setZ(i, curveZ)
+    }
+    screenGeo.computeVertexNormals()
+
+    const screenMat = new THREE.MeshBasicMaterial({ map: screenTexture })
     const screenMesh = new THREE.Mesh(screenGeo, screenMat)
-    screenMesh.position.set(0, 3.8, 4.2)
+    screenMesh.position.set(0, 4.35, -11.4)
     scene.add(screenMesh)
 
-    // Screen frame bezel
-    const bezelMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(17.6, 0.35, 0.5),
-      new THREE.MeshStandardMaterial({ color: 0x050608, roughness: 0.5 }),
+    // Screen matte black surround frame
+    const topMask = new THREE.Mesh(
+      new THREE.BoxGeometry(17.4, 0.3, 0.3),
+      new THREE.MeshStandardMaterial({ color: 0x050608 }),
     )
-    bezelMesh.position.set(0, 0.25, -11.5)
-    scene.add(bezelMesh)
+    topMask.position.set(0, 8.05, -11.2)
+    scene.add(topMask)
 
-    // Build stepped tiers & 3D seats
+    // Build curved tiered seating & plush rounded 3D seats
     const seatRecords: SeatMeshRecord[] = []
     const pickableMeshes: THREE.Object3D[] = []
     const meshToRecord = new Map<THREE.Object3D, SeatMeshRecord>()
-    const posMap = new Map<number, THREE.Vector3>()
+    const posMap = new Map<number, { pos: THREE.Vector3; angle: number }>()
 
-    const seatW = 0.62
-    const seatGap = 0.94
-    const rowGap = 1.24
-    const stepRise = 0.32
-    const firstRowZ = -5.4
+    const seatW = 0.58
+    const seatGap = 0.92
+    const rowGap = 1.28
+    const stepRise = 0.34
+    const firstRowZ = -5.2
+    const arcRadiusBase = 24
     const centerCol = (Math.max(1, maxColumn) + 1) / 2
 
-    const cushionGeo = new THREE.BoxGeometry(seatW, 0.16, 0.52)
-    const backGeo = new THREE.BoxGeometry(seatW, 0.62, 0.14)
-    const armGeo = new THREE.BoxGeometry(0.08, 0.24, 0.44)
-    const armMat = new THREE.MeshStandardMaterial({ color: 0x181c28, roughness: 0.6 })
-    const tierStepMat = new THREE.MeshStandardMaterial({ color: 0x111522, roughness: 0.85 })
+    const cushionGeo = new RoundedBoxGeometry(seatW, 0.14, 0.5, 3, 0.045)
+    cushionGeo.translate(0, 0, -0.22)
+    const backGeo = new RoundedBoxGeometry(seatW, 0.66, 0.14, 3, 0.05)
+    const armGeo = new RoundedBoxGeometry(0.08, 0.28, 0.48, 2, 0.025)
+    const armMat = new THREE.MeshStandardMaterial({ color: 0x1e2436, roughness: 0.55 })
+    const tierStepMat = new THREE.MeshStandardMaterial({ color: 0x161b2a, roughness: 0.85 })
     const aisleLightMat = new THREE.MeshBasicMaterial({ color: 0xffb703 })
 
     rowsOrder.forEach((_, rIdx) => {
       const y = rIdx * stepRise
       const z = firstRowZ + rIdx * rowGap
-      const riser = new THREE.Mesh(new THREE.BoxGeometry(roomWidth - 1.2, Math.max(0.15, y + 0.15), rowGap), tierStepMat)
-      riser.position.set(0, (y - 0.15) / 2, z)
+      const riser = new THREE.Mesh(
+        new THREE.BoxGeometry(roomWidth - 1.2, Math.max(0.18, y + 0.18), rowGap),
+        tierStepMat,
+      )
+      riser.position.set(0, (y - 0.18) / 2, z)
       scene.add(riser)
 
-      // Subtle step aisle indicator dots
-      const dotGeo = new THREE.BoxGeometry(0.18, 0.04, 0.08)
-      const leftDot = new THREE.Mesh(dotGeo, aisleLightMat)
-      leftDot.position.set(-((maxColumn * seatGap) / 2 + 0.7), y + 0.03, z - 0.45)
-      scene.add(leftDot)
-      const rightDot = new THREE.Mesh(dotGeo, aisleLightMat)
-      rightDot.position.set((maxColumn * seatGap) / 2 + 0.7, y + 0.03, z - 0.45)
-      scene.add(rightDot)
+      // Warm amber step edge lights along aisles
+      const stepGlow = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.04, 0.08), aisleLightMat)
+      stepGlow.position.set(-((maxColumn * seatGap) / 2 + 0.85), y + 0.03, z - 0.5)
+      scene.add(stepGlow)
+      const stepGlowR = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.04, 0.08), aisleLightMat)
+      stepGlowR.position.set((maxColumn * seatGap) / 2 + 0.85, y + 0.03, z - 0.5)
+      scene.add(stepGlowR)
     })
 
     for (const seat of seats) {
       const rIdx = Math.max(0, rowsOrder.indexOf(seat.row))
-      const x = (seat.column - centerCol) * seatGap
+      const colOffset = (seat.column - centerCol) * seatGap
+      const rowZ = firstRowZ + rIdx * rowGap
+      // Subtle cinema arc curvature per seat
+      const arcBend = (colOffset * colOffset) / (2 * (arcRadiusBase + rIdx))
+      const x = colOffset
       const y = rIdx * stepRise
-      const z = firstRowZ + rIdx * rowGap
+      const z = rowZ - arcBend
+      const angle = Math.atan2(-x, 12 + z) * 0.45
 
       const seatGroup = new THREE.Group()
       seatGroup.position.set(x, y, z)
+      seatGroup.rotation.y = angle
 
-      const cushionMat = new THREE.MeshStandardMaterial({ color: 0x2a3552, roughness: 0.55 })
-      const backMat = new THREE.MeshStandardMaterial({ color: 0x334163, roughness: 0.5 })
+      const cushionMat = new THREE.MeshStandardMaterial({ color: 0x334166, roughness: 0.5 })
+      const backMat = new THREE.MeshStandardMaterial({ color: 0x3d4e78, roughness: 0.45 })
 
+      const cushionPivot = new THREE.Group()
+      cushionPivot.position.set(0, 0.38, 0.16)
       const cushion = new THREE.Mesh(cushionGeo, cushionMat)
-      cushion.position.set(0, 0.34, 0)
-      const backrest = new THREE.Mesh(backGeo, backMat)
-      backrest.position.set(0, 0.68, 0.21)
-      backrest.rotation.x = 0.12
-      const leftArm = new THREE.Mesh(armGeo, armMat)
-      leftArm.position.set(-seatW / 2 - 0.03, 0.48, 0.04)
-      const rightArm = new THREE.Mesh(armGeo, armMat)
-      rightArm.position.set(seatW / 2 + 0.03, 0.48, 0.04)
+      cushionPivot.add(cushion)
 
-      seatGroup.add(cushion, backrest, leftArm, rightArm)
+      const backrest = new THREE.Mesh(backGeo, backMat)
+      backrest.position.set(0, 0.72, 0.22)
+      backrest.rotation.x = 0.14
+
+      const leftArm = new THREE.Mesh(armGeo, armMat)
+      leftArm.position.set(-seatW / 2 - 0.04, 0.5, 0.02)
+      const rightArm = new THREE.Mesh(armGeo, armMat)
+      rightArm.position.set(seatW / 2 + 0.04, 0.5, 0.02)
+
+      seatGroup.add(cushionPivot, backrest, leftArm, rightArm)
       scene.add(seatGroup)
 
       const record: SeatMeshRecord = {
         seat,
         group: seatGroup,
+        cushionPivot,
         cushionMat,
         backMat,
         pos: new THREE.Vector3(x, y, z),
+        angle,
       }
       seatRecords.push(record)
-      posMap.set(seat.seatId, record.pos)
+      posMap.set(seat.seatId, { pos: record.pos, angle })
 
       for (const child of [cushion, backrest]) {
         pickableMeshes.push(child)
@@ -353,7 +467,7 @@ export function Cinema3DSeatPreview({
     }
     seatPosMapRef.current = posMap
 
-    // Pointer interaction (raycast + drag look)
+    // Pointer interaction (raycast + drag look + scroll dolly)
     const raycaster = new THREE.Raycaster()
     const pointer = new THREE.Vector2(-99, -99)
     let isDragging = false
@@ -383,15 +497,15 @@ export function Cinema3DSeatPreview({
         if (Math.abs(dx) > 3 || Math.abs(dy) > 3) {
           dragMoved = true
         }
-        cameraTargetRef.current.yawOffset = THREE.MathUtils.clamp(
-          cameraTargetRef.current.yawOffset - dx * 0.004,
-          -0.65,
-          0.65,
+        rigRef.current.yawOffset = THREE.MathUtils.clamp(
+          rigRef.current.yawOffset - dx * 0.0045,
+          -1.6,
+          1.6,
         )
-        cameraTargetRef.current.pitchOffset = THREE.MathUtils.clamp(
-          cameraTargetRef.current.pitchOffset + dy * 0.003,
-          -0.35,
-          0.35,
+        rigRef.current.pitchOffset = THREE.MathUtils.clamp(
+          rigRef.current.pitchOffset + dy * 0.0035,
+          -0.6,
+          0.6,
         )
         lastX = e.clientX
         lastY = e.clientY
@@ -408,6 +522,12 @@ export function Cinema3DSeatPreview({
       isDragging = false
     }
 
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault()
+      const delta = -Math.sign(e.deltaY) * 1.1
+      moveCameraBy(delta, 0)
+    }
+
     const onPointerLeave = () => {
       isDragging = false
       currentHovered = null
@@ -419,6 +539,7 @@ export function Cinema3DSeatPreview({
     renderer.domElement.style.cursor = 'grab'
     renderer.domElement.addEventListener('pointerdown', onPointerDown)
     renderer.domElement.addEventListener('pointermove', onPointerMove)
+    renderer.domElement.addEventListener('wheel', onWheel, { passive: false })
     window.addEventListener('pointerup', onPointerUp)
     renderer.domElement.addEventListener('pointerleave', onPointerLeave)
 
@@ -442,7 +563,15 @@ export function Cinema3DSeatPreview({
       const { selectedIds: sel, bestViewIds: best, trailerPlaying: playing, houseLightsDim: dim } =
         stateRef.current
 
-      // Update screen canvas texture
+      // Continuous WASD / Arrow key movement
+      const keys = rigRef.current.keys
+      const speed = 7.5 * dt
+      if (keys.has('w') || keys.has('arrowup')) moveCameraBy(speed, 0)
+      if (keys.has('s') || keys.has('arrowdown')) moveCameraBy(-speed, 0)
+      if (keys.has('a') || keys.has('arrowleft')) moveCameraBy(0, -speed)
+      if (keys.has('d') || keys.has('arrowright')) moveCameraBy(0, speed)
+
+      // Screen canvas texture (un-mirrored!)
       if (screenCtx) {
         screenCtx.fillStyle = '#070911'
         screenCtx.fillRect(0, 0, screenCanvas.width, screenCanvas.height)
@@ -453,52 +582,52 @@ export function Cinema3DSeatPreview({
           const sh = screenCanvas.height * zoom
           const sx = (screenCanvas.width - sw) / 2
           const sy = (screenCanvas.height - sh) / 2
-          screenCtx.globalAlpha = playing ? 0.92 : 0.72
+          screenCtx.globalAlpha = playing ? 0.94 : 0.85
           screenCtx.drawImage(loadedBgImg, sx, sy, sw, sh)
           screenCtx.globalAlpha = 1
         }
 
         const grad = screenCtx.createLinearGradient(0, 0, 0, screenCanvas.height)
-        grad.addColorStop(0, 'rgba(6,8,16,0.25)')
-        grad.addColorStop(1, 'rgba(6,8,16,0.85)')
+        grad.addColorStop(0, 'rgba(6,8,16,0.2)')
+        grad.addColorStop(1, 'rgba(6,8,16,0.82)')
         screenCtx.fillStyle = grad
         screenCtx.fillRect(0, 0, screenCanvas.width, screenCanvas.height)
 
         screenCtx.textAlign = 'center'
         screenCtx.fillStyle = '#ff4d6d'
-        screenCtx.font = 'bold 20px Inter, system-ui, sans-serif'
+        screenCtx.font = 'bold 22px Inter, system-ui, sans-serif'
         screenCtx.fillText(
           playing ? 'NOW PLAYING TRAILER PREVIEW' : `${formatCode} · CINEMA SCREEN`,
           screenCanvas.width / 2,
           screenCanvas.height * 0.44,
         )
         screenCtx.fillStyle = '#ffffff'
-        screenCtx.font = '900 52px Inter, system-ui, sans-serif'
-        screenCtx.fillText(movieTitle.toUpperCase(), screenCanvas.width / 2, screenCanvas.height * 0.56)
+        screenCtx.font = '900 58px Inter, system-ui, sans-serif'
+        screenCtx.fillText(movieTitle.toUpperCase(), screenCanvas.width / 2, screenCanvas.height * 0.57)
 
         if (playing) {
-          const pulseAlpha = 0.55 + Math.sin(elapsed * 4) * 0.25
-          screenBounceLight.intensity = 5.5 + Math.sin(elapsed * 3.5) * 2.0
-          screenBounceLight.color.setHSL((elapsed * 0.08) % 1, 0.75, 0.58)
+          const pulseAlpha = 0.6 + Math.sin(elapsed * 4) * 0.25
+          screenBounceLight.intensity = 6.5 + Math.sin(elapsed * 3.5) * 2.0
+          screenBounceLight.color.setHSL((elapsed * 0.08) % 1, 0.72, 0.62)
           screenCtx.fillStyle = `rgba(255,255,255,${pulseAlpha})`
-          screenCtx.font = '600 18px Inter, system-ui, sans-serif'
+          screenCtx.font = '600 20px Inter, system-ui, sans-serif'
           screenCtx.fillText(
-            'Enjoying trailer perspective from your selected seat',
+            'Watching trailer from your selected seat',
             screenCanvas.width / 2,
-            screenCanvas.height * 0.66,
+            screenCanvas.height * 0.68,
           )
         } else {
-          screenBounceLight.intensity = dim ? 3.2 : 1.8
-          screenBounceLight.color.setHex(0xf84464)
+          screenBounceLight.intensity = dim ? 4.0 : 5.5
+          screenBounceLight.color.setHex(0xffe0c2)
         }
         screenTexture.needsUpdate = true
       }
 
       // House lights
-      const targetAmbient = playing || dim ? 0.45 : 1.05
-      const targetCeiling = playing || dim ? 0.55 : 1.35
+      const targetAmbient = playing || dim ? 0.5 : 0.95
+      const targetWarm = playing || dim ? 0.55 : 1.45
       ambientLight.intensity += (targetAmbient - ambientLight.intensity) * Math.min(1, dt * 4)
-      ceilingLight.intensity += (targetCeiling - ceilingLight.intensity) * Math.min(1, dt * 4)
+      warmHouseLight.intensity += (targetWarm - warmHouseLight.intensity) * Math.min(1, dt * 4)
 
       // Raycast hover
       raycaster.setFromCamera(pointer, camera)
@@ -515,12 +644,15 @@ export function Cinema3DSeatPreview({
         renderer.domElement.style.cursor = isDragging ? 'grabbing' : 'grab'
       }
 
-      // Seat materials
+      // Seat materials & cushion fold animation (folded up when empty, unfolded when selected/taken)
       for (const rec of seatRecords) {
         const isSel = sel.has(rec.seat.seatId)
         const isAvail = rec.seat.effectiveStatus === 'AVAILABLE'
         const isBest = best.has(rec.seat.seatId)
         const isHov = currentHovered?.seat.seatId === rec.seat.seatId
+
+        const targetFold = isSel || !isAvail ? 0 : 0.85
+        rec.cushionPivot.rotation.x += (targetFold - rec.cushionPivot.rotation.x) * Math.min(1, dt * 8)
 
         if (isSel) {
           rec.cushionMat.color.setHex(0xf84464)
@@ -528,8 +660,8 @@ export function Cinema3DSeatPreview({
           rec.cushionMat.emissive.setHex(0x660b1d)
           rec.backMat.emissive.setHex(0x660b1d)
         } else if (!isAvail) {
-          rec.cushionMat.color.setHex(0x161924)
-          rec.backMat.color.setHex(0x1b1f2c)
+          rec.cushionMat.color.setHex(0x1b202e)
+          rec.backMat.color.setHex(0x222838)
           rec.cushionMat.emissive.setHex(0x000000)
           rec.backMat.emissive.setHex(0x000000)
         } else if (isHov) {
@@ -538,25 +670,26 @@ export function Cinema3DSeatPreview({
           rec.cushionMat.emissive.setHex(0x064e3b)
           rec.backMat.emissive.setHex(0x064e3b)
         } else if (isBest) {
-          rec.cushionMat.color.setHex(0x3a4a70)
-          rec.backMat.color.setHex(0x4b5f8f)
-          rec.cushionMat.emissive.setHex(0x2a1f04)
-          rec.backMat.emissive.setHex(0x2a1f04)
+          rec.cushionMat.color.setHex(0x475c8c)
+          rec.backMat.color.setHex(0x576fa6)
+          rec.cushionMat.emissive.setHex(0x2e2104)
+          rec.backMat.emissive.setHex(0x2e2104)
         } else {
-          rec.cushionMat.color.setHex(0x28334e)
-          rec.backMat.color.setHex(0x344263)
+          rec.cushionMat.color.setHex(0x313e61)
+          rec.backMat.color.setHex(0x3d4d78)
           rec.cushionMat.emissive.setHex(0x000000)
           rec.backMat.emissive.setHex(0x000000)
         }
       }
 
-      // Smooth camera fly-to
-      const tgt = cameraTargetRef.current
-      currentCamPos.lerp(tgt.pos, Math.min(1, dt * 4.5))
-      const rotatedLook = tgt.lookAt.clone()
-      rotatedLook.x += Math.sin(tgt.yawOffset) * 9
-      rotatedLook.y += Math.sin(tgt.pitchOffset) * 5
-      currentLookAt.lerp(rotatedLook, Math.min(1, dt * 6))
+      // Smooth camera interpolation + look-around yaw/pitch
+      const rig = rigRef.current
+      currentCamPos.lerp(rig.targetPos, Math.min(1, dt * 5.2))
+      const rotatedLook = rig.targetLook.clone()
+      rotatedLook.x = currentCamPos.x + Math.sin(rig.yawOffset) * 14
+      rotatedLook.y = rig.targetLook.y + Math.sin(rig.pitchOffset) * 7
+      rotatedLook.z = currentCamPos.z - Math.cos(rig.yawOffset) * 14
+      currentLookAt.lerp(rotatedLook, Math.min(1, dt * 7))
       camera.position.copy(currentCamPos)
       camera.lookAt(currentLookAt)
 
@@ -570,11 +703,12 @@ export function Cinema3DSeatPreview({
       resizeObs?.disconnect()
       renderer.domElement.removeEventListener('pointerdown', onPointerDown)
       renderer.domElement.removeEventListener('pointermove', onPointerMove)
+      renderer.domElement.removeEventListener('wheel', onWheel)
       window.removeEventListener('pointerup', onPointerUp)
       renderer.domElement.removeEventListener('pointerleave', onPointerLeave)
       renderer.dispose()
     }
-  }, [seats, rowsOrder, maxColumn, posterUrl, backdropUrl, movieTitle, formatCode])
+  }, [seats, rowsOrder, maxColumn, posterUrl, backdropUrl, movieTitle, formatCode, overviewEye])
 
   const activeMetrics = useMemo(() => {
     if (!activeSeat) return null
@@ -587,12 +721,12 @@ export function Cinema3DSeatPreview({
   return (
     <section
       aria-label="3D Cinema Seat Preview"
-      className="relative overflow-hidden rounded-2xl border border-white/15 bg-[#04050a] text-white shadow-2xl"
+      className="relative overflow-hidden rounded-2xl border border-white/15 bg-[#090b12] text-white shadow-2xl"
     >
       {/* 3D WebGL Canvas Mount */}
       <div
         ref={mountRef}
-        className="relative h-[380px] w-full sm:h-[460px] lg:h-[520px]"
+        className="relative h-[400px] w-full sm:h-[480px] lg:h-[540px]"
       >
         {!webglSupported && (
           <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-b from-[#0b0e18] to-[#04050a] p-6 text-center">
@@ -628,25 +762,25 @@ export function Cinema3DSeatPreview({
       )}
 
       {/* Top HUD */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-wrap items-start justify-between gap-2 bg-gradient-to-b from-black/80 via-black/35 to-transparent p-4">
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-wrap items-start justify-between gap-2 bg-gradient-to-b from-black/75 via-black/30 to-transparent p-4">
         <div className="space-y-0.5">
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1 rounded-full bg-crimson/90 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
               3D Cinema Preview
             </span>
-            <span className="text-xs font-medium text-white/75">
+            <span className="text-xs font-medium text-white/80">
               {theaterName} · {screenName}
             </span>
           </div>
           <p className="text-sm font-bold text-white">
             {isSeatedView && activeSeat
               ? `Seated View: ${activeSeat.label} (${activeSeat.categoryName})`
-              : 'Auditorium Overview — Click any seat in 3D or on the map below'}
+              : 'Auditorium Explore — Scroll / WASD to move, drag to look, click any seat'}
           </p>
         </div>
 
         {activeMetrics && (
-          <div className="flex items-center gap-2 rounded-xl border border-white/15 bg-black/60 px-3 py-1.5 text-[11px] backdrop-blur-md">
+          <div className="flex items-center gap-2 rounded-xl border border-white/15 bg-black/65 px-3 py-1.5 text-[11px] backdrop-blur-md">
             <span className="font-semibold text-amber-300">{activeMetrics.verdict}</span>
             <span className="text-white/50">·</span>
             <span className="text-white/85">{activeMetrics.distanceMeters.toFixed(1)}m from screen</span>
@@ -668,8 +802,50 @@ export function Cinema3DSeatPreview({
         </div>
       )}
 
-      {/* Bottom Codrops-inspired Dock */}
-      <div className="relative z-20 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 bg-[#080a12]/95 px-4 py-2.5 backdrop-blur-md">
+      {/* Floating Explore Pad (Forward / Back / Left / Right) */}
+      <div className="pointer-events-auto absolute right-4 bottom-16 z-20 flex flex-col items-center gap-1 rounded-2xl border border-white/15 bg-black/65 p-1.5 backdrop-blur-md">
+        <button
+          type="button"
+          aria-label="Move forward toward screen"
+          onClick={() => moveCameraBy(2.0, 0)}
+          className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/10 text-xs font-bold text-white hover:bg-crimson"
+          title="Move Forward (W / ↑)"
+        >
+          ▲
+        </button>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            aria-label="Move left"
+            onClick={() => moveCameraBy(0, -1.8)}
+            className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/10 text-xs font-bold text-white hover:bg-crimson"
+            title="Move Left (A / ←)"
+          >
+            ◀
+          </button>
+          <button
+            type="button"
+            aria-label="Move backward"
+            onClick={() => moveCameraBy(-2.0, 0)}
+            className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/10 text-xs font-bold text-white hover:bg-crimson"
+            title="Move Backward (S / ↓)"
+          >
+            ▼
+          </button>
+          <button
+            type="button"
+            aria-label="Move right"
+            onClick={() => moveCameraBy(0, 1.8)}
+            className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/10 text-xs font-bold text-white hover:bg-crimson"
+            title="Move Right (D / →)"
+          >
+            ▶
+          </button>
+        </div>
+      </div>
+
+      {/* Bottom Dock */}
+      <div className="relative z-20 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 bg-[#0c0f1a]/95 px-4 py-2.5 backdrop-blur-md">
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
@@ -685,15 +861,13 @@ export function Cinema3DSeatPreview({
             <span>{trailerPlaying ? 'Stop Trailer' : 'Play Trailer on Screen'}</span>
           </button>
 
-          {isSeatedView && (
-            <button
-              type="button"
-              onClick={resetToOverview}
-              className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/15"
-            >
-              <span>↑ Stand Up (Overview)</span>
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={resetToOverview}
+            className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/15"
+          >
+            <span>↑ {isSeatedView ? 'Stand Up (Overview)' : 'Reset Overview'}</span>
+          </button>
         </div>
 
         <div className="flex items-center gap-2">
@@ -704,8 +878,8 @@ export function Cinema3DSeatPreview({
           >
             {houseLightsDim ? 'Lights: Dim' : 'Lights: Bright'}
           </button>
-          <span className="hidden text-[11px] text-white/55 sm:inline">
-            Drag to look around · Click seat to select &amp; sit
+          <span className="hidden text-[11px] text-white/60 sm:inline">
+            Scroll / WASD to walk · Drag to look · Click seat
           </span>
         </div>
       </div>
