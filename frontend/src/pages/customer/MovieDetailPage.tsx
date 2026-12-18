@@ -22,6 +22,7 @@ import { ChipList } from '../../features/discovery/ChipList'
 import { MovieGrid } from '../../features/discovery/MovieGrid'
 import { PosterImage } from '../../features/discovery/PosterImage'
 import { TrailerButton } from '../../features/discovery/TrailerButton'
+import { getMovieStoryline } from '../../data/movieDescriptions'
 import { extractAmbientPalette, isAmbientGlowEnabled } from '../../lib/ambientColor'
 import { RatingBadge } from '../../features/discovery/RatingBadge'
 import { CastCarousel } from '../../features/movies/CastCarousel'
@@ -254,6 +255,7 @@ export function MovieDetailPage() {
   const isComingSoon = movie.derivedStatus === 'COMING_SOON'
   const saved = isSaved(movie.id)
   const directors = movie.cast.filter((member) => member.roleType === 'DIRECTOR')
+  const storyline = getMovieStoryline(movie.title, movie.description)
   const relatedMovies = (relatedPage?.content ?? []).filter((m) => m.id !== movie.id).slice(0, 5)
   const statusBadgeText =
     movie.derivedStatus === 'NOW_SHOWING'
@@ -269,7 +271,7 @@ export function MovieDetailPage() {
       <section
         aria-label="Movie overview"
         style={isAmbientGlowEnabled() ? ambientStyle : undefined}
-        className="relative overflow-hidden rounded-3xl border border-white/10 bg-slate-header text-text-inverse shadow-[0_22px_50px_-14px_var(--ambient-glow,rgba(190,18,60,0.32))] transition-shadow duration-500"
+        className="relative overflow-hidden rounded-3xl border border-white/10 bg-[#08080c] text-text-inverse shadow-[0_22px_50px_-14px_var(--ambient-glow,rgba(190,18,60,0.32))] transition-shadow duration-500"
       >
         {(movie.backdropUrl || movie.posterUrl) && (
           <img
@@ -277,14 +279,14 @@ export function MovieDetailPage() {
             alt=""
             aria-hidden="true"
             className={cn(
-              'pointer-events-none absolute inset-0 h-full w-full object-cover opacity-30',
-              !movie.backdropUrl && 'scale-110 blur-xl',
+              'pointer-events-none absolute inset-0 h-full w-full object-cover object-[center_20%] opacity-60',
+              !movie.backdropUrl && 'scale-110 blur-xl opacity-45',
             )}
           />
         )}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-slate-header via-slate-header/90 to-slate-header/55"
+          className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgba(8,8,12,0.96)_0%,rgba(8,8,12,0.8)_45%,rgba(8,8,12,0.3)_100%),linear-gradient(0deg,rgba(8,8,12,0.92)_0%,transparent_55%)]"
         />
 
         <div className="relative z-10 flex flex-col gap-6 p-6 md:flex-row md:p-8">
@@ -333,6 +335,12 @@ export function MovieDetailPage() {
                 <ChipList items={movie.languages} variant="neutral" />
                 <ChipList items={[...movie.formats, ...movie.genres]} variant="neutral" />
               </div>
+
+              {storyline && (
+                <p className="max-w-2xl line-clamp-4 text-sm leading-relaxed text-white/80">
+                  {storyline}
+                </p>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-3 pt-2">
@@ -391,7 +399,7 @@ export function MovieDetailPage() {
           <section aria-label="About the Movie" className="space-y-3">
             <h2 className="text-lg font-bold text-text-primary">About the Movie</h2>
             <p className="text-sm leading-relaxed text-text-secondary">
-              {movie.description || 'Synopsis details are unavailable for this release.'}
+              {storyline || 'Synopsis details are unavailable for this release.'}
             </p>
             <div className="flex items-center gap-2.5 rounded-xl border border-border bg-surface-subtle px-3.5 py-2.5 text-xs text-text-secondary">
               <AppIcon name="info" size={15} className="text-crimson" />

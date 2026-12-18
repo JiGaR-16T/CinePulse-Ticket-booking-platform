@@ -3,6 +3,7 @@ import { AppIcon } from '../../components/ui/AppIcon'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
+import { getMovieStoryline } from '../../data/movieDescriptions'
 import { formatDuration } from '../../lib/format'
 import type { MovieCardDto } from '../../types'
 import { PosterImage } from './PosterImage'
@@ -26,6 +27,7 @@ export function QuickViewModal({
   onToggleWatchlist,
 }: QuickViewModalProps) {
   if (!movie) return null
+  const storyline = getMovieStoryline(movie.title, movie.description)
 
   const statusText =
     movie.derivedStatus === 'NOW_SHOWING'
@@ -75,6 +77,12 @@ export function QuickViewModal({
                   </Badge>
                 ))}
               </div>
+            )}
+
+            {storyline && (
+              <p className="line-clamp-4 text-xs leading-relaxed text-text-secondary">
+                {storyline}
+              </p>
             )}
 
             <div className="space-y-1 text-xs text-text-secondary">

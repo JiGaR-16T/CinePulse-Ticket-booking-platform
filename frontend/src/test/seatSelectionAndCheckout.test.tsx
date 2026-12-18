@@ -203,7 +203,7 @@ describe('SeatQuantityModal, SeatLayout, Checkout & Coupons (4.12 - 4.15)', () =
     expect(screen.getByText('2 Seats: A1, A2')).toBeInTheDocument()
     expect(screen.getByText('Ticket Subtotal: ₹400.00')).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Proceed to Pay' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Seats' }))
     expect(await screen.findByRole('dialog', { name: 'Terms & Conditions' })).toBeInTheDocument()
 
     // First tap gets 500, second tap reuses identical Idempotency-Key and succeeds
@@ -231,7 +231,7 @@ describe('SeatQuantityModal, SeatLayout, Checkout & Coupons (4.12 - 4.15)', () =
     )
     const conflictView = renderFlow('/shows/501/seats?count=1', true)
     fireEvent.click(await screen.findByRole('button', { name: /Seat B1, PREMIUM/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Proceed to Pay' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Seats' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Accept' }))
     expect(
       await screen.findByText('Selected seats were just reserved by another customer. Refreshing map...'),
@@ -245,7 +245,7 @@ describe('SeatQuantityModal, SeatLayout, Checkout & Coupons (4.12 - 4.15)', () =
     // Guest accepts Venue Terms -> saved in sessionStorage -> redirected to /login?next=...
     const guestView = renderFlow('/shows/501/seats?count=2', false)
     fireEvent.click(await screen.findByRole('button', { name: /Seat B1, PREMIUM/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Proceed to Pay' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Seats' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Accept' }))
 
     await waitFor(() => {
@@ -283,7 +283,7 @@ describe('SeatQuantityModal, SeatLayout, Checkout & Coupons (4.12 - 4.15)', () =
     )
     const soldOutView = renderFlow('/shows/502/seats?count=2', true)
     expect(await screen.findByText(/Show is currently Sold Out/i)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Proceed to Pay' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Confirm Seats' })).toBeDisabled()
     soldOutView.unmount()
   })
 

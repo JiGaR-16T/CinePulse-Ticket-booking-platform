@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { createBookingHold, getShowSeatLayout, getTheaterShowsGrouped } from '../../api'
+import { createBookingHold, getMovieDetail, getShowSeatLayout, getTheaterShowsGrouped } from '../../api'
 import { useAuth } from '../../app/auth-context'
 import { useToast } from '../../app/toast-context'
 import { EmptyState } from '../../components/common/EmptyState'
@@ -16,7 +16,7 @@ import {
   SeatLegend,
   SeatTierSection,
 } from '../../features/booking/SeatCanvas'
-import { SeatPovPreview } from '../../features/booking/SeatPovPreview'
+import { Cinema3DSeatPreview } from '../../features/booking/Cinema3DSeatPreview'
 import { VenueTermsModal } from '../../features/booking/VenueTermsModal'
 import { startSeatSelection } from '../../features/showtimes/seatSelection'
 import { formatShowDateAndTime } from '../../lib/date'
@@ -33,6 +33,7 @@ import {
 import { formatInr } from '../../lib/money'
 import type {
   ApiError,
+  MovieDetailDto,
   MovieWithShowsDto,
   PublicShowSummaryDto,
   SeatLayoutDto,
@@ -109,6 +110,7 @@ export function SeatLayoutPage() {
   const [termsOpen, setTermsOpen] = useState(false)
   const [reserving, setReserving] = useState(false)
   const [siblingShows, setSiblingShows] = useState<PublicShowSummaryDto[]>([])
+  const [movieDetail, setMovieDetail] = useState<MovieDetailDto | null>(null)
   const [previewSeat, setPreviewSeat] = useState<SeatLayoutItemDto | null>(null)
   const footerRef = useRef<HTMLDivElement | null>(null)
   const [footerHeight, setFooterHeight] = useState(96)
@@ -248,6 +250,22 @@ export function SeatLayoutPage() {
       cancelled = true
     }
   }, [layout])
+
+  // Enrich 3D screen with movie poster/backdrop & trailer URL
+  useEffect(() => {
+    if (!layout?.movieId) return
+    const controller = new AbortController()
+    getMovieDetail(layout.movieId, undefined, controller.signal)
+      .then((detail) => {
+        if (!controller.signal.aborted) {
+          setMovieDetail(detail)
+        }
+      })
+      .catch(() => {
+        // Non-blocking enrichment for 3D theatre screen
+      })
+    return () => controller.abort()
+  }, [layout?.movieId])
 
   // 15-second live polling paused while tab is hidden
   useEffect(() => {
@@ -636,74 +654,60 @@ export function SeatLayoutPage() {
           previewSeat ??
           (selectedSeats.length > 0 ? selectedSeats[selectedSeats.length - 1] : null)
         return (
-          <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-6">
-            <div className="space-y-4">
-              <Card className="overflow-hidden p-4 sm:p-6">
-                <ScreenCurveIndicator />
+          <div className="space-y-5">
+            <Cinema3DSeatPreview
+              movieTitle={layout.movieTitle}
+              theaterName={layout.theaterName}
+              screenName={layout.screenName}
+              formatCode={layout.formatCode}
+              seats={allSeats}
+              selectedIds={selectedSet}
+              bestViewIds={bestViewIds}
+              activeSeat={activePreviewSeat}
+              rowsOrder={rowsOrder}
+              maxColumn={maxColumn}
+              posterUrl={movieDetail?.posterUrl}
+              backdropUrl={movieDetail?.backdropUrl}
+              trailerUrl={movieDetail?.trailerUrl}
+              trailerWatchUrl={movieDetail?.trailerWatchUrl}
+              onSelectSeat={(s) => {
+                setPreviewSeat(s)
+                handleToggleSeat(s)
+              }}
+              onHoverSeat={setPreviewSeat}
+              disabled={reserving}
+            />
 
-                {/* Tablet (768-1023px): Seat View directly under screen indicator */}
-                <div className="mt-3 hidden md:block lg:hidden">
-                  <SeatPovPreview
-                    seat={activePreviewSeat}
-                    selectedSeats={selectedSeats}
-                    onSelectPreviewSeat={setPreviewSeat}
-                    rowsOrder={rowsOrder}
-                    maxColumn={maxColumn}
-                    compact
-                  />
+            <Card className="overflow-hidden p-4 sm:p-6">
+              <ScreenCurveIndicator />
+
+              <div className="mt-4 overflow-x-auto pb-2" tabIndex={0} aria-label="Auditorium seat map">
+                <div
+                  className="min-w-fit space-y-6 transition-transform origin-top-left"
+                  style={{ transform: zoom === 1 ? undefined : `scale(${zoom})` }}
+                >
+                  {layout.tiers.map((tier) => {
+                    const tierSeats = seatsByCategory.get(tier.categoryId) ?? []
+                    if (tierSeats.length === 0) return null
+                    return (
+                      <SeatTierSection
+                        key={tier.categoryId}
+                        tier={tier}
+                        seats={tierSeats}
+                        selectedIds={selectedSet}
+                        bestViewIds={bestViewIds}
+                        onToggleSeat={(s) => {
+                          setPreviewSeat(s)
+                          handleToggleSeat(s)
+                        }}
+                        onHoverSeat={setPreviewSeat}
+                        disabled={reserving}
+                      />
+                    )
+                  })}
                 </div>
-
-                <div className="mt-4 overflow-x-auto pb-2" tabIndex={0} aria-label="Auditorium seat map">
-                  <div
-                    className="min-w-fit space-y-6 transition-transform origin-top-left"
-                    style={{ transform: zoom === 1 ? undefined : `scale(${zoom})` }}
-                  >
-                    {layout.tiers.map((tier) => {
-                      const tierSeats = seatsByCategory.get(tier.categoryId) ?? []
-                      if (tierSeats.length === 0) return null
-                      return (
-                        <SeatTierSection
-                          key={tier.categoryId}
-                          tier={tier}
-                          seats={tierSeats}
-                          selectedIds={selectedSet}
-                          bestViewIds={bestViewIds}
-                          onToggleSeat={(s) => {
-                            setPreviewSeat(s)
-                            handleToggleSeat(s)
-                          }}
-                          onHoverSeat={setPreviewSeat}
-                          disabled={reserving}
-                        />
-                      )
-                    })}
-                  </div>
-                </div>
-              </Card>
-
-              {/* Mobile (<768px): Compact expandable Seat View card above footer */}
-              <div className="md:hidden">
-                <SeatPovPreview
-                  seat={activePreviewSeat}
-                  selectedSeats={selectedSeats}
-                  onSelectPreviewSeat={setPreviewSeat}
-                  rowsOrder={rowsOrder}
-                  maxColumn={maxColumn}
-                  compact
-                />
               </div>
-            </div>
-
-            {/* Desktop (>=1024px): Sticky side panel next to seat grid */}
-            <div className="hidden lg:sticky lg:top-20 lg:block">
-              <SeatPovPreview
-                seat={activePreviewSeat}
-                selectedSeats={selectedSeats}
-                onSelectPreviewSeat={setPreviewSeat}
-                rowsOrder={rowsOrder}
-                maxColumn={maxColumn}
-              />
-            </div>
+            </Card>
           </div>
         )
       })()}
@@ -750,7 +754,7 @@ export function SeatLayoutPage() {
               disabled={isSoldOut || selectedSeats.length === 0 || reserving}
               onClick={() => setTermsOpen(true)}
             >
-              Proceed to Pay
+              Confirm Seats
             </Button>
           </div>
         </div>

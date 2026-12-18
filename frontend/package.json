@@ -24,13 +24,15 @@
     "@capacitor/geolocation": "^8.2.6",
     "@capacitor/push-notifications": "^8.1.3",
     "@capacitor/status-bar": "8.0.4",
+    "@types/three": "^0.187.0",
     "axios": "^1.22.0",
     "firebase": "^13.5.0",
     "jsqr": "^1.4.0",
     "qrcode.react": "^4.2.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-router-dom": "^7.18.7"
+    "react-router-dom": "^7.18.7",
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

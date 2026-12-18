@@ -48,6 +48,7 @@ export interface MovieCardDto {
   metadataSource?: string | null
   trailerWatchUrl?: string | null
   trailerSearchUrl?: string | null
+  description?: string | null
 }
 
 export interface MovieCastDto {

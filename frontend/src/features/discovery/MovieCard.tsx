@@ -5,6 +5,7 @@ import { AppIcon } from '../../components/ui/AppIcon'
 import { Badge } from '../../components/ui/Badge'
 import { Skeleton } from '../../components/ui/Skeleton'
 import { cn } from '../../lib/classNames'
+import { getMovieStoryline } from '../../data/movieDescriptions'
 import { formatDuration } from '../../lib/format'
 import { useWatchlist } from '../../lib/watchlist'
 import type { MovieCardDto } from '../../types'
@@ -25,6 +26,7 @@ export function MovieCard({ movie, cityName, className }: MovieCardProps) {
   const [quickViewOpen, setQuickViewOpen] = useState(false)
 
   const saved = isSaved(movie.id)
+  const storyline = getMovieStoryline(movie.title, movie.description)
   const statusLabel =
     movie.derivedStatus === 'NO_UPCOMING_SHOWS'
       ? cityName
@@ -133,6 +135,11 @@ export function MovieCard({ movie, cityName, className }: MovieCardProps) {
             <p className="mt-1 line-clamp-1 text-xs text-text-secondary">
               {movie.genres.length > 0 ? movie.genres.join(' · ') : formatDuration(movie.durationMinutes)}
             </p>
+            {storyline && (
+              <p className="mt-1.5 line-clamp-2 text-[11px] leading-snug text-text-muted">
+                {storyline}
+              </p>
+            )}
           </div>
 
           <div className="space-y-1.5">
