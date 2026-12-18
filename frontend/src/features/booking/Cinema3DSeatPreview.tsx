@@ -96,12 +96,14 @@ export function Cinema3DSeatPreview({
   const sectionRef = useRef<HTMLElement | null>(null)
   const mountRef = useRef<HTMLDivElement | null>(null)
   const screenOverlayRef = useRef<HTMLDivElement | null>(null)
+  const iframeRef = useRef<HTMLIFrameElement | null>(null)
 
   const [webglSupported, setWebglSupported] = useState(true)
   const [hoveredSeat, setHoveredSeat] = useState<SeatLayoutItemDto | null>(null)
   const [isSeatedView, setIsSeatedView] = useState(false)
   const [houseLightsDim, setHouseLightsDim] = useState(true)
   const [isFullscreen, setIsFullscreen] = useState(false)
+  const [soundOn, setSoundOn] = useState(false)
   const trailerPlaying = true
 
   const youtubeId = useMemo(
@@ -200,6 +202,21 @@ export function Cinema3DSeatPreview({
     rig.targetPos.x = THREE.MathUtils.clamp(rig.targetPos.x, -rig.roomHalfW + 1.2, rig.roomHalfW - 1.2)
     rig.targetPos.z = THREE.MathUtils.clamp(rig.targetPos.z, rig.minZ, rig.maxZ)
     rig.targetPos.y = THREE.MathUtils.clamp(rig.targetPos.y, 1.35, lastRowY + 4.5)
+  }
+
+  const toggleSound = () => {
+    const next = !soundOn
+    setSoundOn(next)
+    const win = iframeRef.current?.contentWindow
+    if (win) {
+      win.postMessage(
+        JSON.stringify({ event: 'command', func: next ? 'unMute' : 'mute', args: [] }),
+        '*',
+      )
+      if (next) {
+        win.postMessage(JSON.stringify({ event: 'command', func: 'playVideo', args: [] }), '*')
+      }
+    }
   }
 
   const toggleFullscreen = async () => {
@@ -883,8 +900,9 @@ export function Cinema3DSeatPreview({
             style={{ display: 'none' }}
           >
             <iframe
+              ref={iframeRef}
               title={`${movieTitle} Trailer`}
-              src={`https://www.youtube.com/embed/${youtubeId}?autoplay=1&mute=1&controls=0&disablekb=1&fs=0&iv_load_policy=3&modestbranding=1&rel=0&loop=1&playlist=${youtubeId}&playsinline=1`}
+              src={`https://www.youtube.com/embed/${youtubeId}?autoplay=1&mute=1&enablejsapi=1&controls=0&disablekb=1&fs=0&iv_load_policy=3&modestbranding=1&rel=0&loop=1&playlist=${youtubeId}&playsinline=1`}
               allow="autoplay; encrypted-media"
               tabIndex={-1}
               className="pointer-events-none h-full w-full border-0"
@@ -1012,6 +1030,22 @@ export function Cinema3DSeatPreview({
         </div>
 
         <div className="flex items-center gap-2">
+          {youtubeId && (
+            <button
+              type="button"
+              onClick={toggleSound}
+              aria-pressed={soundOn}
+              aria-label={soundOn ? 'Mute trailer volume' : 'Unmute trailer volume'}
+              className={cn(
+                'rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors',
+                soundOn
+                  ? 'border-crimson bg-crimson text-white'
+                  : 'border-white/15 bg-white/5 text-white/85 hover:bg-white/15',
+              )}
+            >
+              {soundOn ? '🔊 Sound: On' : '🔇 Sound: Off'}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setHouseLightsDim((d) => !d)}
