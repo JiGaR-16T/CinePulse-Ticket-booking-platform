@@ -83,12 +83,16 @@ export function Cinema3DSeatPreview({
   onHoverSeat,
   disabled = false,
 }: Cinema3DSeatPreviewProps) {
+  const sectionRef = useRef<HTMLElement | null>(null)
   const mountRef = useRef<HTMLDivElement | null>(null)
+  const screenOverlayRef = useRef<HTMLDivElement | null>(null)
+
   const [webglSupported, setWebglSupported] = useState(true)
   const [hoveredSeat, setHoveredSeat] = useState<SeatLayoutItemDto | null>(null)
   const [isSeatedView, setIsSeatedView] = useState(false)
   const [trailerPlaying, setTrailerPlaying] = useState(false)
   const [houseLightsDim, setHouseLightsDim] = useState(false)
+  const [isFullscreen, setIsFullscreen] = useState(false)
 
   const youtubeId = useMemo(
     () => extractYouTubeVideoId(trailerWatchUrl) ?? extractYouTubeVideoId(trailerUrl),
@@ -110,10 +114,17 @@ export function Cinema3DSeatPreview({
     stateRef.current = { selectedIds, bestViewIds, trailerPlaying, houseLightsDim }
   }, [selectedIds, bestViewIds, trailerPlaying, houseLightsDim])
 
-  // Camera rig state supporting both smooth Bezier seat flight and free-roam WASD / wheel / drag exploration
+  // Position overview camera right behind the last row so seats + screen fill the viewport clearly
+  const rowCount = Math.max(1, rowsOrder.length)
+  const rowGap = 1.24
+  const stepRise = 0.34
+  const firstRowZ = -4.2
+  const lastRowZ = firstRowZ + (rowCount - 1) * rowGap
+  const lastRowY = (rowCount - 1) * stepRise
+
   const overviewEye = useMemo(
-    () => new THREE.Vector3(0, Math.max(6.2, rowsOrder.length * 0.45 + 3.2), Math.max(11.5, rowsOrder.length * 1.15 + 4)),
-    [rowsOrder.length],
+    () => new THREE.Vector3(0, lastRowY + 2.65, lastRowZ + 2.6),
+    [lastRowY, lastRowZ],
   )
 
   const rigRef = useRef<{
@@ -126,14 +137,14 @@ export function Cinema3DSeatPreview({
     minZ: number
     maxZ: number
   }>({
-    targetPos: new THREE.Vector3(0, 6.5, 13),
-    targetLook: new THREE.Vector3(0, 2.8, -11),
+    targetPos: overviewEye.clone(),
+    targetLook: new THREE.Vector3(0, 2.7, -10.2),
     yawOffset: 0,
     pitchOffset: 0,
     keys: new Set(),
     roomHalfW: 11,
-    minZ: -8.5,
-    maxZ: 18,
+    minZ: -8.0,
+    maxZ: lastRowZ + 4.0,
   })
 
   const seatPosMapRef = useRef<Map<number, { pos: THREE.Vector3; angle: number }>>(new Map())
@@ -141,7 +152,7 @@ export function Cinema3DSeatPreview({
   const resetToOverview = () => {
     setIsSeatedView(false)
     rigRef.current.targetPos.copy(overviewEye)
-    rigRef.current.targetLook.set(0, 2.5, -10.5)
+    rigRef.current.targetLook.set(0, 2.7, -10.2)
     rigRef.current.yawOffset = 0
     rigRef.current.pitchOffset = 0
   }
@@ -163,8 +174,30 @@ export function Cinema3DSeatPreview({
     rig.targetPos.addScaledVector(rightVec, strafe)
     rig.targetPos.x = THREE.MathUtils.clamp(rig.targetPos.x, -rig.roomHalfW + 1.2, rig.roomHalfW - 1.2)
     rig.targetPos.z = THREE.MathUtils.clamp(rig.targetPos.z, rig.minZ, rig.maxZ)
-    rig.targetPos.y = THREE.MathUtils.clamp(rig.targetPos.y, 1.35, 9.5)
+    rig.targetPos.y = THREE.MathUtils.clamp(rig.targetPos.y, 1.35, lastRowY + 4.5)
   }
+
+  const toggleFullscreen = async () => {
+    const el = sectionRef.current
+    if (!el) return
+    try {
+      if (!document.fullscreenElement) {
+        await el.requestFullscreen()
+      } else {
+        await document.exitFullscreen()
+      }
+    } catch {
+      // Ignore fullscreen denial
+    }
+  }
+
+  useEffect(() => {
+    const onFsChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement))
+    }
+    document.addEventListener('fullscreenchange', onFsChange)
+    return () => document.removeEventListener('fullscreenchange', onFsChange)
+  }, [])
 
   // Fly camera to activeSeat when selected/changed
   useEffect(() => {
@@ -173,7 +206,7 @@ export function Cinema3DSeatPreview({
     if (!entry) return
     setIsSeatedView(true)
     rigRef.current.targetPos.set(entry.pos.x, entry.pos.y + 1.18, entry.pos.z - 0.12)
-    rigRef.current.targetLook.set(0, 3.2, -11.5)
+    rigRef.current.targetLook.set(0, 3.6, -11.2)
     rigRef.current.yawOffset = 0
     rigRef.current.pitchOffset = 0
   }, [activeSeat])
@@ -186,7 +219,7 @@ export function Cinema3DSeatPreview({
       const key = e.key.toLowerCase()
       if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) {
         rigRef.current.keys.add(key)
-      } else if (key === 'escape') {
+      } else if (key === 'escape' && !document.fullscreenElement) {
         resetToOverview()
       }
     }
@@ -225,37 +258,41 @@ export function Cinema3DSeatPreview({
 
     const scene = new THREE.Scene()
     scene.background = new THREE.Color(0x090b12)
-    scene.fog = new THREE.FogExp2(0x090b12, 0.014)
+    scene.fog = new THREE.FogExp2(0x090b12, 0.012)
 
     const camera = new THREE.PerspectiveCamera(58, width / height, 0.1, 120)
     camera.position.copy(overviewEye)
     rigRef.current.targetPos.copy(overviewEye)
 
     const currentCamPos = camera.position.clone()
-    const currentLookAt = new THREE.Vector3(0, 2.5, -10.5)
+    const currentLookAt = new THREE.Vector3(0, 2.7, -10.2)
 
-    // Warm, balanced cinema lighting (house lights + screen bounce)
-    const ambientLight = new THREE.AmbientLight(0xd6deff, 0.85)
+    // Lighting
+    const ambientLight = new THREE.AmbientLight(0xd6deff, 0.9)
     scene.add(ambientLight)
 
-    const warmHouseLight = new THREE.DirectionalLight(0xffdfb8, 1.35)
-    warmHouseLight.position.set(0, 13, 8)
+    const warmHouseLight = new THREE.DirectionalLight(0xffdfb8, 1.45)
+    warmHouseLight.position.set(0, 14, 8)
     scene.add(warmHouseLight)
 
-    const rearFillLight = new THREE.DirectionalLight(0x88a4e6, 0.55)
+    const rearFillLight = new THREE.DirectionalLight(0x88a4e6, 0.6)
     rearFillLight.position.set(0, 6, -12)
     scene.add(rearFillLight)
 
-    const screenBounceLight = new THREE.PointLight(0xffe0c2, 5.5, 42, 1.3)
-    screenBounceLight.position.set(0, 3.8, -8.5)
+    const screenBounceLight = new THREE.PointLight(0xffe0c2, 5.5, 42, 1.25)
+    screenBounceLight.position.set(0, 4.0, -8.2)
     scene.add(screenBounceLight)
 
-    // Auditorium dimensions
-    const roomWidth = Math.max(20, maxColumn * 1.15 + 8)
-    const roomDepth = Math.max(28, rowsOrder.length * 1.45 + 16)
+    // Auditorium dimensions hugging the seating block cleanly
+    const roomWidth = Math.max(18, maxColumn * 1.12 + 6.5)
+    const roomBackZ = lastRowZ + 5.2
+    const roomFrontZ = -12.4
+    const roomLength = roomBackZ - roomFrontZ
+    const roomCenterZ = (roomBackZ + roomFrontZ) / 2
+
     rigRef.current.roomHalfW = roomWidth / 2
-    rigRef.current.minZ = -8.5
-    rigRef.current.maxZ = roomDepth / 2 + 2
+    rigRef.current.minZ = -8.0
+    rigRef.current.maxZ = roomBackZ - 1.2
 
     const floorMat = new THREE.MeshStandardMaterial({
       color: 0x131724,
@@ -273,38 +310,37 @@ export function Cinema3DSeatPreview({
       metalness: 0.15,
     })
 
-    const baseFloor = new THREE.Mesh(new THREE.PlaneGeometry(roomWidth, roomDepth + 8), floorMat)
+    const baseFloor = new THREE.Mesh(new THREE.PlaneGeometry(roomWidth, roomLength), floorMat)
     baseFloor.rotation.x = -Math.PI / 2
-    baseFloor.position.set(0, -0.05, 1)
+    baseFloor.position.set(0, -0.05, roomCenterZ)
     scene.add(baseFloor)
 
-    // Side walls + acoustic ribbed panels + warm wall sconces
-    const leftWall = new THREE.Mesh(new THREE.PlaneGeometry(roomDepth + 8, 12.5), wallMat)
+    const leftWall = new THREE.Mesh(new THREE.PlaneGeometry(roomLength, 12.5), wallMat)
     leftWall.rotation.y = Math.PI / 2
-    leftWall.position.set(-roomWidth / 2, 5.8, 1)
+    leftWall.position.set(-roomWidth / 2, 5.8, roomCenterZ)
     scene.add(leftWall)
 
-    const rightWall = new THREE.Mesh(new THREE.PlaneGeometry(roomDepth + 8, 12.5), wallMat)
+    const rightWall = new THREE.Mesh(new THREE.PlaneGeometry(roomLength, 12.5), wallMat)
     rightWall.rotation.y = -Math.PI / 2
-    rightWall.position.set(roomWidth / 2, 5.8, 1)
+    rightWall.position.set(roomWidth / 2, 5.8, roomCenterZ)
     scene.add(rightWall)
 
     const backWall = new THREE.Mesh(new THREE.PlaneGeometry(roomWidth, 12.5), wallMat)
     backWall.rotation.y = Math.PI
-    backWall.position.set(0, 5.8, roomDepth / 2 + 4)
+    backWall.position.set(0, 5.8, roomBackZ)
     scene.add(backWall)
 
-    const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(roomWidth, roomDepth + 8), wallMat)
+    const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(roomWidth, roomLength), wallMat)
     ceiling.rotation.x = Math.PI / 2
-    ceiling.position.set(0, 11.8, 1)
+    ceiling.position.set(0, 11.8, roomCenterZ)
     scene.add(ceiling)
 
-    // Acoustic wall panels & warm amber sconces (Codrops-style architectural warmth)
-    const panelGeo = new THREE.BoxGeometry(0.18, 7.2, 2.2)
+    // Acoustic wall panels & warm amber sconces
+    const panelGeo = new THREE.BoxGeometry(0.18, 7.2, 2.0)
     const sconceMat = new THREE.MeshBasicMaterial({ color: 0xffb703 })
     const sconceGeo = new THREE.BoxGeometry(0.12, 1.3, 0.14)
 
-    for (let z = -8; z <= roomDepth / 2; z += 3.6) {
+    for (let z = -8.5; z <= roomBackZ - 2; z += 3.4) {
       const lp = new THREE.Mesh(panelGeo, acousticPanelMat)
       lp.position.set(-roomWidth / 2 + 0.1, 4.4, z)
       scene.add(lp)
@@ -324,16 +360,21 @@ export function Cinema3DSeatPreview({
 
     // Stage under screen
     const stageMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(17.5, 0.55, 2.4),
+      new THREE.BoxGeometry(16.8, 0.55, 2.4),
       new THREE.MeshStandardMaterial({ color: 0x0e111b, roughness: 0.75 }),
     )
-    stageMesh.position.set(0, 0.22, -10.8)
+    stageMesh.position.set(0, 0.22, -10.5)
     scene.add(stageMesh)
 
-    // Curved Cinema Screen (built with normal-facing curved plane so UVs are NEVER mirrored!)
+    // Curved Cinema Screen (forward-facing PlaneGeometry, never mirrored)
+    const screenW = 16.0
+    const screenH = 6.9
+    const screenY = 4.35
+    const screenZ = -11.2
+
     const screenCanvas = document.createElement('canvas')
     screenCanvas.width = 1280
-    screenCanvas.height = 560
+    screenCanvas.height = 552
     const screenCtx = screenCanvas.getContext('2d')
     const screenTexture = new THREE.CanvasTexture(screenCanvas)
     screenTexture.colorSpace = THREE.SRGBColorSpace
@@ -349,27 +390,32 @@ export function Cinema3DSeatPreview({
       img.src = imgSrc
     }
 
-    const screenGeo = new THREE.PlaneGeometry(16.8, 7.2, 36, 1)
+    const screenGeo = new THREE.PlaneGeometry(screenW, screenH, 36, 1)
     const posAttr = screenGeo.attributes.position
     for (let i = 0; i < posAttr.count; i++) {
       const vx = posAttr.getX(i)
-      // Gentle concave cinema curve toward the audience (+Z)
-      const curveZ = (vx * vx) * 0.012
+      const curveZ = vx * vx * 0.011
       posAttr.setZ(i, curveZ)
     }
     screenGeo.computeVertexNormals()
 
     const screenMat = new THREE.MeshBasicMaterial({ map: screenTexture })
     const screenMesh = new THREE.Mesh(screenGeo, screenMat)
-    screenMesh.position.set(0, 4.35, -11.4)
+    screenMesh.position.set(0, screenY, screenZ)
     scene.add(screenMesh)
+
+    // 4 world-space corners of the 3D cinema screen so we can project the live YouTube trailer directly onto it
+    const screenTopLeft = new THREE.Vector3(-screenW / 2, screenY + screenH / 2, screenZ + 0.35)
+    const screenTopRight = new THREE.Vector3(screenW / 2, screenY + screenH / 2, screenZ + 0.35)
+    const screenBottomLeft = new THREE.Vector3(-screenW / 2, screenY - screenH / 2, screenZ + 0.35)
+    const screenBottomRight = new THREE.Vector3(screenW / 2, screenY - screenH / 2, screenZ + 0.35)
 
     // Screen matte black surround frame
     const topMask = new THREE.Mesh(
-      new THREE.BoxGeometry(17.4, 0.3, 0.3),
+      new THREE.BoxGeometry(16.6, 0.28, 0.3),
       new THREE.MeshStandardMaterial({ color: 0x050608 }),
     )
-    topMask.position.set(0, 8.05, -11.2)
+    topMask.position.set(0, screenY + screenH / 2 + 0.14, screenZ + 0.2)
     scene.add(topMask)
 
     // Build curved tiered seating & plush rounded 3D seats
@@ -379,10 +425,7 @@ export function Cinema3DSeatPreview({
     const posMap = new Map<number, { pos: THREE.Vector3; angle: number }>()
 
     const seatW = 0.58
-    const seatGap = 0.92
-    const rowGap = 1.28
-    const stepRise = 0.34
-    const firstRowZ = -5.2
+    const seatGap = 0.9
     const arcRadiusBase = 24
     const centerCol = (Math.max(1, maxColumn) + 1) / 2
 
@@ -404,7 +447,6 @@ export function Cinema3DSeatPreview({
       riser.position.set(0, (y - 0.18) / 2, z)
       scene.add(riser)
 
-      // Warm amber step edge lights along aisles
       const stepGlow = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.04, 0.08), aisleLightMat)
       stepGlow.position.set(-((maxColumn * seatGap) / 2 + 0.85), y + 0.03, z - 0.5)
       scene.add(stepGlow)
@@ -417,7 +459,6 @@ export function Cinema3DSeatPreview({
       const rIdx = Math.max(0, rowsOrder.indexOf(seat.row))
       const colOffset = (seat.column - centerCol) * seatGap
       const rowZ = firstRowZ + rIdx * rowGap
-      // Subtle cinema arc curvature per seat
       const arcBend = (colOffset * colOffset) / (2 * (arcRadiusBase + rIdx))
       const x = colOffset
       const y = rIdx * stepRise
@@ -555,6 +596,7 @@ export function Cinema3DSeatPreview({
 
     let rafId = 0
     const clock = new THREE.Clock()
+    const projVecs = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]
 
     const renderLoop = () => {
       rafId = window.requestAnimationFrame(renderLoop)
@@ -571,7 +613,7 @@ export function Cinema3DSeatPreview({
       if (keys.has('a') || keys.has('arrowleft')) moveCameraBy(0, -speed)
       if (keys.has('d') || keys.has('arrowright')) moveCameraBy(0, speed)
 
-      // Screen canvas texture (un-mirrored!)
+      // Screen canvas texture
       if (screenCtx) {
         screenCtx.fillStyle = '#070911'
         screenCtx.fillRect(0, 0, screenCanvas.width, screenCanvas.height)
@@ -624,8 +666,8 @@ export function Cinema3DSeatPreview({
       }
 
       // House lights
-      const targetAmbient = playing || dim ? 0.5 : 0.95
-      const targetWarm = playing || dim ? 0.55 : 1.45
+      const targetAmbient = playing || dim ? 0.48 : 0.95
+      const targetWarm = playing || dim ? 0.5 : 1.45
       ambientLight.intensity += (targetAmbient - ambientLight.intensity) * Math.min(1, dt * 4)
       warmHouseLight.intensity += (targetWarm - warmHouseLight.intensity) * Math.min(1, dt * 4)
 
@@ -644,7 +686,7 @@ export function Cinema3DSeatPreview({
         renderer.domElement.style.cursor = isDragging ? 'grabbing' : 'grab'
       }
 
-      // Seat materials & cushion fold animation (folded up when empty, unfolded when selected/taken)
+      // Seat materials & cushion fold animation
       for (const rec of seatRecords) {
         const isSel = sel.has(rec.seat.seatId)
         const isAvail = rec.seat.effectiveStatus === 'AVAILABLE'
@@ -692,6 +734,37 @@ export function Cinema3DSeatPreview({
       currentLookAt.lerp(rotatedLook, Math.min(1, dt * 7))
       camera.position.copy(currentCamPos)
       camera.lookAt(currentLookAt)
+      camera.updateMatrixWorld()
+
+      // Project the 3D cinema screen corners onto 2D viewport coordinates so the YouTube trailer sits INSIDE the 3D cinema screen!
+      const overlayEl = screenOverlayRef.current
+      if (overlayEl && playing) {
+        const cw = container.clientWidth
+        const ch = container.clientHeight
+        projVecs[0].copy(screenTopLeft).project(camera)
+        projVecs[1].copy(screenTopRight).project(camera)
+        projVecs[2].copy(screenBottomLeft).project(camera)
+        projVecs[3].copy(screenBottomRight).project(camera)
+
+        const xs = projVecs.map((v) => ((v.x + 1) / 2) * cw)
+        const ys = projVecs.map((v) => ((-v.y + 1) / 2) * ch)
+        const minX = Math.max(0, Math.min(...xs))
+        const maxX = Math.min(cw, Math.max(...xs))
+        const minY = Math.max(0, Math.min(...ys))
+        const maxY = Math.min(ch, Math.max(...ys))
+        const boxW = Math.max(0, maxX - minX)
+        const boxH = Math.max(0, maxY - minY)
+
+        if (boxW > 20 && boxH > 20 && projVecs[0].z < 1) {
+          overlayEl.style.display = 'block'
+          overlayEl.style.left = `${minX}px`
+          overlayEl.style.top = `${minY}px`
+          overlayEl.style.width = `${boxW}px`
+          overlayEl.style.height = `${boxH}px`
+        } else {
+          overlayEl.style.display = 'none'
+        }
+      }
 
       renderer.render(scene, camera)
     }
@@ -708,7 +781,7 @@ export function Cinema3DSeatPreview({
       renderer.domElement.removeEventListener('pointerleave', onPointerLeave)
       renderer.dispose()
     }
-  }, [seats, rowsOrder, maxColumn, posterUrl, backdropUrl, movieTitle, formatCode, overviewEye])
+  }, [seats, rowsOrder, maxColumn, posterUrl, backdropUrl, movieTitle, formatCode, overviewEye, lastRowZ])
 
   const activeMetrics = useMemo(() => {
     if (!activeSeat) return null
@@ -720,29 +793,34 @@ export function Cinema3DSeatPreview({
 
   return (
     <section
+      ref={sectionRef}
       aria-label="3D Cinema Seat Preview"
-      className="relative overflow-hidden rounded-2xl border border-white/15 bg-[#090b12] text-white shadow-2xl"
+      className={cn(
+        'relative flex flex-col overflow-hidden border border-white/15 bg-[#090b12] text-white shadow-2xl',
+        isFullscreen ? 'h-screen w-screen rounded-none' : 'rounded-2xl',
+      )}
     >
-      {/* 3D WebGL Canvas Mount */}
-      <div
-        ref={mountRef}
-        className="relative h-[400px] w-full sm:h-[480px] lg:h-[540px]"
-      >
-        {!webglSupported && (
-          <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-b from-[#0b0e18] to-[#04050a] p-6 text-center">
-            <AppIcon name="film" size={28} className="text-crimson" />
-            <p className="text-sm font-bold text-white">3D Cinema Screen — {movieTitle}</p>
-            <p className="max-w-md text-xs text-white/70">
-              Select seats on the interactive auditorium map below to preview your viewing angle and confirm your seats.
-            </p>
-          </div>
-        )}
-      </div>
+      {/* 3D WebGL Canvas Mount + Projected Screen Wrapper */}
+      <div className={cn('relative w-full', isFullscreen ? 'flex-1' : 'h-[420px] sm:h-[500px] lg:h-[560px]')}>
+        <div ref={mountRef} className="h-full w-full">
+          {!webglSupported && (
+            <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-b from-[#0b0e18] to-[#04050a] p-6 text-center">
+              <AppIcon name="film" size={28} className="text-crimson" />
+              <p className="text-sm font-bold text-white">3D Cinema Screen — {movieTitle}</p>
+              <p className="max-w-md text-xs text-white/70">
+                Select seats on the interactive auditorium map below to preview your viewing angle and confirm your seats.
+              </p>
+            </div>
+          )}
+        </div>
 
-      {/* Embedded YouTube Trailer Player on Theatre Screen when Play Trailer is active */}
-      {trailerPlaying && youtubeId && (
-        <div className="pointer-events-auto absolute inset-x-0 top-14 bottom-16 z-20 mx-auto flex max-w-3xl items-center justify-center px-4">
-          <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-white/20 bg-black shadow-[0_0_80px_rgba(248,68,100,0.45)]">
+        {/* Live YouTube Trailer projected directly inside the 3D cinema screen's bounds */}
+        {trailerPlaying && youtubeId && (
+          <div
+            ref={screenOverlayRef}
+            className="pointer-events-auto absolute z-10 overflow-hidden rounded-sm bg-black shadow-[0_0_50px_rgba(248,68,100,0.35)]"
+            style={{ display: 'none' }}
+          >
             <iframe
               title={`${movieTitle} Trailer`}
               src={`https://www.youtube.com/embed/${youtubeId}?autoplay=1&rel=0&modestbranding=1`}
@@ -750,97 +828,102 @@ export function Cinema3DSeatPreview({
               allowFullScreen
               className="h-full w-full border-0"
             />
+          </div>
+        )}
+
+        {/* Top HUD */}
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-wrap items-start justify-between gap-2 bg-gradient-to-b from-black/75 via-black/30 to-transparent p-4">
+          <div className="space-y-0.5">
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center gap-1 rounded-full bg-crimson/90 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+                3D Cinema Preview
+              </span>
+              <span className="text-xs font-medium text-white/80">
+                {theaterName} · {screenName}
+              </span>
+            </div>
+            <p className="text-sm font-bold text-white">
+              {isSeatedView && activeSeat
+                ? `Seated View: ${activeSeat.label} (${activeSeat.categoryName})`
+                : 'Auditorium Explore — Scroll / WASD to move, drag to look, click any seat'}
+            </p>
+          </div>
+
+          <div className="pointer-events-auto flex items-center gap-2">
+            {activeMetrics && (
+              <div className="flex items-center gap-2 rounded-xl border border-white/15 bg-black/65 px-3 py-1.5 text-[11px] backdrop-blur-md">
+                <span className="font-semibold text-amber-300">{activeMetrics.verdict}</span>
+                <span className="text-white/50">·</span>
+                <span className="text-white/85">{activeMetrics.distanceMeters.toFixed(1)}m from screen</span>
+              </div>
+            )}
+
             <button
               type="button"
-              onClick={() => setTrailerPlaying(false)}
-              className="absolute top-2.5 right-2.5 rounded-full bg-black/75 px-3 py-1 text-xs font-semibold text-white backdrop-blur-sm hover:bg-crimson"
+              onClick={() => void toggleFullscreen()}
+              aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+              title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen Theatre View'}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-black/65 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-md transition-colors hover:bg-crimson"
             >
-              Close Screen
+              <span>{isFullscreen ? '✕ Exit Fullscreen' : '⛶ Fullscreen'}</span>
             </button>
           </div>
         </div>
-      )}
 
-      {/* Top HUD */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-wrap items-start justify-between gap-2 bg-gradient-to-b from-black/75 via-black/30 to-transparent p-4">
-        <div className="space-y-0.5">
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1 rounded-full bg-crimson/90 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
-              3D Cinema Preview
+        {/* Hover Tooltip Pill */}
+        {hoveredSeat && (
+          <div className="pointer-events-none absolute top-16 left-1/2 z-20 -translate-x-1/2 rounded-full border border-white/20 bg-black/85 px-3.5 py-1 text-xs font-semibold text-white shadow-lg backdrop-blur-md">
+            {hoveredSeat.label} · {hoveredSeat.categoryName} · {formatInr(hoveredSeat.price)} ·{' '}
+            <span
+              className={
+                hoveredSeat.effectiveStatus === 'AVAILABLE' ? 'text-emerald-400' : 'text-white/50'
+              }
+            >
+              {hoveredSeat.effectiveStatus === 'AVAILABLE' ? 'Available' : 'Taken'}
             </span>
-            <span className="text-xs font-medium text-white/80">
-              {theaterName} · {screenName}
-            </span>
-          </div>
-          <p className="text-sm font-bold text-white">
-            {isSeatedView && activeSeat
-              ? `Seated View: ${activeSeat.label} (${activeSeat.categoryName})`
-              : 'Auditorium Explore — Scroll / WASD to move, drag to look, click any seat'}
-          </p>
-        </div>
-
-        {activeMetrics && (
-          <div className="flex items-center gap-2 rounded-xl border border-white/15 bg-black/65 px-3 py-1.5 text-[11px] backdrop-blur-md">
-            <span className="font-semibold text-amber-300">{activeMetrics.verdict}</span>
-            <span className="text-white/50">·</span>
-            <span className="text-white/85">{activeMetrics.distanceMeters.toFixed(1)}m from screen</span>
           </div>
         )}
-      </div>
 
-      {/* Hover Tooltip Pill */}
-      {hoveredSeat && (
-        <div className="pointer-events-none absolute top-16 left-1/2 z-20 -translate-x-1/2 rounded-full border border-white/20 bg-black/85 px-3.5 py-1 text-xs font-semibold text-white shadow-lg backdrop-blur-md">
-          {hoveredSeat.label} · {hoveredSeat.categoryName} · {formatInr(hoveredSeat.price)} ·{' '}
-          <span
-            className={
-              hoveredSeat.effectiveStatus === 'AVAILABLE' ? 'text-emerald-400' : 'text-white/50'
-            }
-          >
-            {hoveredSeat.effectiveStatus === 'AVAILABLE' ? 'Available' : 'Taken'}
-          </span>
-        </div>
-      )}
-
-      {/* Floating Explore Pad (Forward / Back / Left / Right) */}
-      <div className="pointer-events-auto absolute right-4 bottom-16 z-20 flex flex-col items-center gap-1 rounded-2xl border border-white/15 bg-black/65 p-1.5 backdrop-blur-md">
-        <button
-          type="button"
-          aria-label="Move forward toward screen"
-          onClick={() => moveCameraBy(2.0, 0)}
-          className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/10 text-xs font-bold text-white hover:bg-crimson"
-          title="Move Forward (W / ↑)"
-        >
-          ▲
-        </button>
-        <div className="flex items-center gap-1">
+        {/* Floating Explore Pad (Forward / Back / Left / Right) */}
+        <div className="pointer-events-auto absolute right-4 bottom-4 z-20 flex flex-col items-center gap-1 rounded-2xl border border-white/15 bg-black/65 p-1.5 backdrop-blur-md">
           <button
             type="button"
-            aria-label="Move left"
-            onClick={() => moveCameraBy(0, -1.8)}
+            aria-label="Move forward toward screen"
+            onClick={() => moveCameraBy(2.0, 0)}
             className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/10 text-xs font-bold text-white hover:bg-crimson"
-            title="Move Left (A / ←)"
+            title="Move Forward (W / ↑)"
           >
-            ◀
+            ▲
           </button>
-          <button
-            type="button"
-            aria-label="Move backward"
-            onClick={() => moveCameraBy(-2.0, 0)}
-            className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/10 text-xs font-bold text-white hover:bg-crimson"
-            title="Move Backward (S / ↓)"
-          >
-            ▼
-          </button>
-          <button
-            type="button"
-            aria-label="Move right"
-            onClick={() => moveCameraBy(0, 1.8)}
-            className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/10 text-xs font-bold text-white hover:bg-crimson"
-            title="Move Right (D / →)"
-          >
-            ▶
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              aria-label="Move left"
+              onClick={() => moveCameraBy(0, -1.8)}
+              className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/10 text-xs font-bold text-white hover:bg-crimson"
+              title="Move Left (A / ←)"
+            >
+              ◀
+            </button>
+            <button
+              type="button"
+              aria-label="Move backward"
+              onClick={() => moveCameraBy(-2.0, 0)}
+              className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/10 text-xs font-bold text-white hover:bg-crimson"
+              title="Move Backward (S / ↓)"
+            >
+              ▼
+            </button>
+            <button
+              type="button"
+              aria-label="Move right"
+              onClick={() => moveCameraBy(0, 1.8)}
+              className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/10 text-xs font-bold text-white hover:bg-crimson"
+              title="Move Right (D / →)"
+            >
+              ▶
+            </button>
+          </div>
         </div>
       </div>
 
