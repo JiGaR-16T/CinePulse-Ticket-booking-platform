@@ -92,15 +92,74 @@
 @keyframes cp-splash-pop {
   0% {
     opacity: 0;
-    transform: scale(0.6) rotate(-8deg);
+    transform: perspective(900px) translateY(22px) scale(0.55) rotateX(24deg) rotateZ(-8deg);
+    filter: brightness(0.6) blur(6px);
   }
-  65% {
+  58% {
     opacity: 1;
-    transform: scale(1.08) rotate(2deg);
+    transform: perspective(900px) translateY(-4px) scale(1.07) rotateX(-4deg) rotateZ(1.5deg);
+    filter: brightness(1.15) blur(0px);
   }
   100% {
     opacity: 1;
-    transform: scale(1) rotate(0deg);
+    transform: perspective(900px) translateY(0) scale(1) rotateX(0deg) rotateZ(0deg);
+    filter: brightness(1) blur(0px);
+  }
+}
+
+@keyframes cp-splash-pulse-draw {
+  0% {
+    stroke-dashoffset: 96;
+    opacity: 0.2;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+@keyframes cp-splash-ring {
+  0% {
+    opacity: 0.75;
+    transform: scale(0.72);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.85);
+  }
+}
+
+@keyframes cp-splash-orbit {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes cp-splash-beam {
+  0%, 100% {
+    opacity: 0.22;
+    transform: rotate(-18deg) translateX(-14px);
+  }
+  50% {
+    opacity: 0.45;
+    transform: rotate(-12deg) translateX(18px);
+  }
+}
+
+@keyframes cp-splash-sheen {
+  0% {
+    transform: translateX(-140%) skewX(-22deg);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translateX(220%) skewX(-22deg);
+    opacity: 0;
   }
 }
 
@@ -108,11 +167,26 @@
   0% {
     opacity: 0;
     letter-spacing: 0.28em;
-    transform: translateY(10px);
+    transform: translateY(14px);
+    filter: blur(4px);
   }
   100% {
     opacity: 1;
     letter-spacing: -0.02em;
+    transform: translateY(0);
+    filter: blur(0px);
+  }
+}
+
+@keyframes cp-splash-tagline {
+  0% {
+    opacity: 0;
+    letter-spacing: 0.45em;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    letter-spacing: 0.26em;
     transform: translateY(0);
   }
 }
@@ -127,14 +201,40 @@
 }
 
 .animate-cp-splash-pop {
-  animation: cp-splash-pop 650ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: cp-splash-pop 800ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-cp-splash-pulse-draw {
+  stroke-dasharray: 96;
+  stroke-dashoffset: 96;
+  animation: cp-splash-pulse-draw 900ms cubic-bezier(0.22, 1, 0.36, 1) 280ms forwards;
+}
+
+.animate-cp-splash-ring {
+  animation: cp-splash-ring 1700ms cubic-bezier(0.16, 1, 0.3, 1) 250ms infinite;
+}
+
+.animate-cp-splash-orbit {
+  animation: cp-splash-orbit 6s linear infinite;
+}
+
+.animate-cp-splash-beam {
+  animation: cp-splash-beam 3.6s ease-in-out infinite;
+}
+
+.animate-cp-splash-sheen {
+  animation: cp-splash-sheen 1200ms cubic-bezier(0.22, 1, 0.36, 1) 420ms forwards;
 }
 
 .animate-cp-splash-wordmark {
-  animation: cp-splash-wordmark 700ms cubic-bezier(0.22, 1, 0.36, 1) 180ms both;
+  animation: cp-splash-wordmark 750ms cubic-bezier(0.22, 1, 0.36, 1) 280ms both;
+}
+
+.animate-cp-splash-tagline {
+  animation: cp-splash-tagline 750ms cubic-bezier(0.22, 1, 0.36, 1) 460ms both;
 }
 
 .animate-cp-splash-bar {
   transform-origin: left center;
-  animation: cp-splash-bar 1150ms cubic-bezier(0.4, 0, 0.2, 1) 150ms forwards;
+  animation: cp-splash-bar 1750ms cubic-bezier(0.4, 0, 0.2, 1) 180ms forwards;
 }
