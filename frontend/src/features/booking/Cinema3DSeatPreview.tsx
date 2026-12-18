@@ -5,7 +5,6 @@ import { AppIcon } from '../../components/ui/AppIcon'
 import { cn } from '../../lib/classNames'
 import { formatInr } from '../../lib/money'
 import type { SeatLayoutItemDto } from '../../types'
-import { computeSeatGeometry } from './seatGeometry'
 
 const YOUTUBE_ID_PATTERN = /^[A-Za-z0-9_-]{11}$/
 
@@ -42,6 +41,40 @@ function computeAimAngles(from: THREE.Vector3, target: THREE.Vector3) {
   const yaw = Math.atan2(dx, -dz)
   const pitch = Math.atan2(dy, horiz)
   return { yaw, pitch }
+}
+
+function computeSeatRemark(
+  seat: SeatLayoutItemDto,
+  rowsOrder: readonly string[],
+  maxColumn: number,
+): { verdict: string; verdictTone: 'ideal' | 'caution' | 'warning'; distanceMeters: number } {
+  const totalRows = Math.max(1, rowsOrder.length)
+  const rowIdx = Math.max(0, rowsOrder.indexOf(seat.row))
+  const rowRatio = totalRows > 1 ? rowIdx / (totalRows - 1) : 0.5
+  const centerCol = (Math.max(1, maxColumn) + 1) / 2
+  const halfCols = Math.max(1, (maxColumn - 1) / 2)
+  const sideRatio = Math.abs(seat.column - centerCol) / halfCols
+  const distanceMeters = 6.0 + rowRatio * 14.0
+
+  if (rowRatio < 0.22) {
+    return { verdict: 'Too close - neck strain', verdictTone: 'warning', distanceMeters }
+  }
+  if (rowRatio < 0.48) {
+    if (sideRatio > 0.68) {
+      return { verdict: 'Side angle - picture skewed', verdictTone: 'caution', distanceMeters }
+    }
+    return { verdict: 'Slightly close - immersive', verdictTone: 'caution', distanceMeters }
+  }
+  if (rowRatio <= 0.85) {
+    if (sideRatio > 0.72) {
+      return { verdict: 'Side angle - picture skewed', verdictTone: 'caution', distanceMeters }
+    }
+    return { verdict: 'Ideal view', verdictTone: 'ideal', distanceMeters }
+  }
+  if (sideRatio > 0.78) {
+    return { verdict: 'Side angle - elevated view', verdictTone: 'caution', distanceMeters }
+  }
+  return { verdict: 'Ideal panoramic view', verdictTone: 'ideal', distanceMeters }
 }
 
 export interface Cinema3DSeatPreviewProps {
@@ -856,16 +889,7 @@ export function Cinema3DSeatPreview({
 
   const activeMetrics = useMemo(() => {
     if (!activeSeat) return null
-    const totalRows = Math.max(1, rowsOrder.length)
-    const rowIdx = Math.max(0, rowsOrder.indexOf(activeSeat.row))
-    const centerCol = (Math.max(1, maxColumn) + 1) / 2
-    // Map compact halls (e.g., 4 rows) proportionally across a 12-row auditorium scale so back/middle rows aren't all flagged "Too close"
-    const normalizedTotal = totalRows < 8 ? 12 : totalRows
-    const normalizedRowIdx =
-      totalRows < 8 && totalRows > 1
-        ? Math.round((rowIdx / (totalRows - 1)) * (normalizedTotal - 1))
-        : rowIdx
-    return computeSeatGeometry(normalizedRowIdx, normalizedTotal, activeSeat.column - centerCol)
+    return computeSeatRemark(activeSeat, rowsOrder, maxColumn)
   }, [activeSeat, rowsOrder, maxColumn])
 
   return (
