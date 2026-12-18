@@ -34,6 +34,16 @@ export function extractYouTubeVideoId(raw: string | null | undefined): string | 
   }
 }
 
+function computeAimAngles(from: THREE.Vector3, target: THREE.Vector3) {
+  const dx = target.x - from.x
+  const dy = target.y - from.y
+  const dz = target.z - from.z
+  const horiz = Math.hypot(dx, dz) || 0.001
+  const yaw = Math.atan2(dx, -dz)
+  const pitch = Math.atan2(dy, horiz)
+  return { yaw, pitch }
+}
+
 export interface Cinema3DSeatPreviewProps {
   movieTitle: string
   theaterName: string
@@ -114,60 +124,70 @@ export function Cinema3DSeatPreview({
     stateRef.current = { selectedIds, bestViewIds, trailerPlaying, houseLightsDim }
   }, [selectedIds, bestViewIds, trailerPlaying, houseLightsDim])
 
-  // Position overview camera right behind the last row so seats + screen fill the viewport clearly
   const rowCount = Math.max(1, rowsOrder.length)
   const rowGap = 1.24
   const stepRise = 0.34
   const firstRowZ = -4.2
   const lastRowZ = firstRowZ + (rowCount - 1) * rowGap
   const lastRowY = (rowCount - 1) * stepRise
+  const screenAimPoint = useMemo(() => new THREE.Vector3(0, 4.15, -11.2), [])
+  const overviewAimPoint = useMemo(() => new THREE.Vector3(0, 2.75, -10.2), [])
 
   const overviewEye = useMemo(
     () => new THREE.Vector3(0, lastRowY + 2.65, lastRowZ + 2.6),
     [lastRowY, lastRowZ],
   )
 
+  const overviewAim = useMemo(
+    () => computeAimAngles(overviewEye, overviewAimPoint),
+    [overviewEye, overviewAimPoint],
+  )
+
   const rigRef = useRef<{
     targetPos: THREE.Vector3
-    targetLook: THREE.Vector3
-    yawOffset: number
-    pitchOffset: number
+    targetYaw: number
+    targetPitch: number
+    currentYaw: number
+    currentPitch: number
     keys: Set<string>
     roomHalfW: number
     minZ: number
     maxZ: number
+    lastFlownSeatId: number | null
   }>({
     targetPos: overviewEye.clone(),
-    targetLook: new THREE.Vector3(0, 2.7, -10.2),
-    yawOffset: 0,
-    pitchOffset: 0,
+    targetYaw: overviewAim.yaw,
+    targetPitch: overviewAim.pitch,
+    currentYaw: overviewAim.yaw,
+    currentPitch: overviewAim.pitch,
     keys: new Set(),
     roomHalfW: 11,
     minZ: -8.0,
     maxZ: lastRowZ + 4.0,
+    lastFlownSeatId: null,
   })
 
   const seatPosMapRef = useRef<Map<number, { pos: THREE.Vector3; angle: number }>>(new Map())
 
   const resetToOverview = () => {
     setIsSeatedView(false)
+    rigRef.current.lastFlownSeatId = null
     rigRef.current.targetPos.copy(overviewEye)
-    rigRef.current.targetLook.set(0, 2.7, -10.2)
-    rigRef.current.yawOffset = 0
-    rigRef.current.pitchOffset = 0
+    rigRef.current.targetYaw = overviewAim.yaw
+    rigRef.current.targetPitch = overviewAim.pitch
   }
 
   const moveCameraBy = (forward: number, strafe: number) => {
     const rig = rigRef.current
     const forwardVec = new THREE.Vector3(
-      Math.sin(rig.yawOffset),
+      Math.sin(rig.currentYaw),
       0,
-      -Math.cos(rig.yawOffset),
+      -Math.cos(rig.currentYaw),
     ).normalize()
     const rightVec = new THREE.Vector3(
-      Math.cos(rig.yawOffset),
+      Math.cos(rig.currentYaw),
       0,
-      Math.sin(rig.yawOffset),
+      Math.sin(rig.currentYaw),
     ).normalize()
 
     rig.targetPos.addScaledVector(forwardVec, forward)
@@ -199,17 +219,26 @@ export function Cinema3DSeatPreview({
     return () => document.removeEventListener('fullscreenchange', onFsChange)
   }, [])
 
-  // Fly camera to activeSeat when selected/changed
+  // Smoothly fly camera to the selected seat ONLY when the selected seatId actually changes
   useEffect(() => {
-    if (!activeSeat) return
+    if (!activeSeat) {
+      if (rigRef.current.lastFlownSeatId !== null) {
+        resetToOverview()
+      }
+      return
+    }
+    if (rigRef.current.lastFlownSeatId === activeSeat.seatId) return
     const entry = seatPosMapRef.current.get(activeSeat.seatId)
     if (!entry) return
+
+    rigRef.current.lastFlownSeatId = activeSeat.seatId
     setIsSeatedView(true)
-    rigRef.current.targetPos.set(entry.pos.x, entry.pos.y + 1.18, entry.pos.z - 0.12)
-    rigRef.current.targetLook.set(0, 3.6, -11.2)
-    rigRef.current.yawOffset = 0
-    rigRef.current.pitchOffset = 0
-  }, [activeSeat])
+    const seatEye = new THREE.Vector3(entry.pos.x, entry.pos.y + 1.18, entry.pos.z - 0.14)
+    const aim = computeAimAngles(seatEye, screenAimPoint)
+    rigRef.current.targetPos.copy(seatEye)
+    rigRef.current.targetYaw = aim.yaw
+    rigRef.current.targetPitch = aim.pitch
+  }, [activeSeat, screenAimPoint])
 
   // Keyboard navigation (WASD / Arrow keys / Escape)
   useEffect(() => {
@@ -232,7 +261,7 @@ export function Cinema3DSeatPreview({
       window.removeEventListener('keydown', onKeyDown)
       window.removeEventListener('keyup', onKeyUp)
     }
-  }, [overviewEye])
+  }, [overviewEye, overviewAim])
 
   // Main Three.js scene setup
   useEffect(() => {
@@ -263,11 +292,14 @@ export function Cinema3DSeatPreview({
     const camera = new THREE.PerspectiveCamera(58, width / height, 0.1, 120)
     camera.position.copy(overviewEye)
     rigRef.current.targetPos.copy(overviewEye)
+    rigRef.current.targetYaw = overviewAim.yaw
+    rigRef.current.targetPitch = overviewAim.pitch
+    rigRef.current.currentYaw = overviewAim.yaw
+    rigRef.current.currentPitch = overviewAim.pitch
 
     const currentCamPos = camera.position.clone()
-    const currentLookAt = new THREE.Vector3(0, 2.7, -10.2)
 
-    // Lighting
+    // Warm, balanced cinema lighting
     const ambientLight = new THREE.AmbientLight(0xd6deff, 0.9)
     scene.add(ambientLight)
 
@@ -366,7 +398,7 @@ export function Cinema3DSeatPreview({
     stageMesh.position.set(0, 0.22, -10.5)
     scene.add(stageMesh)
 
-    // Curved Cinema Screen (forward-facing PlaneGeometry, never mirrored)
+    // Curved Cinema Screen
     const screenW = 16.0
     const screenH = 6.9
     const screenY = 4.35
@@ -404,13 +436,11 @@ export function Cinema3DSeatPreview({
     screenMesh.position.set(0, screenY, screenZ)
     scene.add(screenMesh)
 
-    // 4 world-space corners of the 3D cinema screen so we can project the live YouTube trailer directly onto it
     const screenTopLeft = new THREE.Vector3(-screenW / 2, screenY + screenH / 2, screenZ + 0.35)
     const screenTopRight = new THREE.Vector3(screenW / 2, screenY + screenH / 2, screenZ + 0.35)
     const screenBottomLeft = new THREE.Vector3(-screenW / 2, screenY - screenH / 2, screenZ + 0.35)
     const screenBottomRight = new THREE.Vector3(screenW / 2, screenY - screenH / 2, screenZ + 0.35)
 
-    // Screen matte black surround frame
     const topMask = new THREE.Mesh(
       new THREE.BoxGeometry(16.6, 0.28, 0.3),
       new THREE.MeshStandardMaterial({ color: 0x050608 }),
@@ -508,7 +538,7 @@ export function Cinema3DSeatPreview({
     }
     seatPosMapRef.current = posMap
 
-    // Pointer interaction (raycast + drag look + scroll dolly)
+    // Smooth, stable pointer interaction (no snap-back!)
     const raycaster = new THREE.Raycaster()
     const pointer = new THREE.Vector2(-99, -99)
     let isDragging = false
@@ -538,15 +568,16 @@ export function Cinema3DSeatPreview({
         if (Math.abs(dx) > 3 || Math.abs(dy) > 3) {
           dragMoved = true
         }
-        rigRef.current.yawOffset = THREE.MathUtils.clamp(
-          rigRef.current.yawOffset - dx * 0.0045,
-          -1.6,
-          1.6,
+        // Smooth, natural look-around sensitivity; stays stably wherever you look
+        rigRef.current.targetYaw = THREE.MathUtils.clamp(
+          rigRef.current.targetYaw - dx * 0.0028,
+          -Math.PI * 0.75,
+          Math.PI * 0.75,
         )
-        rigRef.current.pitchOffset = THREE.MathUtils.clamp(
-          rigRef.current.pitchOffset + dy * 0.0035,
-          -0.6,
-          0.6,
+        rigRef.current.targetPitch = THREE.MathUtils.clamp(
+          rigRef.current.targetPitch + dy * 0.0024,
+          -0.65,
+          0.65,
         )
         lastX = e.clientX
         lastY = e.clientY
@@ -565,7 +596,7 @@ export function Cinema3DSeatPreview({
 
     const onWheel = (e: WheelEvent) => {
       e.preventDefault()
-      const delta = -Math.sign(e.deltaY) * 1.1
+      const delta = -Math.sign(e.deltaY) * 0.9
       moveCameraBy(delta, 0)
     }
 
@@ -597,6 +628,7 @@ export function Cinema3DSeatPreview({
     let rafId = 0
     const clock = new THREE.Clock()
     const projVecs = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]
+    const lookTarget = new THREE.Vector3()
 
     const renderLoop = () => {
       rafId = window.requestAnimationFrame(renderLoop)
@@ -605,9 +637,9 @@ export function Cinema3DSeatPreview({
       const { selectedIds: sel, bestViewIds: best, trailerPlaying: playing, houseLightsDim: dim } =
         stateRef.current
 
-      // Continuous WASD / Arrow key movement
+      // Smooth continuous WASD / Arrow key movement
       const keys = rigRef.current.keys
-      const speed = 7.5 * dt
+      const speed = 6.2 * dt
       if (keys.has('w') || keys.has('arrowup')) moveCameraBy(speed, 0)
       if (keys.has('s') || keys.has('arrowdown')) moveCameraBy(-speed, 0)
       if (keys.has('a') || keys.has('arrowleft')) moveCameraBy(0, -speed)
@@ -668,8 +700,8 @@ export function Cinema3DSeatPreview({
       // House lights
       const targetAmbient = playing || dim ? 0.48 : 0.95
       const targetWarm = playing || dim ? 0.5 : 1.45
-      ambientLight.intensity += (targetAmbient - ambientLight.intensity) * Math.min(1, dt * 4)
-      warmHouseLight.intensity += (targetWarm - warmHouseLight.intensity) * Math.min(1, dt * 4)
+      ambientLight.intensity += (targetAmbient - ambientLight.intensity) * (1 - Math.exp(-dt * 4))
+      warmHouseLight.intensity += (targetWarm - warmHouseLight.intensity) * (1 - Math.exp(-dt * 4))
 
       // Raycast hover
       raycaster.setFromCamera(pointer, camera)
@@ -694,7 +726,7 @@ export function Cinema3DSeatPreview({
         const isHov = currentHovered?.seat.seatId === rec.seat.seatId
 
         const targetFold = isSel || !isAvail ? 0 : 0.85
-        rec.cushionPivot.rotation.x += (targetFold - rec.cushionPivot.rotation.x) * Math.min(1, dt * 8)
+        rec.cushionPivot.rotation.x += (targetFold - rec.cushionPivot.rotation.x) * (1 - Math.exp(-dt * 9))
 
         if (isSel) {
           rec.cushionMat.color.setHex(0xf84464)
@@ -724,19 +756,26 @@ export function Cinema3DSeatPreview({
         }
       }
 
-      // Smooth camera interpolation + look-around yaw/pitch
+      // Exponentially damped camera position & orientation (buttery smooth and 100% stable!)
       const rig = rigRef.current
-      currentCamPos.lerp(rig.targetPos, Math.min(1, dt * 5.2))
-      const rotatedLook = rig.targetLook.clone()
-      rotatedLook.x = currentCamPos.x + Math.sin(rig.yawOffset) * 14
-      rotatedLook.y = rig.targetLook.y + Math.sin(rig.pitchOffset) * 7
-      rotatedLook.z = currentCamPos.z - Math.cos(rig.yawOffset) * 14
-      currentLookAt.lerp(rotatedLook, Math.min(1, dt * 7))
+      const posFactor = 1 - Math.exp(-dt * 5.5)
+      const rotFactor = 1 - Math.exp(-dt * 9.5)
+
+      currentCamPos.lerp(rig.targetPos, posFactor)
+      rig.currentYaw += (rig.targetYaw - rig.currentYaw) * rotFactor
+      rig.currentPitch += (rig.targetPitch - rig.currentPitch) * rotFactor
+
+      const cosPitch = Math.cos(rig.currentPitch)
+      lookTarget.set(
+        currentCamPos.x + Math.sin(rig.currentYaw) * cosPitch * 14,
+        currentCamPos.y + Math.sin(rig.currentPitch) * 14,
+        currentCamPos.z - Math.cos(rig.currentYaw) * cosPitch * 14,
+      )
       camera.position.copy(currentCamPos)
-      camera.lookAt(currentLookAt)
+      camera.lookAt(lookTarget)
       camera.updateMatrixWorld()
 
-      // Project the 3D cinema screen corners onto 2D viewport coordinates so the YouTube trailer sits INSIDE the 3D cinema screen!
+      // Project the 3D cinema screen corners onto 2D viewport coordinates
       const overlayEl = screenOverlayRef.current
       if (overlayEl && playing) {
         const cw = container.clientWidth
@@ -781,7 +820,7 @@ export function Cinema3DSeatPreview({
       renderer.domElement.removeEventListener('pointerleave', onPointerLeave)
       renderer.dispose()
     }
-  }, [seats, rowsOrder, maxColumn, posterUrl, backdropUrl, movieTitle, formatCode, overviewEye, lastRowZ])
+  }, [seats, rowsOrder, maxColumn, posterUrl, backdropUrl, movieTitle, formatCode, overviewEye, overviewAim, lastRowZ])
 
   const activeMetrics = useMemo(() => {
     if (!activeSeat) return null

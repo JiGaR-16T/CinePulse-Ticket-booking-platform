@@ -111,7 +111,6 @@ export function SeatLayoutPage() {
   const [reserving, setReserving] = useState(false)
   const [siblingShows, setSiblingShows] = useState<PublicShowSummaryDto[]>([])
   const [movieDetail, setMovieDetail] = useState<MovieDetailDto | null>(null)
-  const [previewSeat, setPreviewSeat] = useState<SeatLayoutItemDto | null>(null)
   const footerRef = useRef<HTMLDivElement | null>(null)
   const [footerHeight, setFooterHeight] = useState(96)
 
@@ -650,9 +649,8 @@ export function SeatLayoutPage() {
             .filter((s) => bestRows.has(s.row) && s.column >= minCol && s.column <= maxCol)
             .map((s) => s.seatId),
         )
-        const activePreviewSeat =
-          previewSeat ??
-          (selectedSeats.length > 0 ? selectedSeats[selectedSeats.length - 1] : null)
+        const activeSelectedSeat =
+          selectedSeats.length > 0 ? selectedSeats[selectedSeats.length - 1] : null
         return (
           <div className="space-y-5">
             <Cinema3DSeatPreview
@@ -663,7 +661,7 @@ export function SeatLayoutPage() {
               seats={allSeats}
               selectedIds={selectedSet}
               bestViewIds={bestViewIds}
-              activeSeat={activePreviewSeat}
+              activeSeat={activeSelectedSeat}
               rowsOrder={rowsOrder}
               maxColumn={maxColumn}
               posterUrl={movieDetail?.posterUrl}
@@ -671,10 +669,8 @@ export function SeatLayoutPage() {
               trailerUrl={movieDetail?.trailerUrl}
               trailerWatchUrl={movieDetail?.trailerWatchUrl}
               onSelectSeat={(s) => {
-                setPreviewSeat(s)
                 handleToggleSeat(s)
               }}
-              onHoverSeat={setPreviewSeat}
               disabled={reserving}
             />
 
@@ -696,11 +692,7 @@ export function SeatLayoutPage() {
                         seats={tierSeats}
                         selectedIds={selectedSet}
                         bestViewIds={bestViewIds}
-                        onToggleSeat={(s) => {
-                          setPreviewSeat(s)
-                          handleToggleSeat(s)
-                        }}
-                        onHoverSeat={setPreviewSeat}
+                        onToggleSeat={handleToggleSeat}
                         disabled={reserving}
                       />
                     )
