@@ -100,9 +100,9 @@ export function Cinema3DSeatPreview({
   const [webglSupported, setWebglSupported] = useState(true)
   const [hoveredSeat, setHoveredSeat] = useState<SeatLayoutItemDto | null>(null)
   const [isSeatedView, setIsSeatedView] = useState(false)
-  const [trailerPlaying, setTrailerPlaying] = useState(false)
-  const [houseLightsDim, setHouseLightsDim] = useState(false)
+  const [houseLightsDim, setHouseLightsDim] = useState(true)
   const [isFullscreen, setIsFullscreen] = useState(false)
+  const trailerPlaying = true
 
   const youtubeId = useMemo(
     () => extractYouTubeVideoId(trailerWatchUrl) ?? extractYouTubeVideoId(trailerUrl),
@@ -874,19 +874,20 @@ export function Cinema3DSeatPreview({
           )}
         </div>
 
-        {/* Live YouTube Trailer projected directly inside the 3D cinema screen's bounds */}
-        {trailerPlaying && youtubeId && (
+        {/* Plain non-interactive movie trailer projected directly inside the 3D cinema screen */}
+        {youtubeId && (
           <div
             ref={screenOverlayRef}
-            className="pointer-events-auto absolute z-10 overflow-hidden rounded-sm bg-black shadow-[0_0_50px_rgba(248,68,100,0.35)]"
+            aria-hidden="true"
+            className="pointer-events-none absolute z-10 overflow-hidden rounded-sm bg-black select-none shadow-[0_0_50px_rgba(248,68,100,0.35)]"
             style={{ display: 'none' }}
           >
             <iframe
               title={`${movieTitle} Trailer`}
-              src={`https://www.youtube.com/embed/${youtubeId}?autoplay=1&rel=0&modestbranding=1`}
-              allow="autoplay; encrypted-media; picture-in-picture"
-              allowFullScreen
-              className="h-full w-full border-0"
+              src={`https://www.youtube.com/embed/${youtubeId}?autoplay=1&mute=1&controls=0&disablekb=1&fs=0&iv_load_policy=3&modestbranding=1&rel=0&loop=1&playlist=${youtubeId}&playsinline=1`}
+              allow="autoplay; encrypted-media"
+              tabIndex={-1}
+              className="pointer-events-none h-full w-full border-0"
             />
           </div>
         )}
@@ -1003,22 +1004,8 @@ export function Cinema3DSeatPreview({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => setTrailerPlaying((p) => !p)}
-            className={cn(
-              'inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors',
-              trailerPlaying
-                ? 'bg-crimson text-white'
-                : 'bg-white/10 text-white hover:bg-white/20',
-            )}
-          >
-            <AppIcon name={trailerPlaying ? 'x' : 'play'} size={13} />
-            <span>{trailerPlaying ? 'Stop Trailer' : 'Play Trailer on Screen'}</span>
-          </button>
-
-          <button
-            type="button"
             onClick={resetToOverview}
-            className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/15"
+            className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-white/15"
           >
             <span>↑ {isSeatedView ? 'Stand Up (Overview)' : 'Reset Overview'}</span>
           </button>
