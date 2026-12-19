@@ -309,10 +309,9 @@ const featuredMovies = useMemo(() => {
                 </div>
 
                 <div className="flex flex-col items-start gap-4 self-start md:items-end md:self-end">
-                  <Link
-                    to={`/movies/${activeFeatured.id}`}
-                    aria-label={`View ${activeFeatured.title} details`}
-                    className="hidden w-40 shrink-0 transition-transform duration-300 hover:scale-[1.03] md:block lg:w-48"
+                  <div
+                    onClick={() => navigate(`/movies/${activeFeatured.id}`)}
+                    className="hidden w-40 shrink-0 cursor-pointer transition-transform duration-300 hover:scale-[1.03] md:block lg:w-48"
                   >
                     <PosterImage
                       src={activeFeatured.posterUrl}
@@ -322,7 +321,7 @@ const featuredMovies = useMemo(() => {
                       isDemo={activeFeatured.metadataSource === 'DEMO'}
                       className="rounded-2xl shadow-[0_24px_60px_rgba(0,0,0,0.75)] ring-1 ring-white/20"
                     />
-                  </Link>
+                  </div>
 
                   {featuredMovies.length > 1 && (
                     <div className="flex items-center gap-2">
