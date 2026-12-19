@@ -499,15 +499,15 @@ export function Cinema3DSeatPreview({
     stageMesh.position.set(0, 0.22, -10.5)
     scene.add(stageMesh)
 
-    // Curved Cinema Screen
-    const screenW = 16.0
-    const screenH = 6.9
-    const screenY = 4.35
+    // Curved/framed Cinema Screen (16:9 widescreen when trailer plays so there is zero poster bleed or pillarboxing)
+    const screenW = 14.8
+    const screenH = 8.32
+    const screenY = 4.75
     const screenZ = -11.2
 
     const screenCanvas = document.createElement('canvas')
     screenCanvas.width = 1280
-    screenCanvas.height = 552
+    screenCanvas.height = 720
     const screenCtx = screenCanvas.getContext('2d')
     const screenTexture = new THREE.CanvasTexture(screenCanvas)
     screenTexture.colorSpace = THREE.SRGBColorSpace
@@ -543,7 +543,7 @@ export function Cinema3DSeatPreview({
     if (youtubeId && cssContainer) {
       const wrapper = document.createElement('div')
       wrapper.style.width = '1280px'
-      wrapper.style.height = '552px'
+      wrapper.style.height = '720px'
       wrapper.style.background = '#000'
       wrapper.style.pointerEvents = 'none'
       wrapper.style.overflow = 'hidden'
@@ -562,17 +562,18 @@ export function Cinema3DSeatPreview({
       cssWrapperEl = wrapper
 
       cssScreenObj = new CSS3DObject(wrapper)
-      cssScreenObj.position.set(0, screenY, screenZ + 0.08)
+      // Place slightly in front of the screen curve so the curved mesh never pokes through the edges
+      cssScreenObj.position.set(0, screenY, screenZ + 0.65)
       const scale = screenW / 1280
       cssScreenObj.scale.set(scale, scale, scale)
       cssScene.add(cssScreenObj)
     }
 
     const topMask = new THREE.Mesh(
-      new THREE.BoxGeometry(16.6, 0.28, 0.3),
+      new THREE.BoxGeometry(15.6, 0.28, 0.35),
       new THREE.MeshStandardMaterial({ color: 0x050608 }),
     )
-    topMask.position.set(0, screenY + screenH / 2 + 0.14, screenZ + 0.2)
+    topMask.position.set(0, screenY + screenH / 2 + 0.14, screenZ + 0.4)
     scene.add(topMask)
 
     // Build curved tiered seating & plush rounded 3D seats
@@ -777,54 +778,61 @@ export function Cinema3DSeatPreview({
       if (keys.has('a') || keys.has('arrowleft')) moveCameraBy(0, -speed)
       if (keys.has('d') || keys.has('arrowright')) moveCameraBy(0, speed)
 
-      // Screen canvas texture
+      // Screen canvas texture: matte black backing when YouTube trailer is active so no poster bleeds behind it
       if (screenCtx) {
-        screenCtx.fillStyle = '#070911'
-        screenCtx.fillRect(0, 0, screenCanvas.width, screenCanvas.height)
-
-        if (loadedBgImg) {
-          const zoom = playing ? 1.06 + Math.sin(elapsed * 0.45) * 0.05 : 1.02
-          const sw = screenCanvas.width * zoom
-          const sh = screenCanvas.height * zoom
-          const sx = (screenCanvas.width - sw) / 2
-          const sy = (screenCanvas.height - sh) / 2
-          screenCtx.globalAlpha = playing ? 0.94 : 0.85
-          screenCtx.drawImage(loadedBgImg, sx, sy, sw, sh)
-          screenCtx.globalAlpha = 1
-        }
-
-        const grad = screenCtx.createLinearGradient(0, 0, 0, screenCanvas.height)
-        grad.addColorStop(0, 'rgba(6,8,16,0.2)')
-        grad.addColorStop(1, 'rgba(6,8,16,0.82)')
-        screenCtx.fillStyle = grad
-        screenCtx.fillRect(0, 0, screenCanvas.width, screenCanvas.height)
-
-        screenCtx.textAlign = 'center'
-        screenCtx.fillStyle = '#ff4d6d'
-        screenCtx.font = 'bold 22px Inter, system-ui, sans-serif'
-        screenCtx.fillText(
-          playing ? 'NOW PLAYING TRAILER PREVIEW' : `${initFormatCode} · CINEMA SCREEN`,
-          screenCanvas.width / 2,
-          screenCanvas.height * 0.44,
-        )
-        screenCtx.fillStyle = '#ffffff'
-        screenCtx.font = '900 58px Inter, system-ui, sans-serif'
-        screenCtx.fillText(initMovieTitle.toUpperCase(), screenCanvas.width / 2, screenCanvas.height * 0.57)
-
-        if (playing) {
-          const pulseAlpha = 0.6 + Math.sin(elapsed * 4) * 0.25
-          screenBounceLight.intensity = 6.5 + Math.sin(elapsed * 3.5) * 2.0
-          screenBounceLight.color.setHSL((elapsed * 0.08) % 1, 0.72, 0.62)
-          screenCtx.fillStyle = `rgba(255,255,255,${pulseAlpha})`
-          screenCtx.font = '600 20px Inter, system-ui, sans-serif'
-          screenCtx.fillText(
-            'Watching trailer from your selected seat',
-            screenCanvas.width / 2,
-            screenCanvas.height * 0.68,
-          )
+        if (youtubeId) {
+          screenCtx.fillStyle = '#050608'
+          screenCtx.fillRect(0, 0, screenCanvas.width, screenCanvas.height)
+          screenBounceLight.intensity = 5.0 + Math.sin(elapsed * 2.5) * 1.2
+          screenBounceLight.color.setHSL((elapsed * 0.05) % 1, 0.55, 0.58)
         } else {
-          screenBounceLight.intensity = dim ? 4.0 : 5.5
-          screenBounceLight.color.setHex(0xffe0c2)
+          screenCtx.fillStyle = '#070911'
+          screenCtx.fillRect(0, 0, screenCanvas.width, screenCanvas.height)
+
+          if (loadedBgImg) {
+            const zoom = playing ? 1.06 + Math.sin(elapsed * 0.45) * 0.05 : 1.02
+            const sw = screenCanvas.width * zoom
+            const sh = screenCanvas.height * zoom
+            const sx = (screenCanvas.width - sw) / 2
+            const sy = (screenCanvas.height - sh) / 2
+            screenCtx.globalAlpha = playing ? 0.94 : 0.85
+            screenCtx.drawImage(loadedBgImg, sx, sy, sw, sh)
+            screenCtx.globalAlpha = 1
+          }
+
+          const grad = screenCtx.createLinearGradient(0, 0, 0, screenCanvas.height)
+          grad.addColorStop(0, 'rgba(6,8,16,0.2)')
+          grad.addColorStop(1, 'rgba(6,8,16,0.82)')
+          screenCtx.fillStyle = grad
+          screenCtx.fillRect(0, 0, screenCanvas.width, screenCanvas.height)
+
+          screenCtx.textAlign = 'center'
+          screenCtx.fillStyle = '#ff4d6d'
+          screenCtx.font = 'bold 22px Inter, system-ui, sans-serif'
+          screenCtx.fillText(
+            playing ? 'NOW PLAYING TRAILER PREVIEW' : `${initFormatCode} · CINEMA SCREEN`,
+            screenCanvas.width / 2,
+            screenCanvas.height * 0.44,
+          )
+          screenCtx.fillStyle = '#ffffff'
+          screenCtx.font = '900 58px Inter, system-ui, sans-serif'
+          screenCtx.fillText(initMovieTitle.toUpperCase(), screenCanvas.width / 2, screenCanvas.height * 0.57)
+
+          if (playing) {
+            const pulseAlpha = 0.6 + Math.sin(elapsed * 4) * 0.25
+            screenBounceLight.intensity = 6.5 + Math.sin(elapsed * 3.5) * 2.0
+            screenBounceLight.color.setHSL((elapsed * 0.08) % 1, 0.72, 0.62)
+            screenCtx.fillStyle = `rgba(255,255,255,${pulseAlpha})`
+            screenCtx.font = '600 20px Inter, system-ui, sans-serif'
+            screenCtx.fillText(
+              'Watching trailer from your selected seat',
+              screenCanvas.width / 2,
+              screenCanvas.height * 0.68,
+            )
+          } else {
+            screenBounceLight.intensity = dim ? 4.0 : 5.5
+            screenBounceLight.color.setHex(0xffe0c2)
+          }
         }
         screenTexture.needsUpdate = true
       }
