@@ -133,8 +133,24 @@ export function HomePage() {
     { enabled: Boolean(selectedCity) },
   )
 
-  const featuredMovies = useMemo(() => {
+const PREFERRED_HERO_TITLES = [
+  'street fighter',
+  "harry potter and the sorcerer's stone",
+  'prahaar: the untold story of ujjwal nikam',
+  'mirzapur',
+  'aashiqui 2',
+  'spider-man: brand new day',
+  'ramayana',
+]
+
+const featuredMovies = useMemo(() => {
     const all = data?.nowShowing.content ?? []
+    const preferred = PREFERRED_HERO_TITLES
+      .map((title) => all.find((m) => m.title.trim().toLowerCase() === title))
+      .filter((m): m is MovieCardDto => Boolean(m))
+    if (preferred.length > 0) {
+      return preferred
+    }
     const sharp = all.filter(hasSharpHeroBackdrop)
     return (sharp.length > 0 ? sharp : all).slice(0, 7)
   }, [data?.nowShowing.content])
