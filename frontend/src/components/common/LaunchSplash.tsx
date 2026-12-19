@@ -32,8 +32,8 @@ export function LaunchSplash() {
       // Ignore storage quota errors
     }
 
-    const skipTimer = window.setTimeout(() => setShowSkip(true), 900)
-    const zoomTimer = window.setTimeout(() => setIsZooming(true), 2750)
+    const skipTimer = window.setTimeout(() => setShowSkip(true), 800)
+    const zoomTimer = window.setTimeout(() => setIsZooming(true), 1750)
     const completeTimer = window.setTimeout(() => setVisible(false), 3400)
 
     return () => {
@@ -69,7 +69,7 @@ export function LaunchSplash() {
           overflow: hidden;
           perspective: 1200px;
           opacity: 1;
-          transition: opacity 0.55s cubic-bezier(0.4, 0, 0.2, 1);
+          transition: opacity 0.7s cubic-bezier(0.4, 0, 0.2, 1) 0.95s;
           will-change: opacity;
         }
 
@@ -85,7 +85,7 @@ export function LaunchSplash() {
           pointer-events: none;
         }
 
-        /* Outer zoom wrapper uses pure CSS transition so exit never snaps or hitches */
+        /* Outer zoom wrapper: 1.65s smooth approach towards the viewer before dissolving */
         .cp-logo-zoom-wrap {
           position: relative;
           display: flex;
@@ -95,17 +95,17 @@ export function LaunchSplash() {
           transform: translate3d(0, 0, 0) scale(1);
           opacity: 1;
           filter: blur(0px);
-          transition: transform 0.65s cubic-bezier(0.65, 0, 0.85, 1),
-                      opacity 0.5s cubic-bezier(0.4, 0, 1, 1),
-                      filter 0.55s ease-in;
+          transition: transform 1.65s cubic-bezier(0.45, 0, 0.82, 0.92),
+                      opacity 0.65s ease-in 0.95s,
+                      filter 1.15s ease-in 0.45s;
           will-change: transform, opacity, filter;
           backface-visibility: hidden;
         }
 
         .cp-splash-container.exiting .cp-logo-zoom-wrap {
-          transform: translate3d(0, 0, 260px) scale(3.2);
+          transform: translate3d(0, 0, 420px) scale(4.8);
           opacity: 0;
-          filter: blur(4px);
+          filter: blur(5px);
         }
 
         /* Inner intro animation: pure transform + opacity for crisp, 60fps entry */
