@@ -22,6 +22,7 @@ import { TrailerButton } from '../../features/discovery/TrailerButton'
 import { useAsync } from '../../hooks/useAsync'
 import { cn } from '../../lib/classNames'
 import { formatDuration } from '../../lib/format'
+import { isLowResPoster, sortMoviesByPosterQuality } from '../../lib/posterQuality'
 import { useReleaseReminders, useWatchlist } from '../../lib/watchlist'
 import type { BookingSummaryDto, MovieCardDto, PageResponse } from '../../types'
 
@@ -30,26 +31,10 @@ interface HomeDiscoveryData {
   comingSoon: PageResponse<MovieCardDto>
 }
 
-const LOW_RES_HERO_POSTERS = new Set([
-  '/posters/animal.jpg',
-  '/posters/bhoot-bangla.jpg',
-  '/posters/spiderman-brand-new-day.jpg',
-  '/posters/rrr.jpg',
-  '/posters/drishyam-the-conclusion.jpg',
-  '/posters/drishyam-2.jpg',
-  '/posters/cocktail-2.jpg',
-  '/posters/vision-quest.jpg',
-  '/posters/thunderbolts.jpg',
-  '/posters/krrish-3.jpg',
-  '/posters/ra-one.jpg',
-  '/posters/rockstar.jpg',
-  '/posters/shershaah.jpg',
-])
-
 function hasSharpHeroBackdrop(movie: MovieCardDto): boolean {
   const imageUrl = movie.backdropUrl || movie.posterUrl
   if (!imageUrl) return false
-  return !LOW_RES_HERO_POSTERS.has(imageUrl)
+  return !isLowResPoster(imageUrl)
 }
 
 function getReleaseCountdownLabel(releaseDate: string): string {
@@ -143,7 +128,16 @@ const PREFERRED_HERO_TITLES = [
   'ramayana',
 ]
 
-const featuredMovies = useMemo(() => {
+  const sortedNowShowing = useMemo(
+    () => sortMoviesByPosterQuality(data?.nowShowing.content ?? []),
+    [data?.nowShowing.content],
+  )
+  const sortedComingSoon = useMemo(
+    () => sortMoviesByPosterQuality(data?.comingSoon.content ?? []),
+    [data?.comingSoon.content],
+  )
+
+  const featuredMovies = useMemo(() => {
     const all = data?.nowShowing.content ?? []
     const preferred = PREFERRED_HERO_TITLES
       .map((title) => all.find((m) => m.title.trim().toLowerCase() === title))
@@ -155,15 +149,15 @@ const featuredMovies = useMemo(() => {
     return (sharp.length > 0 ? sharp : all).slice(0, 7)
   }, [data?.nowShowing.content])
   const trendingMovies = useMemo(
-    () => (data?.nowShowing.content ?? []).slice(0, 6),
-    [data?.nowShowing.content],
+    () => sortedNowShowing.slice(0, 6),
+    [sortedNowShowing],
   )
   const editorialPicks = useMemo(
     () =>
-      [...(data?.nowShowing.content ?? [])]
+      [...sortedNowShowing]
         .sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0))
         .slice(0, 4),
-    [data?.nowShowing.content],
+    [sortedNowShowing],
   )
 
   useEffect(() => {
@@ -536,7 +530,7 @@ const featuredMovies = useMemo(() => {
           />
         ) : data ? (
           <MovieGrid
-            movies={data.nowShowing.content}
+            movies={sortedNowShowing}
             cityName={selectedCity.name}
             columns="home"
           />
@@ -556,7 +550,7 @@ const featuredMovies = useMemo(() => {
             </Link>
           </div>
           <div className="no-scrollbar flex gap-4 overflow-x-auto pb-2">
-            {data.comingSoon.content.map((movie) => {
+            {sortedComingSoon.map((movie) => {
               const reminded = isReminded(movie.id)
               return (
                 <div key={movie.id} className="flex w-44 shrink-0 flex-col gap-2 sm:w-48">
