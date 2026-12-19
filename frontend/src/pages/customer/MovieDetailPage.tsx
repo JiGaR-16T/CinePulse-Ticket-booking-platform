@@ -271,35 +271,33 @@ export function MovieDetailPage() {
       <section
         aria-label="Movie overview"
         style={isAmbientGlowEnabled() ? ambientStyle : undefined}
-        className="relative overflow-hidden rounded-3xl border border-white/10 bg-[#08080c] text-text-inverse shadow-[0_22px_50px_-14px_var(--ambient-glow,rgba(190,18,60,0.32))] transition-shadow duration-500"
+        className="relative left-1/2 -mt-6 w-screen -translate-x-1/2"
       >
-        {(movie.backdropUrl || movie.posterUrl) && (
-          <img
-            src={movie.backdropUrl || movie.posterUrl || undefined}
-            alt=""
-            aria-hidden="true"
-            className={cn(
-              'pointer-events-none absolute inset-0 h-full w-full object-cover object-[center_20%] opacity-60',
-              !movie.backdropUrl && 'scale-110 blur-xl opacity-45',
-            )}
-          />
-        )}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgba(8,8,12,0.96)_0%,rgba(8,8,12,0.8)_45%,rgba(8,8,12,0.3)_100%),linear-gradient(0deg,rgba(8,8,12,0.92)_0%,transparent_55%)]"
-        />
-
-        <div className="relative z-10 flex flex-col gap-6 p-6 md:flex-row md:p-8">
-          <div className="mx-auto w-44 shrink-0 md:mx-0 md:w-52">
-            <PosterImage
-              src={movie.posterUrl}
-              title={movie.title}
-              alt={`${movie.title} poster`}
-              aspect="poster"
-              isDemo={movie.metadataSource === 'DEMO'}
-              className="rounded-2xl shadow-2xl ring-1 ring-white/15"
+        <div className="relative flex min-h-[76vh] flex-col justify-end overflow-hidden bg-[#08080c] text-white sm:min-h-[82vh]">
+          {(movie.backdropUrl || movie.posterUrl) && (
+            <img
+              src={movie.backdropUrl || movie.posterUrl || undefined}
+              alt=""
+              aria-hidden="true"
+              className={cn(
+                'pointer-events-none absolute inset-0 h-full w-full object-cover object-[center_18%] animate-cp-kenburns transition-opacity duration-700',
+                !movie.backdropUrl && 'scale-110 blur-xl opacity-55',
+              )}
             />
-          </div>
+          )}
+          <div aria-hidden="true" className="cp-hero-vignette pointer-events-none absolute inset-0" />
+
+          <div className="relative z-10 mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 pb-10 pt-28 sm:px-6 md:flex-row md:items-end lg:px-8">
+            <div className="mx-auto w-44 shrink-0 md:mx-0 md:w-52">
+              <PosterImage
+                src={movie.posterUrl}
+                title={movie.title}
+                alt={`${movie.title} poster`}
+                aspect="poster"
+                isDemo={movie.metadataSource === 'DEMO'}
+                className="rounded-2xl shadow-2xl ring-1 ring-white/15"
+              />
+            </div>
 
           <div className="flex flex-1 flex-col justify-between gap-4">
             <div className="space-y-3">
@@ -391,6 +389,7 @@ export function MovieDetailPage() {
               </Button>
             </div>
           </div>
+        </div>
         </div>
       </section>
 
