@@ -248,9 +248,6 @@ export function CustomerLayout() {
                 <NavLink to="/movies" className={desktopNavLinkClass}>
                   Movies
                 </NavLink>
-                <NavLink to="/movies?status=COMING_SOON" className={desktopNavLinkClass}>
-                  Coming Soon
-                </NavLink>
                 <NavLink to="/cinemas" className={desktopNavLinkClass}>
                   Cinemas
                 </NavLink>
