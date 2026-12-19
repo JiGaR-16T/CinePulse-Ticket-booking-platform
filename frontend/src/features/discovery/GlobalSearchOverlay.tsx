@@ -48,7 +48,7 @@ export function GlobalSearchOverlay({ open, onClose }: GlobalSearchOverlayProps)
   const [activeIndex, setActiveIndex] = useState(-1)
   const [recentSearches, setRecentSearches] = useState<string[]>(() => loadRecentSearches())
 
-  const canSearch = debouncedQuery.length >= 2
+  const canSearch = debouncedQuery.length >= 1
 
   useEffect(() => {
     if (!open || !selectedCity) return
@@ -80,14 +80,14 @@ export function GlobalSearchOverlay({ open, onClose }: GlobalSearchOverlayProps)
         if (!active || controller.signal.aborted) return
         setLoading(true)
         setHasError(false)
-        const [moviePage, theaterList] = await Promise.all([
+        const [movieRes, theaterRes] = await Promise.allSettled([
           filterMovies(
             {
               cityId: selectedCity?.id,
               status: 'ALL',
               title: debouncedQuery,
               page: 0,
-              size: 5,
+              size: 6,
             },
             controller.signal,
           ),
@@ -96,8 +96,11 @@ export function GlobalSearchOverlay({ open, onClose }: GlobalSearchOverlayProps)
             : Promise.resolve([] as TheaterSummaryDto[]),
         ])
         if (active && !controller.signal.aborted) {
-          setMovies(moviePage.content)
-          setTheaters(theaterList.slice(0, 5))
+          const moviesOk = movieRes.status === 'fulfilled'
+          const theatersOk = theaterRes.status === 'fulfilled'
+          setHasError(!moviesOk && !theatersOk)
+          setMovies(moviesOk ? movieRes.value.content : [])
+          setTheaters(theatersOk ? theaterRes.value.slice(0, 5) : [])
           setActiveIndex(-1)
           setLoading(false)
         }
@@ -186,7 +189,7 @@ export function GlobalSearchOverlay({ open, onClose }: GlobalSearchOverlayProps)
 
   const trimmedLen = query.trim().length
   const liveStatusText = !canSearch
-    ? 'Type at least 2 characters to search movies and cinemas.'
+    ? 'Type to search movies and cinemas.'
     : loading
       ? 'Searching movies and cinemas…'
       : hasError
@@ -200,13 +203,13 @@ export function GlobalSearchOverlay({ open, onClose }: GlobalSearchOverlayProps)
       <div className="space-y-4">
         <div className="relative flex items-center gap-2">
           <input
-            type="search"
+            type="text"
             autoFocus
             maxLength={100}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Search movies, cinemas… (min 2 characters)"
+            placeholder="Search movies, cinemas…"
             aria-label="Search movies and cinemas"
             aria-activedescendant={
               activeIndex >= 0 && suggestions[activeIndex]
