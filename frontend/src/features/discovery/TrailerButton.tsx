@@ -1,5 +1,7 @@
+import { useState } from 'react'
 import { AppIcon } from '../../components/ui/AppIcon'
 import { cn } from '../../lib/classNames'
+import { TrailerModal } from './TrailerModal'
 
 const YOUTUBE_ID_PATTERN = /^[A-Za-z0-9_-]{11}$/
 
@@ -46,14 +48,14 @@ export interface TrailerButtonProps {
   size?: 'sm' | 'md'
   variant?: 'secondary' | 'ghost'
   className?: string
-  onClick?: (e: React.MouseEvent<HTMLAnchorElement>) => void
+  onClick?: (e: React.MouseEvent<HTMLElement>) => void
 }
 
 /**
- * Shared TrailerButton (Prompt #28 D4):
- * - Opens validated YouTube watch URL ("Watch Trailer") in a new tab / system browser
- * - Falls back cleanly to a YouTube search URL ("Search Trailer on YouTube") when no valid ID exists
- * - Never fires an API request that could fail with a server connection error.
+ * Shared TrailerButton:
+ * - When a validated YouTube trailer URL exists, opens the in-app TrailerModal
+ *   so the trailer plays directly inside CinePulse instead of leaving the app.
+ * - Falls back cleanly to a YouTube search URL ("Search Trailer on YouTube") when no valid ID exists.
  */
 export function TrailerButton({
   movieTitle,
@@ -65,31 +67,56 @@ export function TrailerButton({
   className,
   onClick,
 }: TrailerButtonProps) {
+  const [modalOpen, setModalOpen] = useState(false)
   const normalizedWatch =
     trailerWatchUrl && extractNormalizedYouTubeWatchUrl(trailerWatchUrl)
       ? trailerWatchUrl
       : extractNormalizedYouTubeWatchUrl(trailerUrl)
   const fallbackSearch = trailerSearchUrl || buildYouTubeSearchUrl(movieTitle)
-  const href = normalizedWatch ?? fallbackSearch
-  const label = normalizedWatch ? 'Watch Trailer' : 'Search Trailer on YouTube'
+
+  const sharedClass = cn(
+    'inline-flex items-center justify-center gap-1.5 rounded-xl font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crimson',
+    size === 'sm' ? 'h-8 px-3 text-xs' : 'h-10 px-4 text-sm',
+    variant === 'secondary'
+      ? 'border border-border bg-surface text-text-primary hover:bg-surface-subtle'
+      : 'text-text-secondary hover:bg-surface-subtle hover:text-text-primary',
+    className,
+  )
+
+  if (normalizedWatch) {
+    return (
+      <>
+        <button
+          type="button"
+          onClick={(e) => {
+            onClick?.(e)
+            setModalOpen(true)
+          }}
+          className={sharedClass}
+        >
+          <AppIcon name="play" size={size === 'sm' ? 13 : 15} />
+          <span>Watch Trailer</span>
+        </button>
+        <TrailerModal
+          open={modalOpen}
+          onClose={() => setModalOpen(false)}
+          movieTitle={movieTitle}
+          trailerUrl={normalizedWatch}
+        />
+      </>
+    )
+  }
 
   return (
     <a
-      href={href}
+      href={fallbackSearch}
       target="_blank"
       rel="noopener noreferrer"
       onClick={onClick}
-      className={cn(
-        'inline-flex items-center justify-center gap-1.5 rounded-xl font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crimson',
-        size === 'sm' ? 'h-8 px-3 text-xs' : 'h-10 px-4 text-sm',
-        variant === 'secondary'
-          ? 'border border-border bg-surface text-text-primary hover:bg-surface-subtle'
-          : 'text-text-secondary hover:bg-surface-subtle hover:text-text-primary',
-        className,
-      )}
+      className={sharedClass}
     >
       <AppIcon name="play" size={size === 'sm' ? 13 : 15} />
-      <span>{label}</span>
+      <span>Search Trailer on YouTube</span>
     </a>
   )
 }

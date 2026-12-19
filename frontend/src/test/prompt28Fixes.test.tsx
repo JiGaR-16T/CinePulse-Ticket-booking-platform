@@ -17,9 +17,10 @@ describe('Prompt #28 Frontend Components', () => {
         trailerSearchUrl="https://www.youtube.com/results?search_query=Echoes+of+Horizon+official+trailer"
       />,
     )
-    const watchLink = screen.getByRole('link', { name: 'Watch Trailer' })
-    expect(watchLink).toHaveAttribute('href', 'https://www.youtube.com/watch?v=zSWdZVtXT7E')
-    expect(watchLink).toHaveAttribute('target', '_blank')
+    const watchBtn = screen.getByRole('button', { name: 'Watch Trailer' })
+    fireEvent.click(watchBtn)
+    const iframe = screen.getByTitle('Echoes of Horizon trailer') as HTMLIFrameElement
+    expect(iframe.src).toContain('youtube-nocookie.com/embed/zSWdZVtXT7E')
 
     rerender(
       <TrailerButton
