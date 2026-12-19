@@ -305,7 +305,7 @@ const PREFERRED_HERO_TITLES = [
                 <div className="flex flex-col items-start gap-4 self-start md:items-end md:self-end">
                   <div
                     onClick={() => navigate(`/movies/${activeFeatured.id}`)}
-                    className="hidden w-40 shrink-0 cursor-pointer transition-transform duration-300 hover:scale-[1.03] md:block lg:w-48"
+                    className="hidden w-48 shrink-0 cursor-pointer transition-transform duration-300 hover:scale-[1.03] md:block lg:w-64 xl:w-72"
                   >
                     <PosterImage
                       src={activeFeatured.posterUrl}
