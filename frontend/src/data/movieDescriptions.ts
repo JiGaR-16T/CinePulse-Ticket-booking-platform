@@ -87,6 +87,42 @@ export const MOVIE_STORYLINES: Record<string, string> = {
     'A disillusioned team of antiheroes—Yelena Belova, Bucky Barnes, Red Guardian, and Ghost—are coerced into a covert mission no regular hero would take. Trapped in a deadly conspiracy, this dysfunctional crew must learn to trust one another or perish.',
   'Vision Quest':
     'Reconstructed without his original memories, the white Vision embarks on a solitary journey across the globe to rediscover his humanity and purpose. Along the way, echoes of his past force him to confront what truly defines a soul.',
+  'Aashiqui 2':
+    'A fading singing sensation whose career is spiraling downward discovers a raw, extraordinary talent in a small-town bar singer. As he helps her rise to stardom, their passionate love story is tested by his inner demons and self-destructive pride.',
+  'Avengers: Endgame':
+    'Adrift in a shattered universe after Thanos erased half of all life, the surviving Avengers assemble one last time for a daring heist through time. Facing impossible odds and heartbreaking sacrifices, they fight to undo the snap and restore the world.',
+  'Dhadak 2':
+    'Two college students from starkly different social backgrounds fall deeply in love despite deep-rooted prejudices around them. When family hostility and societal pressure threaten to tear them apart, they must fight fiercely for their dignity and future.',
+  'Harry Potter and the Deathly Hallows: Part 2':
+    'As the final battle for the wizarding world erupts at Hogwarts, Harry, Ron, and Hermione race to destroy Lord Voldemort’s remaining Horcruxes. With allies falling and secrets from the past revealed, Harry must make the ultimate stand to end the Dark Lord forever.',
+  "Harry Potter and the Sorcerer's Stone":
+    'On his eleventh birthday, an orphaned boy living with his cruel relatives discovers he is a wizard and is invited to Hogwarts School of Witchcraft and Wizardry. Alongside new friends Ron and Hermione, he uncovers a magical secret guarded deep beneath the school.',
+  'Kabir Singh':
+    'A brilliant yet short-tempered medical student’s life unravels into self-destruction after the woman he loves is forced into an arranged marriage. Consumed by heartbreak and rage, he battles addiction and loneliness while struggling to find redemption.',
+  'KGF Chapter 1':
+    'Born into poverty with a fierce promise to his dying mother, a ruthless young man rises through the Mumbai underworld to become an unstoppable force. Sent to infiltrate the brutal Kolar Gold Fields, he sparks a rebellion against its tyrannical overlords.',
+  'Krrish 3':
+    'Now living happily with his wife and father, superhero Krrish faces his deadliest threat yet when an evil genius named Kaal unleashes a devastating virus and an army of mutants. To save humanity, Krrish must unlock strength beyond anything he has ever known.',
+  Mirzapur:
+    'In the lawless heartland of Purvanchal, an iron-fisted mafia don rules a thriving empire of guns and fear until two ambitious brothers cross his path. What begins as a clash of egos escalates into a ruthless war for the throne of Mirzapur.',
+  'Prahaar: The Untold Story of Ujjwal Nikam':
+    'Inspired by the life of India’s fearless special public prosecutor, a determined lawyer takes on the most dangerous terror and criminal conspiracies in court. Armed with sharp wit and unwavering resolve, he fights relentlessly to deliver justice.',
+  'Ra.One':
+    'A video game designer creates a virtually unbeatable villain who breaks out of the digital world and hunts down his family in real life. To protect his wife and son, the game’s heroic avatar G.One is brought into the real world for an electrifying showdown.',
+  Rockstar:
+    'A naive Delhi college student chasing musical greatness learns that true artistry requires experiencing profound heartbreak. As he transforms into a global rock sensation, his forbidden love for a married woman pushes him toward emotional ruin.',
+  Shershaah:
+    'Based on the inspiring true story of Captain Vikram Batra, a spirited young man from Palampur joins the Indian Army and earns his stripes on the battlefield. During the 1999 Kargil War, his fearless leadership and supreme sacrifice turn him into an immortal hero.',
+  Shiddat:
+    'Headstrong and hopelessly in love, a young man crosses continents and borders without a passport just to reach the woman who captured his heart. Driven by blind devotion, his daring journey tests the limits of love, fate, and obsession.',
+  'Spider-Man: No Way Home':
+    'With his secret identity exposed to the world, Peter Parker turns to Doctor Strange for a spell to make everyone forget. When the spell fractures the multiverse, iconic villains and unexpected allies from alternate realities pour into New York.',
+  'Street Fighter':
+    'Elite martial artists and underground warriors from around the globe are drawn into a high-stakes tournament orchestrated by a ruthless crime syndicate. As rivalries ignite in the arena, they must unite their signature skills to stop global domination.',
+  'Tere Ishq Mein':
+    'Bound by an intense, tumultuous passion, two souls collide in a story of fierce devotion, heartbreak, and unspoken longing. As fate pulls them through emotional storms, their love refuses to fade even when everything stands against them.',
+  'The Dark Knight':
+    'With Gotham City’s organized crime on the ropes, a chaotic mastermind known as the Joker emerges to plunge the city into anarchy. Pushed to his moral limits, Batman must confront his greatest psychological test yet to save the soul of Gotham.',
 }
 
 /**

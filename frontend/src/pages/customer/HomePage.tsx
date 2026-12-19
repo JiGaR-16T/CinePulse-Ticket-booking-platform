@@ -40,6 +40,10 @@ const LOW_RES_HERO_POSTERS = new Set([
   '/posters/cocktail-2.jpg',
   '/posters/vision-quest.jpg',
   '/posters/thunderbolts.jpg',
+  '/posters/krrish-3.jpg',
+  '/posters/ra-one.jpg',
+  '/posters/rockstar.jpg',
+  '/posters/shershaah.jpg',
 ])
 
 function hasSharpHeroBackdrop(movie: MovieCardDto): boolean {
