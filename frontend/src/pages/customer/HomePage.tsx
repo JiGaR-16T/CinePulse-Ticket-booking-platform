@@ -308,26 +308,43 @@ const featuredMovies = useMemo(() => {
                   </div>
                 </div>
 
-                {featuredMovies.length > 1 && (
-                  <div className="flex items-center gap-2 self-start md:self-end">
-                    <div className="flex items-center gap-1.5">
-                      {featuredMovies.map((item, idx) => (
-                        <button
-                          key={item.id}
-                          type="button"
-                          aria-label={`Slide ${idx + 1}: ${item.title}`}
-                          aria-pressed={idx === safeHeroIdx}
-                          onClick={() => setHeroIndex(idx)}
-                          className={`h-1 rounded-full transition-all duration-300 ${
-                            idx === safeHeroIdx
-                              ? 'w-10 bg-crimson'
-                              : 'w-7 bg-white/25 hover:bg-white/60'
-                          }`}
-                        />
-                      ))}
+                <div className="flex flex-col items-start gap-4 self-start md:items-end md:self-end">
+                  <Link
+                    to={`/movies/${activeFeatured.id}`}
+                    aria-label={`View ${activeFeatured.title} details`}
+                    className="hidden w-40 shrink-0 transition-transform duration-300 hover:scale-[1.03] md:block lg:w-48"
+                  >
+                    <PosterImage
+                      src={activeFeatured.posterUrl}
+                      title={activeFeatured.title}
+                      alt={`${activeFeatured.title} poster`}
+                      aspect="poster"
+                      isDemo={activeFeatured.metadataSource === 'DEMO'}
+                      className="rounded-2xl shadow-[0_24px_60px_rgba(0,0,0,0.75)] ring-1 ring-white/20"
+                    />
+                  </Link>
+
+                  {featuredMovies.length > 1 && (
+                    <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-1.5">
+                        {featuredMovies.map((item, idx) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            aria-label={`Slide ${idx + 1}: ${item.title}`}
+                            aria-pressed={idx === safeHeroIdx}
+                            onClick={() => setHeroIndex(idx)}
+                            className={`h-1 rounded-full transition-all duration-300 ${
+                              idx === safeHeroIdx
+                                ? 'w-10 bg-crimson'
+                                : 'w-7 bg-white/25 hover:bg-white/60'
+                            }`}
+                          />
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
             </div>
           </div>
