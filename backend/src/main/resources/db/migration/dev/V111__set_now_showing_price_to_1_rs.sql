@@ -21,4 +21,6 @@ WHERE ss.show_id = sh.id
   AND ss.status = 'AVAILABLE'
   AND ss.price <> 1.00;
 
+SET CONSTRAINTS ALL IMMEDIATE;
+
 ALTER TABLE show_seats ENABLE TRIGGER trg_show_seats_enforce_lifecycle;
