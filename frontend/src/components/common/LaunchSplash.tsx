@@ -34,7 +34,7 @@ export function LaunchSplash() {
 
     const skipTimer = window.setTimeout(() => setShowSkip(true), 800)
     const zoomTimer = window.setTimeout(() => setIsZooming(true), 1750)
-    const completeTimer = window.setTimeout(() => setVisible(false), 3400)
+    const completeTimer = window.setTimeout(() => setVisible(false), 2850)
 
     return () => {
       window.clearTimeout(skipTimer)
@@ -69,7 +69,7 @@ export function LaunchSplash() {
           overflow: hidden;
           perspective: 1200px;
           opacity: 1;
-          transition: opacity 0.7s cubic-bezier(0.4, 0, 0.2, 1) 0.95s;
+          transition: opacity 0.5s cubic-bezier(0.4, 0, 0.2, 1) 0.6s;
           will-change: opacity;
         }
 
@@ -85,7 +85,7 @@ export function LaunchSplash() {
           pointer-events: none;
         }
 
-        /* Outer zoom wrapper: 1.65s smooth approach towards the viewer before dissolving */
+        /* Outer zoom wrapper: snappy 1.1s approach towards the viewer before dissolving */
         .cp-logo-zoom-wrap {
           position: relative;
           display: flex;
@@ -95,9 +95,9 @@ export function LaunchSplash() {
           transform: translate3d(0, 0, 0) scale(1);
           opacity: 1;
           filter: blur(0px);
-          transition: transform 1.65s cubic-bezier(0.45, 0, 0.82, 0.92),
-                      opacity 0.65s ease-in 0.95s,
-                      filter 1.15s ease-in 0.45s;
+          transition: transform 1.1s cubic-bezier(0.5, 0, 0.88, 0.9),
+                      opacity 0.5s ease-in 0.6s,
+                      filter 0.85s ease-in 0.25s;
           will-change: transform, opacity, filter;
           backface-visibility: hidden;
         }
