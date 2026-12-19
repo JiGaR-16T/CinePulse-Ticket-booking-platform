@@ -16,4 +16,5 @@ FROM shows sh
 WHERE ss.show_id = sh.id
   AND sh.status = 'SCHEDULED'
   AND sh.start_at > NOW()
+  AND ss.status = 'AVAILABLE'
   AND ss.price <> 1.00;
