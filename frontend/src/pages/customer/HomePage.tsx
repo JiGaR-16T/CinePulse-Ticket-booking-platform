@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { filterMovies, getMyBookings } from '../../api'
+import { filterMovies, getMovieDetail, getMyBookings } from '../../api'
 import { useAuth } from '../../app/auth-context'
 import { useCity } from '../../app/city-context'
 import { useToast } from '../../app/toast-context'
@@ -14,6 +14,7 @@ import { Skeleton } from '../../components/ui/Skeleton'
 import { MovieCard } from '../../features/discovery/MovieCard'
 import { EventsAndFnbSection } from '../../features/discovery/EventsAndFnbSection'
 import { MovieGrid, MovieGridSkeleton } from '../../features/discovery/MovieGrid'
+import { getMovieStoryline } from '../../data/movieDescriptions'
 import { PosterImage } from '../../features/discovery/PosterImage'
 import { QuickViewModal } from '../../features/discovery/QuickViewModal'
 import { RatingBadge } from '../../features/discovery/RatingBadge'
@@ -21,12 +22,19 @@ import { TrailerButton } from '../../features/discovery/TrailerButton'
 import { useAsync } from '../../hooks/useAsync'
 import { cn } from '../../lib/classNames'
 import { formatDuration } from '../../lib/format'
+import { isLowResPoster, sortMoviesByPosterQuality } from '../../lib/posterQuality'
 import { useReleaseReminders, useWatchlist } from '../../lib/watchlist'
 import type { BookingSummaryDto, MovieCardDto, PageResponse } from '../../types'
 
 interface HomeDiscoveryData {
   nowShowing: PageResponse<MovieCardDto>
   comingSoon: PageResponse<MovieCardDto>
+}
+
+function hasSharpHeroBackdrop(movie: MovieCardDto): boolean {
+  const imageUrl = movie.backdropUrl || movie.posterUrl
+  if (!imageUrl) return false
+  return !isLowResPoster(imageUrl)
 }
 
 function getReleaseCountdownLabel(releaseDate: string): string {
@@ -51,6 +59,7 @@ export function HomePage() {
   const [holdDismissed, setHoldDismissed] = useState(false)
   const [activeHold, setActiveHold] = useState<BookingSummaryDto | null>(null)
   const [heroQuickViewMovie, setHeroQuickViewMovie] = useState<MovieCardDto | null>(null)
+  const [heroDescriptions, setHeroDescriptions] = useState<Record<number, string>>({})
 
   useEffect(() => {
     if (authStatus !== 'authenticated') {
@@ -109,17 +118,46 @@ export function HomePage() {
     { enabled: Boolean(selectedCity) },
   )
 
-  const featuredMovies = data?.nowShowing.content.slice(0, 7) ?? []
-  const trendingMovies = useMemo(
-    () => (data?.nowShowing.content ?? []).slice(0, 6),
+const PREFERRED_HERO_TITLES = [
+  'street fighter',
+  "harry potter and the sorcerer's stone",
+  'prahaar: the untold story of ujjwal nikam',
+  'mirzapur',
+  'aashiqui 2',
+  'spider-man: brand new day',
+  'ramayana',
+]
+
+  const sortedNowShowing = useMemo(
+    () => sortMoviesByPosterQuality(data?.nowShowing.content ?? []),
     [data?.nowShowing.content],
+  )
+  const sortedComingSoon = useMemo(
+    () => sortMoviesByPosterQuality(data?.comingSoon.content ?? []),
+    [data?.comingSoon.content],
+  )
+
+  const featuredMovies = useMemo(() => {
+    const all = data?.nowShowing.content ?? []
+    const preferred = PREFERRED_HERO_TITLES
+      .map((title) => all.find((m) => m.title.trim().toLowerCase() === title))
+      .filter((m): m is MovieCardDto => Boolean(m))
+    if (preferred.length > 0) {
+      return preferred
+    }
+    const sharp = all.filter(hasSharpHeroBackdrop)
+    return (sharp.length > 0 ? sharp : all).slice(0, 7)
+  }, [data?.nowShowing.content])
+  const trendingMovies = useMemo(
+    () => sortedNowShowing.slice(0, 6),
+    [sortedNowShowing],
   )
   const editorialPicks = useMemo(
     () =>
-      [...(data?.nowShowing.content ?? [])]
+      [...sortedNowShowing]
         .sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0))
         .slice(0, 4),
-    [data?.nowShowing.content],
+    [sortedNowShowing],
   )
 
   useEffect(() => {
@@ -132,6 +170,33 @@ export function HomePage() {
 
   const safeHeroIdx = featuredMovies.length > 0 ? heroIndex % featuredMovies.length : 0
   const activeFeatured = featuredMovies[safeHeroIdx]
+
+  useEffect(() => {
+    if (!activeFeatured || activeFeatured.description || heroDescriptions[activeFeatured.id]) {
+      return
+    }
+    const controller = new AbortController()
+    getMovieDetail(activeFeatured.id, selectedCity?.id, controller.signal)
+      .then((detail) => {
+        if (!controller.signal.aborted && detail.description) {
+          setHeroDescriptions((prev) => ({
+            ...prev,
+            [activeFeatured.id]: detail.description as string,
+          }))
+        }
+      })
+      .catch(() => {
+        // Non-blocking fallback when backend list DTO doesn't include description yet
+      })
+    return () => controller.abort()
+  }, [activeFeatured, heroDescriptions, selectedCity?.id])
+
+  const activeHeroDescription = activeFeatured
+    ? getMovieStoryline(
+        activeFeatured.title,
+        activeFeatured.description || heroDescriptions[activeFeatured.id],
+      )
+    : null
 
   if (!selectedCity) {
     return (
@@ -147,6 +212,138 @@ export function HomePage() {
 
   return (
     <div className="space-y-10 pb-16 md:pb-4">
+      {/* Full-bleed Cinematic Hero Carousel (Cine-Perspective-3D inspired) */}
+      <section
+        aria-label="Featured releases"
+        onMouseEnter={() => setHeroPaused(true)}
+        onMouseLeave={() => setHeroPaused(false)}
+        onFocusCapture={() => setHeroPaused(true)}
+        onBlurCapture={() => setHeroPaused(false)}
+        className="relative left-1/2 -mt-6 w-screen -translate-x-1/2"
+      >
+        {loading ? (
+          <Skeleton className="h-[74vh] min-h-[480px] w-full rounded-none" />
+        ) : activeFeatured ? (
+          <div className="relative flex min-h-[76vh] flex-col justify-end overflow-hidden bg-[#08080c] text-white sm:min-h-[82vh]">
+            {(activeFeatured.backdropUrl || activeFeatured.posterUrl) && (
+              <img
+                key={activeFeatured.id}
+                src={activeFeatured.backdropUrl || activeFeatured.posterUrl || undefined}
+                alt=""
+                aria-hidden="true"
+                className={cn(
+                  'pointer-events-none absolute inset-0 h-full w-full object-cover object-[center_18%] animate-cp-kenburns transition-opacity duration-700',
+                  !activeFeatured.backdropUrl && 'scale-110 blur-xl opacity-55',
+                )}
+              />
+            )}
+            <div aria-hidden="true" className="cp-hero-vignette pointer-events-none absolute inset-0" />
+
+            <div className="relative z-10 mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 pb-10 pt-28 sm:px-6 lg:px-8">
+              <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end">
+                <div className="max-w-2xl space-y-4">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.2em] text-[#ff4d5e]">
+                      <AppIcon name="sparkles" size={13} />
+                      <span>Now Showing in {selectedCity.name}</span>
+                    </span>
+                  </div>
+
+                  <h1 className="font-display text-4xl font-black leading-[0.98] tracking-tight text-white drop-shadow-[0_6px_30px_rgba(0,0,0,0.6)] sm:text-5xl lg:text-6xl">
+                    {activeFeatured.title}
+                  </h1>
+
+                  <div className="flex flex-wrap items-center gap-2.5 text-sm text-white/85">
+                    <RatingBadge rating={activeFeatured.rating} votesCount={activeFeatured.votesCount} />
+                    {activeFeatured.certification && (
+                      <span className="rounded-md border border-white/15 bg-white/10 px-2 py-0.5 text-xs font-semibold text-white">
+                        {activeFeatured.certification}
+                      </span>
+                    )}
+                    <span className="font-medium text-white/85">
+                      {formatDuration(activeFeatured.durationMinutes)}
+                    </span>
+                    {activeFeatured.genres.length > 0 && (
+                      <span className="rounded-md border border-white/15 bg-white/10 px-2.5 py-0.5 text-xs font-semibold text-white/90">
+                        {activeFeatured.genres.slice(0, 3).join(' · ')}
+                      </span>
+                    )}
+                  </div>
+
+                  {activeHeroDescription && (
+                    <p className="line-clamp-4 max-w-xl text-sm leading-relaxed text-white/80 sm:text-base">
+                      {activeHeroDescription}
+                    </p>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-3 pt-2">
+                    <Link
+                      to={`/movies/${activeFeatured.id}`}
+                      className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-crimson px-6 py-2.5 text-sm font-bold text-white shadow-lg transition-transform hover:scale-[1.02] hover:bg-crimson-hover"
+                    >
+                      <AppIcon name="play" size={16} />
+                      <span>Book Now</span>
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => setHeroQuickViewMovie(activeFeatured)}
+                      className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-5 py-2.5 text-sm font-semibold text-white backdrop-blur-md transition-colors hover:bg-white/20"
+                    >
+                      <AppIcon name="info" size={16} />
+                      <span>More Info</span>
+                    </button>
+                    <TrailerButton
+                      movieTitle={activeFeatured.title}
+                      trailerWatchUrl={activeFeatured.trailerWatchUrl}
+                      trailerSearchUrl={activeFeatured.trailerSearchUrl}
+                      variant="ghost"
+                      className="min-h-11 rounded-xl border border-white/20 bg-black/35 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur-md hover:bg-white/15"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-col items-start gap-4 self-start md:items-end md:self-end">
+                  <div
+                    onClick={() => navigate(`/movies/${activeFeatured.id}`)}
+                    className="hidden w-48 shrink-0 cursor-pointer transition-transform duration-300 hover:scale-[1.03] md:block lg:w-64 xl:w-72"
+                  >
+                    <PosterImage
+                      src={activeFeatured.posterUrl}
+                      title={activeFeatured.title}
+                      alt={`${activeFeatured.title} poster`}
+                      aspect="poster"
+                      isDemo={activeFeatured.metadataSource === 'DEMO'}
+                      className="rounded-2xl shadow-[0_24px_60px_rgba(0,0,0,0.75)] ring-1 ring-white/20"
+                    />
+                  </div>
+
+                  {featuredMovies.length > 1 && (
+                    <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-1.5">
+                        {featuredMovies.map((item, idx) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            aria-label={`Slide ${idx + 1}: ${item.title}`}
+                            aria-pressed={idx === safeHeroIdx}
+                            onClick={() => setHeroIndex(idx)}
+                            className={`h-1 rounded-full transition-all duration-300 ${
+                              idx === safeHeroIdx
+                                ? 'w-10 bg-crimson'
+                                : 'w-7 bg-white/25 hover:bg-white/60'
+                            }`}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : null}
+      </section>
+
       {/* Horizontal Category Shortcut Strip */}
       <nav
         aria-label="Quick categories"
@@ -237,178 +434,6 @@ export function HomePage() {
           </Card>
         </section>
       )}
-
-      {/* Atmospheric Cinematic Hero Carousel (Reference-Inspired Dark + Gold CTA + Poster Strip) */}
-      <section
-        aria-label="Featured releases"
-        onMouseEnter={() => setHeroPaused(true)}
-        onMouseLeave={() => setHeroPaused(false)}
-        onFocusCapture={() => setHeroPaused(true)}
-        onBlurCapture={() => setHeroPaused(false)}
-      >
-        {loading ? (
-          <Skeleton className="h-96 w-full rounded-3xl" />
-        ) : activeFeatured ? (
-          <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-[#06070B] text-white shadow-[var(--shadow-floating)]">
-            {(activeFeatured.backdropUrl || activeFeatured.posterUrl) && (
-              <img
-                src={activeFeatured.backdropUrl || activeFeatured.posterUrl || undefined}
-                alt=""
-                aria-hidden="true"
-                className={cn(
-                  'pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-55 transition-opacity duration-500',
-                  !activeFeatured.backdropUrl && 'scale-110 blur-xl opacity-40',
-                )}
-              />
-            )}
-            <div aria-hidden="true" className="cp-hero-vignette pointer-events-none absolute inset-0" />
-
-            <div className="relative z-10 flex flex-col gap-8 p-6 md:p-10 lg:p-12">
-              <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end">
-                <div className="max-w-2xl space-y-4">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex items-center rounded-md bg-[var(--color-gold)] px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-[var(--color-gold-text,#0A0B10)]">
-                      Now Showing · {selectedCity.name}
-                    </span>
-                    {activeFeatured.certification && (
-                      <Badge variant="neutral" className="border-white/20 bg-white/10 text-white">
-                        {activeFeatured.certification}
-                      </Badge>
-                    )}
-                    {activeFeatured.formats.slice(0, 3).map((fmt) => (
-                      <Badge key={fmt} variant="info" className="border-white/15 bg-white/10 text-white/90">
-                        {fmt}
-                      </Badge>
-                    ))}
-                  </div>
-
-                  <h1 className="font-display text-3xl font-extrabold tracking-tight text-white sm:text-4xl lg:text-5xl">
-                    {activeFeatured.title}
-                  </h1>
-
-                  <div className="flex flex-wrap items-center gap-3 text-sm text-white/85">
-                    <RatingBadge rating={activeFeatured.rating} votesCount={activeFeatured.votesCount} />
-                    <span>· {formatDuration(activeFeatured.durationMinutes)}</span>
-                    {activeFeatured.genres.length > 0 && (
-                      <span>· {activeFeatured.genres.slice(0, 3).join(', ')}</span>
-                    )}
-                  </div>
-
-                  {activeFeatured.languages.length > 0 && (
-                    <p className="text-xs text-white/75">
-                      Available in {activeFeatured.languages.join(' · ')}
-                    </p>
-                  )}
-
-                  <div className="flex flex-wrap items-center gap-3 pt-1">
-                    <Link
-                      to={`/movies/${activeFeatured.id}`}
-                      className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--color-gold)] px-6 py-2.5 text-sm font-bold text-[var(--color-gold-text,#0A0B10)] shadow-lg transition-transform hover:scale-[1.02] hover:bg-[var(--color-gold-hover,#E0B214)]"
-                    >
-                      <AppIcon name="ticket" size={16} />
-                      <span>Book Now</span>
-                    </Link>
-                    <TrailerButton
-                      movieTitle={activeFeatured.title}
-                      trailerWatchUrl={activeFeatured.trailerWatchUrl}
-                      trailerSearchUrl={activeFeatured.trailerSearchUrl}
-                      variant="ghost"
-                      className="min-h-11 rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur-md hover:bg-white/20"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setHeroQuickViewMovie(activeFeatured)}
-                      className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/20 bg-black/30 px-4 py-2.5 text-sm font-semibold text-white/90 backdrop-blur-md transition-colors hover:bg-white/15"
-                    >
-                      <AppIcon name="eye" size={16} />
-                      <span>Quick View</span>
-                    </button>
-                  </div>
-                </div>
-
-                {featuredMovies.length > 1 && (
-                  <div className="flex items-center gap-2.5 self-start md:self-end">
-                    <button
-                      type="button"
-                      aria-label="Previous featured movie"
-                      onClick={() =>
-                        setHeroIndex(
-                          (prev) => (prev - 1 + featuredMovies.length) % featuredMovies.length,
-                        )
-                      }
-                      className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/25 bg-black/45 text-sm font-bold text-white backdrop-blur-xs hover:bg-white/20"
-                    >
-                      ‹
-                    </button>
-                    <div className="flex items-center gap-1.5">
-                      {featuredMovies.map((item, idx) => (
-                        <button
-                          key={item.id}
-                          type="button"
-                          aria-label={`Slide ${idx + 1}: ${item.title}`}
-                          aria-pressed={idx === safeHeroIdx}
-                          onClick={() => setHeroIndex(idx)}
-                          className={`h-2 rounded-full transition-all ${
-                            idx === safeHeroIdx
-                              ? 'w-6 bg-[var(--color-gold)]'
-                              : 'w-2 bg-white/40 hover:bg-white/75'
-                          }`}
-                        />
-                      ))}
-                    </div>
-                    <button
-                      type="button"
-                      aria-label="Next featured movie"
-                      onClick={() =>
-                        setHeroIndex((prev) => (prev + 1) % featuredMovies.length)
-                      }
-                      className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/25 bg-black/45 text-sm font-bold text-white backdrop-blur-xs hover:bg-white/20"
-                    >
-                      ›
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              {/* Overlapping Horizontal Poster Strip (Reference-Inspired Active Poster Highlight) */}
-              {featuredMovies.length > 1 && (
-                <div
-                  role="region"
-                  aria-label="Featured movies strip"
-                  className="no-scrollbar flex items-end gap-3 overflow-x-auto pb-1 pt-3"
-                >
-                  {featuredMovies.map((item, idx) => {
-                    const isSelected = idx === safeHeroIdx
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => setHeroIndex(idx)}
-                        aria-label={`Preview ${item.title}`}
-                        aria-current={isSelected ? 'true' : undefined}
-                        className={cn(
-                          'group relative shrink-0 overflow-hidden rounded-xl transition-all duration-200 focus-visible:outline-none',
-                          isSelected
-                            ? 'h-36 w-24 -translate-y-1.5 ring-2 ring-[var(--color-gold)] shadow-2xl sm:h-44 sm:w-28'
-                            : 'h-28 w-20 opacity-65 hover:opacity-95 sm:h-36 sm:w-24',
-                        )}
-                      >
-                        <PosterImage
-                          src={item.posterUrl}
-                          title={item.title}
-                          aspect="poster"
-                          isDemo={item.metadataSource === 'DEMO'}
-                          className="h-full w-full"
-                        />
-                      </button>
-                    )
-                  })}
-                </div>
-              )}
-            </div>
-          </div>
-        ) : null}
-      </section>
 
       {/* Trending This Week Strip */}
       {trendingMovies.length > 0 && (
@@ -505,7 +530,7 @@ export function HomePage() {
           />
         ) : data ? (
           <MovieGrid
-            movies={data.nowShowing.content}
+            movies={sortedNowShowing}
             cityName={selectedCity.name}
             columns="home"
           />
@@ -525,7 +550,7 @@ export function HomePage() {
             </Link>
           </div>
           <div className="no-scrollbar flex gap-4 overflow-x-auto pb-2">
-            {data.comingSoon.content.map((movie) => {
+            {sortedComingSoon.map((movie) => {
               const reminded = isReminded(movie.id)
               return (
                 <div key={movie.id} className="flex w-44 shrink-0 flex-col gap-2 sm:w-48">

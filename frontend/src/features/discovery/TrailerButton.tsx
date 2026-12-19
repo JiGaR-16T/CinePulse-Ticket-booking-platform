@@ -52,10 +52,10 @@ export interface TrailerButtonProps {
 }
 
 /**
- * Shared TrailerButton (Prompt #28 D4):
- * - Opens validated YouTube watch URL ("Watch Trailer") in a new tab / system browser
- * - Falls back cleanly to a YouTube search URL ("Search Trailer on YouTube") when no valid ID exists
- * - Never fires an API request that could fail with a server connection error.
+ * Shared TrailerButton:
+ * - When a validated YouTube trailer URL exists, opens the in-app TrailerModal
+ *   so the trailer plays directly inside CinePulse instead of leaving the app.
+ * - Falls back cleanly to a YouTube search URL ("Search Trailer on YouTube") when no valid ID exists.
  */
 export function TrailerButton({
   movieTitle,
@@ -73,8 +73,8 @@ export function TrailerButton({
       ? trailerWatchUrl
       : extractNormalizedYouTubeWatchUrl(trailerUrl)
   const fallbackSearch = trailerSearchUrl || buildYouTubeSearchUrl(movieTitle)
-  const label = 'View Trailer'
-  const buttonClasses = cn(
+
+  const sharedClass = cn(
     'inline-flex items-center justify-center gap-1.5 rounded-xl font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crimson',
     size === 'sm' ? 'h-8 px-3 text-xs' : 'h-10 px-4 text-sm',
     variant === 'secondary'
@@ -89,15 +89,13 @@ export function TrailerButton({
         <button
           type="button"
           onClick={(e) => {
-            e.preventDefault()
-            e.stopPropagation()
             onClick?.(e)
             setModalOpen(true)
           }}
-          className={buttonClasses}
+          className={sharedClass}
         >
           <AppIcon name="play" size={size === 'sm' ? 13 : 15} />
-          <span>{label}</span>
+          <span>Watch Trailer</span>
         </button>
         <TrailerModal
           open={modalOpen}
@@ -115,10 +113,10 @@ export function TrailerButton({
       target="_blank"
       rel="noopener noreferrer"
       onClick={onClick}
-      className={buttonClasses}
+      className={sharedClass}
     >
       <AppIcon name="play" size={size === 'sm' ? 13 : 15} />
-      <span>{label}</span>
+      <span>Search Trailer on YouTube</span>
     </a>
   )
 }

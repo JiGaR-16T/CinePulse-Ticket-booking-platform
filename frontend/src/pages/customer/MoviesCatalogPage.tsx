@@ -21,6 +21,7 @@ import { TrailerButton } from '../../features/discovery/TrailerButton'
 import { useAsync } from '../../hooks/useAsync'
 import { useMediaQuery } from '../../hooks/useMediaQuery'
 import { formatDuration } from '../../lib/format'
+import { sortMoviesByPosterQuality } from '../../lib/posterQuality'
 import {
   type CatalogFilterState,
   parseCatalogFilters,
@@ -314,13 +315,13 @@ export function MoviesCatalogPage() {
 
               {viewMode === 'grid' ? (
                 <MovieGrid
-                  movies={pageData.content}
+                  movies={sortMoviesByPosterQuality(pageData.content)}
                   cityName={selectedCity?.name}
                   columns="catalog"
                 />
               ) : (
                 <div className="space-y-3">
-                  {pageData.content.map((movie) => {
+                  {sortMoviesByPosterQuality(pageData.content).map((movie) => {
                     const isCompared = compareIds.includes(movie.id)
                     return (
                       <Card key={movie.id} padding="sm" className="cp-card-lift flex flex-col gap-4 sm:flex-row sm:items-center">

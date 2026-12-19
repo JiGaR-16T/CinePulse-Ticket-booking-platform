@@ -22,6 +22,7 @@ import { ChipList } from '../../features/discovery/ChipList'
 import { MovieGrid } from '../../features/discovery/MovieGrid'
 import { PosterImage } from '../../features/discovery/PosterImage'
 import { TrailerButton } from '../../features/discovery/TrailerButton'
+import { getMovieStoryline } from '../../data/movieDescriptions'
 import { extractAmbientPalette, isAmbientGlowEnabled } from '../../lib/ambientColor'
 import { RatingBadge } from '../../features/discovery/RatingBadge'
 import { CastCarousel } from '../../features/movies/CastCarousel'
@@ -254,6 +255,7 @@ export function MovieDetailPage() {
   const isComingSoon = movie.derivedStatus === 'COMING_SOON'
   const saved = isSaved(movie.id)
   const directors = movie.cast.filter((member) => member.roleType === 'DIRECTOR')
+  const storyline = getMovieStoryline(movie.title, movie.description)
   const relatedMovies = (relatedPage?.content ?? []).filter((m) => m.id !== movie.id).slice(0, 5)
   const statusBadgeText =
     movie.derivedStatus === 'NOW_SHOWING'
@@ -269,54 +271,36 @@ export function MovieDetailPage() {
       <section
         aria-label="Movie overview"
         style={isAmbientGlowEnabled() ? ambientStyle : undefined}
-        className="relative left-1/2 right-1/2 -ml-[50vw] -mr-[50vw] -mt-6 w-screen overflow-hidden border-b border-white/10 bg-[#070910] text-text-inverse shadow-[0_28px_70px_-20px_var(--ambient-glow,rgba(190,18,60,0.38))] transition-shadow duration-500"
+        className="relative left-1/2 -mt-6 w-screen -translate-x-1/2"
       >
-        {(movie.backdropUrl || movie.posterUrl) && (
-          <img
-            src={movie.backdropUrl || movie.posterUrl || undefined}
-            alt=""
-            aria-hidden="true"
-            className={cn(
-              'pointer-events-none absolute inset-0 h-full w-full scale-105 object-cover object-center opacity-70 transition-transform duration-700',
-              !movie.backdropUrl && 'scale-110 blur-md opacity-55',
-            )}
-          />
-        )}
-        {/* Multi-layer cinematic vignettes for depth & readability */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#070910] via-[#070910]/80 to-[#070910]/15"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-canvas via-transparent to-[#070910]/55"
-        />
-        <div
-          aria-hidden="true"
-          style={{
-            background:
-              'radial-gradient(circle at 22% 50%, var(--ambient-glow, rgba(248,68,100,0.28)), transparent 58%)',
-          }}
-          className="pointer-events-none absolute inset-0 opacity-80"
-        />
+        <div className="relative flex min-h-[76vh] flex-col justify-end overflow-hidden bg-[#08080c] text-white sm:min-h-[82vh]">
+          {(movie.backdropUrl || movie.posterUrl) && (
+            <img
+              src={movie.backdropUrl || movie.posterUrl || undefined}
+              alt=""
+              aria-hidden="true"
+              className={cn(
+                'pointer-events-none absolute inset-0 h-full w-full object-cover object-[center_18%] animate-cp-kenburns transition-opacity duration-700',
+                !movie.backdropUrl && 'scale-110 blur-xl opacity-55',
+              )}
+            />
+          )}
+          <div aria-hidden="true" className="cp-hero-vignette pointer-events-none absolute inset-0" />
 
-        <div className="relative z-10 mx-auto flex min-h-[440px] max-w-7xl flex-col justify-center gap-8 px-4 py-10 sm:px-6 md:min-h-[500px] md:flex-row md:items-center md:gap-10 md:px-8 md:py-14">
-          {/* 3D Floating Poster Card */}
-          <div className="group mx-auto w-48 shrink-0 [perspective:1100px] md:mx-0 md:w-60">
-            <div className="relative rounded-2xl bg-white/10 p-1.5 ring-1 ring-white/25 backdrop-blur-md shadow-[0_32px_68px_-14px_rgba(0,0,0,0.9),0_0_48px_-12px_var(--ambient-glow,rgba(248,68,100,0.5))] transition-transform duration-500 ease-out [transform:rotateY(10deg)_rotateX(2deg)] group-hover:[transform:rotateY(2deg)_rotateX(0deg)_scale(1.03)]">
+          <div className="relative z-10 mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 pb-10 pt-28 sm:px-6 md:flex-row md:items-end lg:px-8">
+            <div className="mx-auto w-44 shrink-0 md:mx-0 md:w-52">
               <PosterImage
                 src={movie.posterUrl}
                 title={movie.title}
                 alt={`${movie.title} poster`}
                 aspect="poster"
                 isDemo={movie.metadataSource === 'DEMO'}
-                className="rounded-xl shadow-2xl"
+                className="rounded-2xl shadow-2xl ring-1 ring-white/15"
               />
             </div>
-          </div>
 
-          <div className="flex flex-1 flex-col justify-between gap-5">
-            <div className="space-y-3.5">
+          <div className="flex flex-1 flex-col justify-between gap-4">
+            <div className="space-y-3">
               <div className="flex flex-wrap items-center gap-2">
                 <Badge variant={isComingSoon ? 'warning' : 'crimson'}>
                   {statusBadgeText}
@@ -324,16 +308,16 @@ export function MovieDetailPage() {
                 {movie.certification && <Badge variant="neutral">{movie.certification}</Badge>}
               </div>
 
-              <h1 className="font-display text-3xl font-extrabold tracking-tight drop-shadow-[0_4px_18px_rgba(0,0,0,0.65)] md:text-5xl">
+              <h1 className="font-display text-2xl font-extrabold tracking-tight md:text-4xl">
                 {movie.title}
               </h1>
 
               <div className="flex flex-wrap items-center gap-3 text-sm">
                 <RatingBadge rating={movie.rating} votesCount={movie.votesCount} />
-                <span className="text-text-inverse/90">
+                <span className="text-text-inverse/85">
                   {formatDuration(movie.durationMinutes)}
                 </span>
-                <span className="text-text-inverse/90">Release: {movie.releaseDate}</span>
+                <span className="text-text-inverse/85">Release: {movie.releaseDate}</span>
               </div>
 
               {directors.length > 0 && (
@@ -345,10 +329,16 @@ export function MovieDetailPage() {
                 </p>
               )}
 
-              <div className="space-y-2">
+              <div className="space-y-1.5">
                 <ChipList items={movie.languages} variant="neutral" />
                 <ChipList items={[...movie.formats, ...movie.genres]} variant="neutral" />
               </div>
+
+              {storyline && (
+                <p className="max-w-2xl line-clamp-4 text-sm leading-relaxed text-white/80">
+                  {storyline}
+                </p>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-3 pt-2">
@@ -364,7 +354,7 @@ export function MovieDetailPage() {
               ) : (
                 <Link
                   to={`/movies/${movie.id}/showtimes`}
-                  className="inline-flex min-h-11 items-center rounded-xl bg-crimson px-6 py-2.5 text-sm font-semibold text-text-inverse shadow-[0_12px_28px_-6px_rgba(248,68,100,0.6)] ring-1 ring-white/20 transition-all hover:-translate-y-0.5 hover:bg-crimson-hover"
+                  className="inline-flex min-h-11 items-center rounded-xl bg-crimson px-6 py-2.5 text-sm font-semibold text-text-inverse shadow-lg hover:bg-crimson-hover"
                 >
                   Book Tickets
                 </Link>
@@ -375,13 +365,10 @@ export function MovieDetailPage() {
                 trailerUrl={movie.trailerUrl}
                 trailerWatchUrl={movie.trailerWatchUrl}
                 trailerSearchUrl={movie.trailerSearchUrl}
-                variant="ghost"
-                className="min-h-11 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur-md transition-all hover:-translate-y-0.5 hover:bg-white/20"
               />
 
               <Button
                 variant="secondary"
-                className="min-h-11 rounded-xl border border-white/20 bg-white/10 text-white backdrop-blur-md transition-all hover:-translate-y-0.5 hover:bg-white/20"
                 onClick={() => {
                   const added = toggleWatchlist(movie.id)
                   showToast({
@@ -396,16 +383,13 @@ export function MovieDetailPage() {
                 <span>{saved ? 'In Watchlist' : 'Watchlist'}</span>
               </Button>
 
-              <Button
-                variant="secondary"
-                className="min-h-11 rounded-xl border border-white/20 bg-white/10 text-white backdrop-blur-md transition-all hover:-translate-y-0.5 hover:bg-white/20"
-                onClick={() => void handleShare()}
-              >
+              <Button variant="secondary" onClick={() => void handleShare()}>
                 <AppIcon name="share" size={15} />
                 <span>Share</span>
               </Button>
             </div>
           </div>
+        </div>
         </div>
       </section>
 
@@ -414,7 +398,7 @@ export function MovieDetailPage() {
           <section aria-label="About the Movie" className="space-y-3">
             <h2 className="text-lg font-bold text-text-primary">About the Movie</h2>
             <p className="text-sm leading-relaxed text-text-secondary">
-              {movie.description || 'Synopsis details are unavailable for this release.'}
+              {storyline || 'Synopsis details are unavailable for this release.'}
             </p>
             <div className="flex items-center gap-2.5 rounded-xl border border-border bg-surface-subtle px-3.5 py-2.5 text-xs text-text-secondary">
               <AppIcon name="info" size={15} className="text-crimson" />

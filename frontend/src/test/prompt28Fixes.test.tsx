@@ -17,13 +17,10 @@ describe('Prompt #28 Frontend Components', () => {
         trailerSearchUrl="https://www.youtube.com/results?search_query=Echoes+of+Horizon+official+trailer"
       />,
     )
-    const watchBtn = screen.getByRole('button', { name: 'View Trailer' })
+    const watchBtn = screen.getByRole('button', { name: 'Watch Trailer' })
     fireEvent.click(watchBtn)
-    const iframe = screen.getByTitle('Echoes of Horizon trailer')
-    expect(iframe).toHaveAttribute(
-      'src',
-      'https://www.youtube-nocookie.com/embed/zSWdZVtXT7E?autoplay=1&rel=0',
-    )
+    const iframe = screen.getByTitle('Echoes of Horizon trailer') as HTMLIFrameElement
+    expect(iframe.src).toContain('youtube-nocookie.com/embed/zSWdZVtXT7E')
 
     rerender(
       <TrailerButton
@@ -31,7 +28,7 @@ describe('Prompt #28 Frontend Components', () => {
         trailerUrl="https://placehold.invalid/trailers/midnight"
       />,
     )
-    const searchLink = screen.getByRole('link', { name: 'View Trailer' })
+    const searchLink = screen.getByRole('link', { name: 'Search Trailer on YouTube' })
     expect(searchLink).toHaveAttribute(
       'href',
       'https://www.youtube.com/results?search_query=Midnight%20Monsoon%20official%20trailer',

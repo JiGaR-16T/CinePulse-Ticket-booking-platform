@@ -1,7 +1,7 @@
-import { useEffect, useId, useState } from 'react'
-import { cn } from '../../lib/classNames'
+import { useEffect, useState } from 'react'
+import { BrandMark } from './BrandLogo'
 
-const SPLASH_SEEN_KEY = 'cinepulse.splash.seen'
+const SPLASH_SEEN_KEY = 'cinepulse.splash.seen.v2'
 
 function shouldPlaySplash(): boolean {
   if (typeof window === 'undefined') return false
@@ -15,16 +15,14 @@ function shouldPlaySplash(): boolean {
 }
 
 /**
- * Cinematic launch splash played once per browser/app session on initial open,
- * featuring the official CinePulse ticket & pulse logo with projector beams,
- * pulse sonar rings, and a smooth curtain reveal.
+ * Smooth 60fps 3D cinematic opening splash featuring CinePulse's ticket-pulse logo.
+ * Uses GPU-composited transform & opacity transitions (no filter blur) for a sharp,
+ * continuous flow from intro into camera-lens zoom exit.
  */
 export function LaunchSplash() {
   const [visible, setVisible] = useState<boolean>(() => shouldPlaySplash())
-  const [exiting, setExiting] = useState(false)
-  const uid = useId().replace(/:/g, '')
-  const gradId = `cp-splash-ticket-grad-${uid}`
-  const glowId = `cp-splash-pulse-glow-${uid}`
+  const [isZooming, setIsZooming] = useState(false)
+  const [showSkip, setShowSkip] = useState(false)
 
   useEffect(() => {
     if (!visible) return
@@ -34,159 +32,206 @@ export function LaunchSplash() {
       // Ignore storage quota errors
     }
 
-    const exitTimer = window.setTimeout(() => setExiting(true), 1900)
-    const hideTimer = window.setTimeout(() => setVisible(false), 2350)
+    const skipTimer = window.setTimeout(() => setShowSkip(true), 800)
+    const zoomTimer = window.setTimeout(() => setIsZooming(true), 1750)
+    const completeTimer = window.setTimeout(() => setVisible(false), 2200)
+
     return () => {
-      window.clearTimeout(exitTimer)
-      window.clearTimeout(hideTimer)
+      window.clearTimeout(skipTimer)
+      window.clearTimeout(zoomTimer)
+      window.clearTimeout(completeTimer)
     }
   }, [visible])
 
   if (!visible) return null
 
   const handleSkip = () => {
-    setExiting(true)
-    window.setTimeout(() => setVisible(false), 260)
+    setIsZooming(true)
+    window.setTimeout(() => setVisible(false), 450)
   }
 
   return (
     <div
       role="status"
       aria-label="Launching CinePulse"
-      className={cn(
-        'fixed inset-0 z-[100] flex flex-col items-center justify-center overflow-hidden bg-[#07080f] text-white transition-all duration-500',
-        exiting ? 'pointer-events-none opacity-0 scale-[1.04] blur-sm' : 'opacity-100 scale-100 blur-0',
-      )}
+      className={`cp-splash-container ${isZooming ? 'exiting' : ''}`}
     >
-      {/* Dual cinema projector light beams */}
-      <div
-        aria-hidden="true"
-        className="animate-cp-splash-beam pointer-events-none absolute -top-32 left-1/2 h-[540px] w-[260px] -translate-x-1/2 bg-gradient-to-b from-[#ff3f5c]/25 via-[#ff6a54]/10 to-transparent blur-3xl"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute h-[460px] w-[460px] rounded-full bg-[radial-gradient(circle,rgba(255,63,92,0.28)_0%,rgba(217,39,88,0.1)_42%,transparent_72%)] blur-2xl"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_35%,rgba(4,5,10,0.88)_100%)]"
-      />
+      <style>{`
+        .cp-splash-container {
+          position: fixed;
+          inset: 0;
+          z-index: 9999;
+          background: #020204;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          overflow: hidden;
+          perspective: 1200px;
+          opacity: 1;
+          transition: opacity 0.28s cubic-bezier(0.4, 0, 0.2, 1) 0.18s;
+          will-change: opacity;
+        }
 
-      <div className="relative z-10 flex flex-col items-center gap-6 px-6 text-center">
-        {/* Official CinePulse ticket & heartbeat SVG logo with sonar rings + orbiting halo */}
-        <div className="relative flex h-36 w-44 items-center justify-center">
-          {/* Expanding pulse sonar rings */}
-          <span
-            aria-hidden="true"
-            className="animate-cp-splash-ring pointer-events-none absolute h-28 w-28 rounded-full border border-[#ff405e]/45"
-          />
-          <span
-            aria-hidden="true"
-            style={{ animationDelay: '750ms' }}
-            className="animate-cp-splash-ring pointer-events-none absolute h-28 w-28 rounded-full border border-[#ff6a54]/30"
-          />
+        .cp-splash-container.exiting {
+          opacity: 0;
+          pointer-events: none;
+        }
 
-          {/* Subtle orbiting conic halo */}
-          <div
-            aria-hidden="true"
-            className="animate-cp-splash-orbit pointer-events-none absolute h-32 w-32 rounded-full bg-[conic-gradient(from_0deg,transparent_0deg,rgba(255,64,94,0.45)_75deg,rgba(255,106,84,0.2)_140deg,transparent_220deg)] p-[1px] opacity-70 blur-[1px]"
-          />
+        .cp-splash-bg-glow {
+          position: absolute;
+          inset: 0;
+          background: radial-gradient(circle at center, rgba(22, 16, 28, 0.85) 0%, rgba(2, 2, 4, 1) 78%);
+          pointer-events: none;
+        }
 
-          {/* 3D Animated CinePulse Logo */}
-          <div className="animate-cp-splash-pop relative overflow-hidden rounded-2xl p-2">
-            {/* Diagonal glossy light sheen */}
-            <span
-              aria-hidden="true"
-              className="animate-cp-splash-sheen pointer-events-none absolute inset-y-0 left-0 z-20 w-10 bg-gradient-to-r from-transparent via-white/40 to-transparent"
-            />
-            <svg
-              width={132}
-              height={102}
-              viewBox="0 0 44 34"
-              fill="none"
-              aria-hidden="true"
-              className="relative z-10 drop-shadow-[0_12px_28px_rgba(255,63,92,0.55)]"
-            >
-              <defs>
-                <linearGradient id={gradId} x1="2" y1="4" x2="42" y2="30" gradientUnits="userSpaceOnUse">
-                  <stop offset="0%" stopColor="#d92758" />
-                  <stop offset="55%" stopColor="#ff3f5c" />
-                  <stop offset="100%" stopColor="#ff6a54" />
-                </linearGradient>
-                <filter id={glowId} x="-25%" y="-30%" width="150%" height="160%">
-                  <feGaussianBlur stdDeviation="1.3" result="blur" />
-                  <feMerge>
-                    <feMergeNode in="blur" />
-                    <feMergeNode in="SourceGraphic" />
-                  </feMerge>
-                </filter>
-              </defs>
+        /* Outer zoom wrapper: ultra-snappy 0.45s approach towards the viewer */
+        .cp-logo-zoom-wrap {
+          position: relative;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          transform: translate3d(0, 0, 0) scale(1);
+          opacity: 1;
+          filter: blur(0px);
+          transition: transform 0.45s cubic-bezier(0.7, 0, 0.95, 0.9),
+                      opacity 0.28s ease-in 0.18s,
+                      filter 0.35s ease-in 0.08s;
+          will-change: transform, opacity, filter;
+          backface-visibility: hidden;
+        }
 
-              {/* Cinema ticket body with side notches */}
-              <path
-                d="M5 3 H39 A2.5 2.5 0 0 1 41.5 5.5 V11.5 A4.5 4.5 0 0 0 41.5 20.5 V26.5 A2.5 2.5 0 0 1 39 29 H5 A2.5 2.5 0 0 1 2.5 26.5 V20.5 A4.5 4.5 0 0 0 2.5 11.5 V5.5 A2.5 2.5 0 0 1 5 3 Z"
-                fill={`url(#${gradId})`}
-              />
+        .cp-splash-container.exiting .cp-logo-zoom-wrap {
+          transform: translate3d(0, 0, 420px) scale(4.8);
+          opacity: 0;
+          filter: blur(5px);
+        }
 
-              {/* Inner dark film frame */}
-              <rect x="8.5" y="6.2" width="27" height="19.6" rx="2.6" fill="#121521" />
+        /* Inner intro animation: pure transform + opacity for crisp, 60fps entry */
+        .cp-logo-intro {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          animation: cpLogoIntro 1.15s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+          will-change: transform, opacity;
+          backface-visibility: hidden;
+        }
 
-              {/* Left film sprockets */}
-              <rect x="9.9" y="8" width="2" height="2" rx="0.5" fill="#ff5460" />
-              <rect x="9.9" y="11.5" width="2" height="2" rx="0.5" fill="#ff5460" />
-              <rect x="9.9" y="18.5" width="2" height="2" rx="0.5" fill="#ff5460" />
-              <rect x="9.9" y="22" width="2" height="2" rx="0.5" fill="#ff5460" />
+        .cp-splash-logo-card {
+          width: 156px;
+          height: 156px;
+          border-radius: 26px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          background: radial-gradient(circle at 30% 25%, rgba(30, 34, 50, 0.96), rgba(10, 12, 20, 0.99));
+          border: 1px solid rgba(255, 255, 255, 0.16);
+          box-shadow: 0 0 36px rgba(59, 130, 246, 0.32),
+                      0 0 72px rgba(220, 38, 38, 0.24);
+        }
 
-              {/* Right film sprockets */}
-              <rect x="32.1" y="8" width="2" height="2" rx="0.5" fill="#ff5460" />
-              <rect x="32.1" y="11.5" width="2" height="2" rx="0.5" fill="#ff5460" />
-              <rect x="32.1" y="18.5" width="2" height="2" rx="0.5" fill="#ff5460" />
-              <rect x="32.1" y="22" width="2" height="2" rx="0.5" fill="#ff5460" />
+        .cp-splash-title {
+          font-family: var(--font-display, 'Montserrat', system-ui, sans-serif);
+          font-size: 2rem;
+          font-weight: 900;
+          letter-spacing: 0.15em;
+          text-transform: uppercase;
+          margin-top: 1.75rem;
+          text-shadow: 0 2px 18px rgba(234, 46, 57, 0.22);
+          opacity: 0;
+          animation: cpTextFadeIn 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards 0.25s;
+          will-change: transform, opacity;
+        }
 
-              {/* Animated Heartbeat pulse line */}
-              <path
-                d="M2.5 16 H13.8 L15.8 13.2 L18 19.6 L21.4 8.6 L24.8 23.6 L27.6 12.6 L29.8 17.8 L31.6 16 H41.5"
-                stroke="#ff8a8a"
-                strokeWidth="2.1"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                filter={`url(#${glowId})`}
-                className="animate-cp-splash-pulse-draw"
-              />
-              <path
-                d="M2.5 16 H13.8 L15.8 13.2 L18 19.6 L21.4 8.6 L24.8 23.6 L27.6 12.6 L29.8 17.8 L31.6 16 H41.5"
-                stroke="#fff0f2"
-                strokeWidth="1"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="animate-cp-splash-pulse-draw"
-              />
-            </svg>
+        .cp-splash-subtitle {
+          margin-top: 0.45rem;
+          font-size: 0.7rem;
+          font-weight: 600;
+          letter-spacing: 0.26em;
+          text-transform: uppercase;
+          color: rgba(255, 255, 255, 0.6);
+          opacity: 0;
+          animation: cpTextFadeIn 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards 0.4s;
+          will-change: transform, opacity;
+        }
+
+        .cp-skip-btn {
+          position: absolute;
+          bottom: 2.5rem;
+          right: 2.5rem;
+          background: rgba(255, 255, 255, 0.04);
+          border: 1px solid rgba(255, 255, 255, 0.1);
+          color: rgba(255, 255, 255, 0.55);
+          font-family: monospace;
+          font-size: 11px;
+          letter-spacing: 0.15em;
+          padding: 8px 16px;
+          border-radius: 9999px;
+          cursor: pointer;
+          transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+          opacity: 0;
+          transform: translateY(8px);
+          backdrop-filter: blur(4px);
+          z-index: 10000;
+        }
+
+        .cp-skip-btn.show {
+          opacity: 1;
+          transform: translateY(0);
+        }
+
+        .cp-skip-btn:hover {
+          background: rgba(255, 255, 255, 0.12);
+          border-color: rgba(255, 255, 255, 0.22);
+          color: rgba(255, 255, 255, 0.9);
+        }
+
+        @keyframes cpLogoIntro {
+          0% {
+            transform: translate3d(0, 12px, -90px) scale(0.84);
+            opacity: 0;
+          }
+          100% {
+            transform: translate3d(0, 0, 0) scale(1);
+            opacity: 1;
+          }
+        }
+
+        @keyframes cpTextFadeIn {
+          0% {
+            opacity: 0;
+            transform: translate3d(0, 10px, 0);
+          }
+          100% {
+            opacity: 1;
+            transform: translate3d(0, 0, 0);
+          }
+        }
+      `}</style>
+
+      <div aria-hidden="true" className="cp-splash-bg-glow" />
+
+      <div className="cp-logo-zoom-wrap">
+        <div className="cp-logo-intro">
+          <div className="cp-splash-logo-card">
+            <BrandMark width={104} height={80} />
           </div>
-        </div>
-
-        {/* CinePulse wordmark & tagline reveal */}
-        <div className="space-y-2">
-          <h1 className="animate-cp-splash-wordmark font-display text-4xl font-extrabold tracking-tight text-white sm:text-5xl">
-            Cine<span className="text-[#ff405e]">Pulse</span>
+          <h1 className="cp-splash-title">
+            <span className="text-white">Cine</span>
+            <span className="text-[#ff405e]">Pulse</span>
           </h1>
-          <p className="animate-cp-splash-tagline text-[11px] font-semibold tracking-[0.26em] text-white/65 uppercase">
-            Movies · Cinemas · Experiences
-          </p>
-        </div>
-
-        {/* Sleek crimson-to-gold progress pulse */}
-        <div className="mt-1 h-1 w-52 overflow-hidden rounded-full bg-white/10 ring-1 ring-white/10">
-          <div className="animate-cp-splash-bar h-full w-full rounded-full bg-gradient-to-r from-[#d92758] via-[#ff405e] to-[#ff9f68] shadow-[0_0_12px_rgba(255,64,94,0.7)]" />
+          <p className="cp-splash-subtitle">Movies · Cinemas · Experiences</p>
         </div>
       </div>
 
       <button
         type="button"
         onClick={handleSkip}
-        className="absolute right-5 bottom-6 rounded-full border border-white/20 bg-white/10 px-4 py-1.5 text-xs font-medium text-white/80 backdrop-blur-md transition hover:border-white/35 hover:bg-white/20 hover:text-white"
+        className={`cp-skip-btn ${showSkip ? 'show' : ''}`}
       >
-        Skip ›
+        SKIP INTRO
       </button>
     </div>
   )

@@ -22,10 +22,12 @@ export function useDialogAccessibility(
   containerRef: RefObject<HTMLElement | null>,
 ): void {
   const previousFocusRef = useRef<HTMLElement | null>(null)
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
 
   useBackHandler(() => {
     if (open) {
-      onClose()
+      onCloseRef.current()
       return true
     }
     return false
@@ -41,7 +43,7 @@ export function useDialogAccessibility(
     document.body.style.overflow = 'hidden'
 
     const container = containerRef.current
-    if (container) {
+    if (container && !container.contains(document.activeElement)) {
       const focusable = getFocusableElements(container)
       const target = focusable[0] ?? container
       target.focus()
@@ -50,7 +52,7 @@ export function useDialogAccessibility(
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault()
-        onClose()
+        onCloseRef.current()
         return
       }
       if (event.key === 'Tab' && container) {
@@ -80,5 +82,5 @@ export function useDialogAccessibility(
       document.body.style.overflow = previousOverflow
       previousFocusRef.current?.focus?.()
     }
-  }, [open, onClose, containerRef])
+  }, [open, containerRef])
 }

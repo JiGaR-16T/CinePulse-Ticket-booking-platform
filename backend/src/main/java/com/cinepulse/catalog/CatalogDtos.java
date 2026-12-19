@@ -76,7 +76,8 @@ public final class CatalogDtos {
             Long tmdbId,
             String metadataSource,
             String trailerWatchUrl,
-            String trailerSearchUrl
+            String trailerSearchUrl,
+            String description
     ) {
         public MovieCardDto(
                 Long id,
@@ -97,7 +98,31 @@ public final class CatalogDtos {
         ) {
             this(id, title, posterUrl, certification, durationMinutes, rating, votesCount, releaseDate,
                     derivedStatus, languages, formats, genres, backdropUrl, tmdbId, metadataSource,
-                    null, CatalogValidation.buildYoutubeSearchUrl(title));
+                    null, CatalogValidation.buildYoutubeSearchUrl(title), null);
+        }
+
+        public MovieCardDto(
+                Long id,
+                String title,
+                String posterUrl,
+                String certification,
+                Integer durationMinutes,
+                BigDecimal rating,
+                Integer votesCount,
+                LocalDate releaseDate,
+                DerivedMovieStatus derivedStatus,
+                List<String> languages,
+                List<String> formats,
+                List<String> genres,
+                String backdropUrl,
+                Long tmdbId,
+                String metadataSource,
+                String trailerWatchUrl,
+                String trailerSearchUrl
+        ) {
+            this(id, title, posterUrl, certification, durationMinutes, rating, votesCount, releaseDate,
+                    derivedStatus, languages, formats, genres, backdropUrl, tmdbId, metadataSource,
+                    trailerWatchUrl, trailerSearchUrl, null);
         }
     }
 

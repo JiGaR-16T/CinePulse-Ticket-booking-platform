@@ -433,7 +433,7 @@ public class MovieService {
                         THEN 'COMING_SOON'
                       ELSE 'NO_UPCOMING_SHOWS'
                     END AS derived_status,
-                    m.backdrop_url, m.tmdb_id, m.metadata_source, m.trailer_url
+                    m.backdrop_url, m.tmdb_id, m.metadata_source, m.trailer_url, m.description
                   FROM public.movies m
                   WHERE m.is_active = TRUE
                     %s
@@ -443,7 +443,7 @@ public class MovieService {
         String pageSql = baseCte + """
                 SELECT id, title, poster_url, certification, duration_minutes, rating, votes_count,
                        release_date, derived_status, backdrop_url, tmdb_id, metadata_source, trailer_url,
-                       COUNT(*) OVER() AS total_count
+                       description, COUNT(*) OVER() AS total_count
                 FROM candidates
                 %s
                 %s
@@ -474,7 +474,7 @@ public class MovieService {
             return new PageResponse<>(List.of(), page, size, totalElements, totalPages, last);
         }
 
-        long totalElements = ((Number) rows.getFirst()[13]).longValue();
+        long totalElements = ((Number) rows.getFirst()[14]).longValue();
         int totalPages = (int) Math.ceil((double) totalElements / size);
         boolean last = page >= totalPages - 1;
 
@@ -509,7 +509,8 @@ public class MovieService {
                     row[10] != null ? ((Number) row[10]).longValue() : null,
                     (String) row[11],
                     watchUrl,
-                    CatalogValidation.buildYoutubeSearchUrl(cardTitle)));
+                    CatalogValidation.buildYoutubeSearchUrl(cardTitle),
+                    (String) row[13]));
         }
         return new PageResponse<>(content, page, size, totalElements, totalPages, last);
     }
