@@ -20,6 +20,7 @@ import com.cinepulse.config.AppProperties;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -61,6 +62,8 @@ public class MovieService {
     private final CatalogCacheService cacheService;
     private final AuditService auditService;
     private final AppProperties appProperties;
+    @Autowired(required = false)
+    private ApplicationEventPublisher eventPublisher;
 
     @Autowired
     public MovieService(
@@ -306,6 +309,9 @@ public class MovieService {
                 saved.getId(),
                 Map.of("title", saved.getTitle(), "isActive", saved.isActive()));
         cacheService.evictCatalogCachesAfterCommit();
+        if (saved.isActive() && eventPublisher != null) {
+            eventPublisher.publishEvent(new MovieCatalogChangedEvent(saved.getId(), actorId));
+        }
         return getAdminMovie(saved.getId());
     }
 
@@ -338,6 +344,9 @@ public class MovieService {
                 movie.getId(),
                 Map.of("title", movie.getTitle(), "isActive", movie.isActive()));
         cacheService.evictCatalogCachesAfterCommit();
+        if (movie.isActive() && eventPublisher != null) {
+            eventPublisher.publishEvent(new MovieCatalogChangedEvent(movie.getId(), actorId));
+        }
         return getAdminMovie(movie.getId());
     }
 

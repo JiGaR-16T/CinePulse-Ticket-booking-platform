@@ -152,7 +152,7 @@ public class ShowService {
     }
 
     @Transactional
-    public AdminShowDto createShow(long actorId, CreateShowRequest req) {
+    public AdminShowDto createShow(Long actorId, CreateShowRequest req) {
         int bufferMinutes = resolveBufferMinutes(req.bufferMinutes());
         BigDecimal normalizedBasePrice = normalizeAndValidateBasePrice(req.basePrice());
 

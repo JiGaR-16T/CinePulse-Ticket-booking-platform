@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { BookingStepper } from '../../features/booking/BookingStepper'
 import {
@@ -48,6 +48,16 @@ export function ShowtimesPage() {
   const validMovieId = Number.isInteger(movieId) && movieId > 0
 
   const { selectedCity, openCityModal } = useCity()
+
+  useEffect(() => {
+    void import('./SeatLayoutPage')
+    void import('../../features/booking/cinemaSceneKit').then((kit) => {
+      kit.getSharedCinemaTextures()
+      kit.getSharedStandardSeatGeometry(false)
+      kit.getSharedStandardSeatGeometry(true)
+      kit.getSharedReclinerGeometry()
+    })
+  }, [])
   const [searchParams, setSearchParams] = useSearchParams()
   const { dates } = useBookingWindow()
   const urlDate = searchParams.get('date')

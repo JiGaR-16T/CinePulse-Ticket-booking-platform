@@ -2,6 +2,7 @@ package com.cinepulse.tmdb;
 
 import com.cinepulse.catalog.CatalogCacheService;
 import com.cinepulse.catalog.Movie;
+import com.cinepulse.catalog.MovieCatalogChangedEvent;
 import com.cinepulse.catalog.MovieRepository;
 import com.cinepulse.common.AuditService;
 import com.cinepulse.common.NotFoundException;
@@ -9,6 +10,8 @@ import com.cinepulse.tmdb.TmdbDtos.TmdbMovieDetailDto;
 import com.cinepulse.tmdb.TmdbDtos.TmdbMovieSummaryDto;
 import com.cinepulse.tmdb.TmdbDtos.TmdbSyncRequest;
 import com.cinepulse.tmdb.TmdbDtos.TmdbSyncResponse;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,6 +38,8 @@ public class TmdbSyncService {
     private final MovieRepository movieRepository;
     private final CatalogCacheService catalogCacheService;
     private final AuditService auditService;
+    @Autowired(required = false)
+    private ApplicationEventPublisher eventPublisher;
 
     public TmdbSyncService(
             TmdbClient tmdbClient,
@@ -110,6 +115,11 @@ public class TmdbSyncService {
         }
 
         catalogCacheService.evictCatalogCachesAfterCommit();
+        if (eventPublisher != null) {
+            for (Long movieId : affectedIds) {
+                eventPublisher.publishEvent(new MovieCatalogChangedEvent(movieId, actorUserId));
+            }
+        }
         auditService.record(
                 actorUserId,
                 "TMDB_SYNC_CATALOG",
