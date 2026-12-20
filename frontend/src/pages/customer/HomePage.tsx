@@ -11,7 +11,6 @@ import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { Skeleton } from '../../components/ui/Skeleton'
-import { MovieCard } from '../../features/discovery/MovieCard'
 import { EventsAndFnbSection } from '../../features/discovery/EventsAndFnbSection'
 import { MovieGrid, MovieGridSkeleton } from '../../features/discovery/MovieGrid'
 import { getMovieStoryline } from '../../data/movieDescriptions'
@@ -23,7 +22,7 @@ import { useAsync } from '../../hooks/useAsync'
 import { cn } from '../../lib/classNames'
 import { formatDuration } from '../../lib/format'
 import { isLowResPoster, sortMoviesByPosterQuality } from '../../lib/posterQuality'
-import { useReleaseReminders, useWatchlist } from '../../lib/watchlist'
+import { useWatchlist } from '../../lib/watchlist'
 import type { BookingSummaryDto, MovieCardDto, PageResponse } from '../../types'
 
 interface HomeDiscoveryData {
@@ -52,7 +51,6 @@ export function HomePage() {
   const { selectedCity, openCityModal } = useCity()
   const { showToast } = useToast()
   const { isSaved, toggle: toggleWatchlist } = useWatchlist()
-  const { isReminded, toggleReminder } = useReleaseReminders()
 
   const [heroIndex, setHeroIndex] = useState(0)
   const [heroPaused, setHeroPaused] = useState(false)
@@ -118,24 +116,55 @@ export function HomePage() {
     { enabled: Boolean(selectedCity) },
   )
 
-const PREFERRED_HERO_TITLES = [
-  'street fighter',
-  "harry potter and the sorcerer's stone",
-  'prahaar: the untold story of ujjwal nikam',
-  'mirzapur',
-  'aashiqui 2',
-  'spider-man: brand new day',
-  'ramayana',
-]
+  const PREFERRED_HERO_TITLES = [
+    'street fighter',
+    "harry potter and the sorcerer's stone",
+    'prahaar: the untold story of ujjwal nikam',
+    'mirzapur',
+    'aashiqui 2',
+    'spider-man: brand new day',
+    'ramayana',
+  ]
 
-  const sortedNowShowing = useMemo(
-    () => sortMoviesByPosterQuality(data?.nowShowing.content ?? []),
-    [data?.nowShowing.content],
+  const todayIso = useMemo(() => {
+    const now = new Date()
+    const y = now.getFullYear()
+    const m = String(now.getMonth() + 1).padStart(2, '0')
+    const d = String(now.getDate()).padStart(2, '0')
+    return `${y}-${m}-${d}`
+  }, [])
+
+  const comingSoonList = data?.comingSoon.content
+  const nowShowingList = data?.nowShowing.content
+
+  const sortedComingSoon = useMemo(() => {
+    const byId = new Map<number, MovieCardDto>()
+    for (const m of comingSoonList ?? []) {
+      byId.set(m.id, m)
+    }
+    for (const m of nowShowingList ?? []) {
+      if (m.derivedStatus === 'COMING_SOON' || (m.releaseDate && m.releaseDate > todayIso)) {
+        byId.set(m.id, m)
+      }
+    }
+    return sortMoviesByPosterQuality(Array.from(byId.values()))
+  }, [comingSoonList, nowShowingList, todayIso])
+
+  const soonUpMovies = useMemo(
+    () => sortedComingSoon.slice(0, 6),
+    [sortedComingSoon],
   )
-  const sortedComingSoon = useMemo(
-    () => sortMoviesByPosterQuality(data?.comingSoon.content ?? []),
-    [data?.comingSoon.content],
-  )
+
+  const sortedNowShowing = useMemo(() => {
+    const comingSoonIds = new Set(sortedComingSoon.map((m) => m.id))
+    const filtered = (nowShowingList ?? []).filter(
+      (m) =>
+        m.derivedStatus !== 'COMING_SOON' &&
+        !comingSoonIds.has(m.id) &&
+        (!m.releaseDate || m.releaseDate <= todayIso),
+    )
+    return sortMoviesByPosterQuality(filtered)
+  }, [nowShowingList, sortedComingSoon, todayIso])
 
   const featuredMovies = useMemo(() => {
     const all = data?.nowShowing.content ?? []
@@ -193,9 +222,9 @@ const PREFERRED_HERO_TITLES = [
 
   const activeHeroDescription = activeFeatured
     ? getMovieStoryline(
-        activeFeatured.title,
-        activeFeatured.description || heroDescriptions[activeFeatured.id],
-      )
+      activeFeatured.title,
+      activeFeatured.description || heroDescriptions[activeFeatured.id],
+    )
     : null
 
   if (!selectedCity) {
@@ -327,11 +356,10 @@ const PREFERRED_HERO_TITLES = [
                             aria-label={`Slide ${idx + 1}: ${item.title}`}
                             aria-pressed={idx === safeHeroIdx}
                             onClick={() => setHeroIndex(idx)}
-                            className={`h-1 rounded-full transition-all duration-300 ${
-                              idx === safeHeroIdx
-                                ? 'w-10 bg-crimson'
-                                : 'w-7 bg-white/25 hover:bg-white/60'
-                            }`}
+                            className={`h-1 rounded-full transition-all duration-300 ${idx === safeHeroIdx
+                              ? 'w-10 bg-crimson'
+                              : 'w-7 bg-white/25 hover:bg-white/60'
+                              }`}
                           />
                         ))}
                       </div>
@@ -537,50 +565,63 @@ const PREFERRED_HERO_TITLES = [
         ) : null}
       </section>
 
-      {/* Coming Soon with Live Release Countdowns + Remind Me */}
-      {data && data.comingSoon.content.length > 0 && (
-        <section aria-label="Coming Soon" className="space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="font-display text-xl font-bold text-text-primary">Coming Soon</h2>
+      {/* Soon Up (6 upcoming releases above Critics & Audience Standouts, styled like Editorial Pick) */}
+      {soonUpMovies.length > 0 && (
+        <section
+          aria-label="Soon Up"
+          className="rounded-3xl border border-border bg-surface p-6 shadow-[var(--shadow-card)] md:p-8"
+        >
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <Badge variant="crimson">Coming Soon</Badge>
+              <h2 className="font-display mt-2 text-xl font-bold text-text-primary">
+                Soon Up
+              </h2>
+              <p className="mt-1 text-xs text-text-secondary">
+                Next up in {selectedCity.name} — upcoming releases hitting theatres soon.
+              </p>
+            </div>
             <Link
               to="/movies?status=COMING_SOON"
-              className="text-sm font-semibold text-crimson hover:underline"
+              className="rounded-full border border-border bg-surface-subtle px-3 py-1.5 text-xs font-semibold text-text-primary transition-colors hover:border-crimson/40 hover:text-crimson"
             >
-              See All ›
+              See All Coming Soon ›
             </Link>
           </div>
-          <div className="no-scrollbar flex gap-4 overflow-x-auto pb-2">
-            {sortedComingSoon.map((movie) => {
-              const reminded = isReminded(movie.id)
-              return (
-                <div key={movie.id} className="flex w-44 shrink-0 flex-col gap-2 sm:w-48">
-                  <MovieCard movie={movie} cityName={selectedCity.name} />
-                  <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-surface px-2.5 py-1.5 text-[11px]">
-                    <span className="font-semibold text-text-secondary">
-                      {getReleaseCountdownLabel(movie.releaseDate)}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const enabled = toggleReminder(movie.id)
-                        showToast({
-                          title: enabled
-                            ? `Reminder set for ${movie.title}`
-                            : `Reminder removed for ${movie.title}`,
-                          variant: 'info',
-                        })
-                      }}
-                      className={cn(
-                        'font-bold transition-colors',
-                        reminded ? 'text-crimson' : 'text-text-primary hover:text-crimson',
-                      )}
-                    >
-                      {reminded ? 'Reminded ✓' : 'Remind Me'}
-                    </button>
+
+          <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {soonUpMovies.map((movie, idx) => (
+              <button
+                key={movie.id}
+                type="button"
+                onClick={() => navigate(`/movies/${movie.id}`)}
+                className="group flex items-stretch overflow-hidden rounded-2xl border border-border bg-canvas text-left transition-all hover:border-crimson/40 hover:shadow-md"
+              >
+                <div className="hidden w-8 shrink-0 items-center justify-center bg-slate-header text-[10px] font-bold tracking-widest text-text-inverse/80 uppercase sm:flex">
+                  <span className="-rotate-90 whitespace-nowrap">Soon 0{idx + 1}</span>
+                </div>
+                <PosterImage
+                  src={movie.posterUrl}
+                  title={movie.title}
+                  aspect="poster"
+                  className="w-20 shrink-0"
+                />
+                <div className="flex min-w-0 flex-1 flex-col justify-between p-3">
+                  <div>
+                    <h3 className="font-display line-clamp-2 text-sm font-bold text-text-primary group-hover:text-crimson">
+                      {movie.title}
+                    </h3>
+                    <p className="mt-1 line-clamp-1 text-[11px] text-text-secondary">
+                      {movie.genres.join(', ') || 'Upcoming Release'}
+                    </p>
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] font-semibold text-text-muted">
+                    <span className="text-crimson">{getReleaseCountdownLabel(movie.releaseDate)}</span>
+                    <span>{formatDuration(movie.durationMinutes)}</span>
                   </div>
                 </div>
-              )
-            })}
+              </button>
+            ))}
           </div>
         </section>
       )}
@@ -686,14 +727,14 @@ const PREFERRED_HERO_TITLES = [
         onToggleWatchlist={
           heroQuickViewMovie
             ? () => {
-                const added = toggleWatchlist(heroQuickViewMovie.id)
-                showToast({
-                  title: added
-                    ? `Saved "${heroQuickViewMovie.title}" to Watchlist`
-                    : `Removed "${heroQuickViewMovie.title}" from Watchlist`,
-                  variant: 'info',
-                })
-              }
+              const added = toggleWatchlist(heroQuickViewMovie.id)
+              showToast({
+                title: added
+                  ? `Saved "${heroQuickViewMovie.title}" to Watchlist`
+                  : `Removed "${heroQuickViewMovie.title}" from Watchlist`,
+                variant: 'info',
+              })
+            }
             : undefined
         }
       />

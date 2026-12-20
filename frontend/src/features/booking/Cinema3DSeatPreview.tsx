@@ -116,6 +116,8 @@ interface SeatMeshRecord {
   group: THREE.Group
   /** Upholstered meshes whose material swaps with seat state */
   stateMeshes: THREE.Mesh[]
+  /** Outer shell/frame mesh so hovering from behind also lights up green */
+  frameMesh: THREE.Mesh
   cushionPivot: THREE.Group | null
   backPivot: THREE.Group | null
   footPivot: THREE.Group | null
@@ -1006,6 +1008,13 @@ export function Cinema3DSeatPreview({
     const frameMat = new THREE.MeshStandardMaterial({ color: 0x141416, roughness: 0.5, metalness: 0.25 })
     const armPadMat = new THREE.MeshStandardMaterial({ color: 0x1b1515, roughness: 0.45, metalness: 0.05 })
     const reclinerFrameMat = new THREE.MeshStandardMaterial({ color: 0x0c0c0e, roughness: 0.55, metalness: 0.2 })
+    const hoverFrameMat = new THREE.MeshStandardMaterial({
+      color: 0x10b981,
+      emissive: 0x059669,
+      emissiveIntensity: 0.9,
+      roughness: 0.45,
+      metalness: 0.15,
+    })
     const chromeMat = new THREE.MeshStandardMaterial({ color: 0xd6d8dc, metalness: 1, roughness: 0.22 })
     const contactShadowMat = new THREE.MeshBasicMaterial({
       map: tex.contactShadow,
@@ -1059,6 +1068,7 @@ export function Cinema3DSeatPreview({
       const baseMat = seatMats[kind].available
       const stateMeshes: THREE.Mesh[] = []
       const hitMeshes: THREE.Mesh[] = []
+      let frameMesh: THREE.Mesh
       let cushionPivot: THREE.Group | null = null
       let backPivot: THREE.Group | null = null
       let footPivot: THREE.Group | null = null
@@ -1076,6 +1086,7 @@ export function Cinema3DSeatPreview({
         const foot = new THREE.Mesh(g.footrest, baseMat)
         footPivot.add(foot)
         const frame = new THREE.Mesh(g.frame, reclinerFrameMat)
+        frameMesh = frame
         const metal = new THREE.Mesh(g.metal, chromeMat)
         seatGroup.add(body, backPivot, footPivot, frame, metal)
         stateMeshes.push(body, back, foot)
@@ -1089,6 +1100,7 @@ export function Cinema3DSeatPreview({
         const cushion = new THREE.Mesh(g.cushion, baseMat)
         cushionPivot.add(cushion)
         const frame = new THREE.Mesh(g.frame, frameMat)
+        frameMesh = frame
         const pads = new THREE.Mesh(g.armPads, armPadMat)
         const metal = new THREE.Mesh(g.metal, chromeMat)
         seatGroup.add(back, cushionPivot, frame, pads, metal)
@@ -1117,6 +1129,7 @@ export function Cinema3DSeatPreview({
         kind,
         group: seatGroup,
         stateMeshes,
+        frameMesh,
         cushionPivot,
         backPivot,
         footPivot,
@@ -1157,7 +1170,21 @@ export function Cinema3DSeatPreview({
       pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1
     }
 
+    const pickSeatAtPointer = (): SeatMeshRecord | null => {
+      raycaster.setFromCamera(pointer, camera)
+      const hits = raycaster.intersectObjects(pickableMeshes, false)
+      const seatedId = rigRef.current.lastFlownSeatId
+      for (const hit of hits) {
+        const rec = meshToRecord.get(hit.object)
+        if (rec && rec.seat.seatId !== seatedId) {
+          return rec
+        }
+      }
+      return null
+    }
+
     const onPointerDown = (e: PointerEvent) => {
+      updatePointer(e.clientX, e.clientY)
       isDragging = true
       dragMoved = false
       lastX = e.clientX
@@ -1169,7 +1196,7 @@ export function Cinema3DSeatPreview({
       if (isDragging) {
         const dx = e.clientX - lastX
         const dy = e.clientY - lastY
-        if (Math.abs(dx) > 3 || Math.abs(dy) > 3) {
+        if (Math.abs(dx) > 5 || Math.abs(dy) > 5) {
           dragMoved = true
         }
         rigRef.current.targetYaw = THREE.MathUtils.clamp(
@@ -1187,15 +1214,16 @@ export function Cinema3DSeatPreview({
       }
     }
 
-    const onPointerUp = () => {
+    const onPointerUp = (e: PointerEvent) => {
       if (!isDragging) return
-      if (!dragMoved && currentHovered && !callbacksRef.current.disabled) {
-        const seat = currentHovered.seat
-        if (seat.effectiveStatus === 'AVAILABLE') {
-          callbacksRef.current.onSelectSeat(seat)
+      isDragging = false
+      if (!dragMoved && !callbacksRef.current.disabled) {
+        updatePointer(e.clientX, e.clientY)
+        const tapped = pickSeatAtPointer() ?? currentHovered
+        if (tapped && tapped.seat.effectiveStatus === 'AVAILABLE') {
+          callbacksRef.current.onSelectSeat(tapped.seat)
         }
       }
-      isDragging = false
     }
 
     const onWheel = (e: WheelEvent) => {
@@ -1213,10 +1241,12 @@ export function Cinema3DSeatPreview({
     }
 
     renderer.domElement.style.cursor = 'grab'
+    renderer.domElement.style.touchAction = 'none'
     renderer.domElement.addEventListener('pointerdown', onPointerDown)
     renderer.domElement.addEventListener('pointermove', onPointerMove)
     renderer.domElement.addEventListener('wheel', onWheel, { passive: false })
     window.addEventListener('pointerup', onPointerUp)
+    window.addEventListener('pointercancel', onPointerLeave)
     renderer.domElement.addEventListener('pointerleave', onPointerLeave)
 
     const onResize = () => {
@@ -1390,10 +1420,8 @@ export function Cinema3DSeatPreview({
       ;(scene.background as THREE.Color).copy(fog.color)
       ledSpillMat.opacity = lerp(0.18, 0.4, lv)
 
-      // Raycast hover
-      raycaster.setFromCamera(pointer, camera)
-      const hits = raycaster.intersectObjects(pickableMeshes, false)
-      const hitRecord = hits.length > 0 ? meshToRecord.get(hits[0].object) ?? null : null
+      // Raycast hover (ignore the seat the camera is currently sitting in so it never blocks clicking other seats)
+      const hitRecord = pickSeatAtPointer()
       if (hitRecord !== currentHovered) {
         currentHovered = hitRecord
         setHoveredSeat(hitRecord?.seat ?? null)
@@ -1428,6 +1456,12 @@ export function Cinema3DSeatPreview({
         if (rec.visual !== visual) {
           const m = seatMats[rec.kind][visual]
           for (const mesh of rec.stateMeshes) mesh.material = m
+          rec.frameMesh.material =
+            visual === 'hover'
+              ? hoverFrameMat
+              : rec.kind === 'recliner'
+                ? reclinerFrameMat
+                : frameMat
           rec.visual = visual
         }
 
@@ -1499,6 +1533,7 @@ export function Cinema3DSeatPreview({
       renderer.domElement.removeEventListener('pointermove', onPointerMove)
       renderer.domElement.removeEventListener('wheel', onWheel)
       window.removeEventListener('pointerup', onPointerUp)
+      window.removeEventListener('pointercancel', onPointerLeave)
       renderer.domElement.removeEventListener('pointerleave', onPointerLeave)
       if (cssContainer) cssContainer.innerHTML = ''
       iframeRef.current = null

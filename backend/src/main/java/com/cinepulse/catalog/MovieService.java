@@ -174,6 +174,8 @@ public class MovieService {
                   m.id, m.title, m.description, m.poster_url, m.trailer_url, m.certification,
                   m.duration_minutes, m.rating, m.votes_count, m.release_date,
                   CASE
+                    WHEN m.release_date > (NOW() AT TIME ZONE (SELECT tz FROM city_tz))::date
+                      THEN 'COMING_SOON'
                     WHEN EXISTS (
                       SELECT 1
                       FROM public.shows sh
@@ -186,8 +188,6 @@ public class MovieService {
                         AND t.is_active = TRUE
                         %s
                     ) THEN 'NOW_SHOWING'
-                    WHEN m.release_date > (NOW() AT TIME ZONE (SELECT tz FROM city_tz))::date
-                      THEN 'COMING_SOON'
                     ELSE 'NO_UPCOMING_SHOWS'
                   END AS derived_status,
                   m.backdrop_url, m.tmdb_id, m.metadata_source
@@ -426,6 +426,8 @@ public class MovieService {
                     m.id, m.title, m.poster_url, m.certification, m.duration_minutes,
                     m.rating, m.votes_count, m.release_date,
                     CASE
+                      WHEN m.release_date > (NOW() AT TIME ZONE (SELECT tz FROM city_tz))::date
+                        THEN 'COMING_SOON'
                       WHEN EXISTS (
                         SELECT 1
                         FROM public.shows sh
@@ -438,8 +440,6 @@ public class MovieService {
                           AND t.is_active = TRUE
                           %s
                       ) THEN 'NOW_SHOWING'
-                      WHEN m.release_date > (NOW() AT TIME ZONE (SELECT tz FROM city_tz))::date
-                        THEN 'COMING_SOON'
                       ELSE 'NO_UPCOMING_SHOWS'
                     END AS derived_status,
                     m.backdrop_url, m.tmdb_id, m.metadata_source, m.trailer_url, m.description

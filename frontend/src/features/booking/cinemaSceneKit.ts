@@ -330,7 +330,7 @@ type Palette = Record<SeatVisualState, { color: number; emissive: number; emissi
 const FABRIC_PALETTE: Palette = {
   available: { color: 0x7a1424, emissive: 0x000000, emissiveIntensity: 0 },
   best: { color: 0x861b26, emissive: 0x2a1500, emissiveIntensity: 0.6 },
-  hover: { color: 0x10a074, emissive: 0x06573f, emissiveIntensity: 0.9 },
+  hover: { color: 0x10b981, emissive: 0x059669, emissiveIntensity: 1.35 },
   selected: { color: 0xff3a64, emissive: 0xd4123d, emissiveIntensity: 0.75 },
   booked: { color: 0x2c2d33, emissive: 0x000000, emissiveIntensity: 0 },
 }
@@ -338,7 +338,7 @@ const FABRIC_PALETTE: Palette = {
 const PREMIUM_PALETTE: Palette = {
   available: { color: 0x5d1022, emissive: 0x000000, emissiveIntensity: 0 },
   best: { color: 0x6b1626, emissive: 0x2a1500, emissiveIntensity: 0.6 },
-  hover: { color: 0x10a074, emissive: 0x06573f, emissiveIntensity: 0.9 },
+  hover: { color: 0x10b981, emissive: 0x059669, emissiveIntensity: 1.35 },
   selected: { color: 0xff3a64, emissive: 0xd4123d, emissiveIntensity: 0.75 },
   booked: { color: 0x2a2a30, emissive: 0x000000, emissiveIntensity: 0 },
 }
@@ -346,7 +346,7 @@ const PREMIUM_PALETTE: Palette = {
 const LEATHER_PALETTE: Palette = {
   available: { color: 0x7c2a24, emissive: 0x000000, emissiveIntensity: 0 },
   best: { color: 0x8a3226, emissive: 0x2a1500, emissiveIntensity: 0.55 },
-  hover: { color: 0x13a678, emissive: 0x06573f, emissiveIntensity: 0.85 },
+  hover: { color: 0x10b981, emissive: 0x059669, emissiveIntensity: 1.35 },
   selected: { color: 0xff4068, emissive: 0xd4123d, emissiveIntensity: 0.7 },
   booked: { color: 0x302b2a, emissive: 0x000000, emissiveIntensity: 0 },
 }
