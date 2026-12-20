@@ -49,6 +49,7 @@ export interface TrailerButtonProps {
   variant?: 'secondary' | 'ghost'
   className?: string
   onClick?: (e: React.MouseEvent<HTMLElement>) => void
+  onModalOpenChange?: (open: boolean) => void
 }
 
 /**
@@ -66,8 +67,10 @@ export function TrailerButton({
   variant = 'secondary',
   className,
   onClick,
+  onModalOpenChange,
 }: TrailerButtonProps) {
-  const [modalOpen, setModalOpen] = useState(false)
+  const [activeTrailer, setActiveTrailer] = useState<{ title: string; url: string } | null>(null)
+  const modalOpen = activeTrailer !== null
   const normalizedWatch =
     trailerWatchUrl && extractNormalizedYouTubeWatchUrl(trailerWatchUrl)
       ? trailerWatchUrl
@@ -90,7 +93,8 @@ export function TrailerButton({
           type="button"
           onClick={(e) => {
             onClick?.(e)
-            setModalOpen(true)
+            setActiveTrailer({ title: movieTitle, url: normalizedWatch })
+            onModalOpenChange?.(true)
           }}
           className={sharedClass}
         >
@@ -99,9 +103,12 @@ export function TrailerButton({
         </button>
         <TrailerModal
           open={modalOpen}
-          onClose={() => setModalOpen(false)}
-          movieTitle={movieTitle}
-          trailerUrl={normalizedWatch}
+          onClose={() => {
+            setActiveTrailer(null)
+            onModalOpenChange?.(false)
+          }}
+          movieTitle={activeTrailer?.title ?? movieTitle}
+          trailerUrl={activeTrailer?.url ?? normalizedWatch}
         />
       </>
     )

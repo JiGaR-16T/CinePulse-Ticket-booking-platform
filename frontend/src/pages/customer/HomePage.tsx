@@ -57,6 +57,7 @@ export function HomePage() {
   const [holdDismissed, setHoldDismissed] = useState(false)
   const [activeHold, setActiveHold] = useState<BookingSummaryDto | null>(null)
   const [heroQuickViewMovie, setHeroQuickViewMovie] = useState<MovieCardDto | null>(null)
+  const [heroTrailerOpen, setHeroTrailerOpen] = useState(false)
   const [heroDescriptions, setHeroDescriptions] = useState<Record<number, string>>({})
 
   useEffect(() => {
@@ -189,13 +190,14 @@ export function HomePage() {
     [sortedNowShowing],
   )
 
+  const isHeroAutoAdvancePaused = heroPaused || heroTrailerOpen || Boolean(heroQuickViewMovie)
   useEffect(() => {
-    if (featuredMovies.length <= 1 || heroPaused) return
+    if (featuredMovies.length <= 1 || isHeroAutoAdvancePaused) return
     const timer = window.setInterval(() => {
       setHeroIndex((prev) => (prev + 1) % featuredMovies.length)
     }, 5500)
     return () => window.clearInterval(timer)
-  }, [featuredMovies.length, heroPaused])
+  }, [featuredMovies.length, isHeroAutoAdvancePaused])
 
   const safeHeroIdx = featuredMovies.length > 0 ? heroIndex % featuredMovies.length : 0
   const activeFeatured = featuredMovies[safeHeroIdx]
@@ -327,6 +329,7 @@ export function HomePage() {
                       trailerSearchUrl={activeFeatured.trailerSearchUrl}
                       variant="ghost"
                       className="min-h-11 rounded-xl border border-white/20 bg-black/35 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur-md hover:bg-white/15"
+                      onModalOpenChange={setHeroTrailerOpen}
                     />
                   </div>
                 </div>
