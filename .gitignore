@@ -54,3 +54,5 @@ Thumbs.db
 
 # Nested local YouPI PG repository
 /YouPI-PG/
+.vercel
+.env*

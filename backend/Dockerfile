@@ -21,14 +21,15 @@ COPY --from=build /workspace/extracted/dependencies/ ./
 COPY --from=build /workspace/extracted/spring-boot-loader/ ./
 COPY --from=build /workspace/extracted/snapshot-dependencies/ ./
 COPY --from=build /workspace/extracted/application/ ./
+COPY docker-entrypoint.sh ./docker-entrypoint.sh
 
-RUN chown -R cinepulse:cinepulse /app
+RUN sed -i 's/\r$//' ./docker-entrypoint.sh && chmod +x ./docker-entrypoint.sh && chown -R cinepulse:cinepulse /app
 USER cinepulse
 
 EXPOSE 8080
-ENV JAVA_OPTS="-XX:MaxRAMPercentage=75.0 -XX:+UseG1GC"
+ENV JAVA_OPTS="-XX:MaxRAMPercentage=70.0 -XX:+UseG1GC"
 
 HEALTHCHECK --interval=10s --timeout=3s --start-period=45s --retries=6 \
-  CMD wget -qO- http://127.0.0.1:8080/actuator/health | grep -q '"status":"UP"' || exit 1
+  CMD wget -qO- http://127.0.0.1:${PORT:-8080}/actuator/health | grep -q '"status":"UP"' || exit 1
 
-ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar cinepulse-backend-*.jar"]
+ENTRYPOINT ["./docker-entrypoint.sh"]

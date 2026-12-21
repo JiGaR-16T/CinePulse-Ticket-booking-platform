@@ -166,7 +166,25 @@ export async function performWebRefresh(options?: {
 }
 
 apiClient.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    const ct = String(response.headers?.['content-type'] ?? '').toLowerCase()
+    if (
+      ct.includes('text/html') ||
+      (typeof response.data === 'string' && /^\s*<!doctype|^\s*<html/i.test(response.data))
+    ) {
+      const err: ApiError = {
+        status: 503,
+        code: 'BACKEND_UNAVAILABLE',
+        title: 'Backend API Unavailable',
+        detail:
+          'The backend API server is not connected to this deployment yet. Configure VITE_API_BASE_URL to your live backend URL.',
+        errors: [],
+        isNetworkError: true,
+      }
+      return Promise.reject(err)
+    }
+    return response
+  },
   async (error: unknown) => {
     if (axios.isAxiosError(error) && error.config) {
       const originalRequest = error.config as RetryableRequestConfig
