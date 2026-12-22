@@ -23,7 +23,10 @@ export function useDialogAccessibility(
 ): void {
   const previousFocusRef = useRef<HTMLElement | null>(null)
   const onCloseRef = useRef(onClose)
-  onCloseRef.current = onClose
+
+  useEffect(() => {
+    onCloseRef.current = onClose
+  }, [onClose])
 
   useBackHandler(() => {
     if (open) {

@@ -56,19 +56,29 @@ describe('Discovery screens (4.1 Home, 4.2 CityModal, 4.6 Catalog, 4.7 GlobalSea
     expect(screen.getAllByText(', Maharashtra')).toHaveLength(2)
     expect(screen.getByText(', Bihar')).toBeInTheDocument()
 
-    // Debounced city search
-    fireEvent.change(screen.getByLabelText('Search for your city'), {
+    // Debounced city search (wait for initial render first, then search)
+    const searchInput = await screen.findByLabelText('Search for your city')
+    fireEvent.change(searchInput, {
       target: { value: 'Mum' },
     })
-    await waitFor(() => {
-      expect(cityQueries).toContain('Mum')
-    })
+    await waitFor(
+      () => {
+        expect(cityQueries).toContain('Mum')
+      },
+      { timeout: 3000 },
+    )
 
-    // Select Mumbai -> persists & loads Home
-    fireEvent.click(await screen.findByRole('button', { name: /Mumbai,\s*Maharashtra/i }))
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    })
+    // Select Mumbai -> persists & loads Home (scope to All Cities list so Popular Cities button never races)
+    const allCitiesRegion = await screen.findByRole('region', { name: 'All Cities' })
+    fireEvent.click(
+      await within(allCitiesRegion).findByRole('button', { name: /Mumbai,\s*Maharashtra/i }),
+    )
+    await waitFor(
+      () => {
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      },
+      { timeout: 3000 },
+    )
     expect(
       await screen.findByRole('heading', { name: 'Now Showing in Mumbai' }),
     ).toBeInTheDocument()

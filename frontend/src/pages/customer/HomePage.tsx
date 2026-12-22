@@ -25,6 +25,16 @@ import { isLowResPoster, sortMoviesByPosterQuality } from '../../lib/posterQuali
 import { useWatchlist } from '../../lib/watchlist'
 import type { BookingSummaryDto, MovieCardDto, PageResponse } from '../../types'
 
+const PREFERRED_HERO_TITLES = [
+  'street fighter',
+  "harry potter and the sorcerer's stone",
+  'prahaar: the untold story of ujjwal nikam',
+  'mirzapur',
+  'aashiqui 2',
+  'spider-man: brand new day',
+  'ramayana',
+] as const
+
 interface HomeDiscoveryData {
   nowShowing: PageResponse<MovieCardDto>
   comingSoon: PageResponse<MovieCardDto>
@@ -116,16 +126,6 @@ export function HomePage() {
     [selectedCity?.id],
     { enabled: Boolean(selectedCity) },
   )
-
-  const PREFERRED_HERO_TITLES = [
-    'street fighter',
-    "harry potter and the sorcerer's stone",
-    'prahaar: the untold story of ujjwal nikam',
-    'mirzapur',
-    'aashiqui 2',
-    'spider-man: brand new day',
-    'ramayana',
-  ]
 
   const todayIso = useMemo(() => {
     const now = new Date()
