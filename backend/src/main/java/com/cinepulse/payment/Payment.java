@@ -19,7 +19,8 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Simulated payment record mapped to {@code public.payments} (MOCK_GATEWAY only).
+ * Payment record mapped to {@code public.payments} (supports {@code MOCK_GATEWAY}, {@code STRIPE},
+ * and historical {@code YOUPI_PG} rows).
  */
 @Entity
 @Table(name = "payments")
@@ -114,15 +115,12 @@ public class Payment {
         this.checkoutUrl = checkoutUrl;
     }
 
-    public void updateYoupiMetadata(String utr, String settlementState, String deliveryId) {
-        if (utr != null && !utr.isBlank()) {
-            this.utr = utr;
-        }
+    public void updateStripeMetadata(String settlementState, String webhookEventId) {
         if (settlementState != null && !settlementState.isBlank()) {
             this.settlementState = settlementState;
         }
-        if (deliveryId != null && !deliveryId.isBlank()) {
-            this.lastWebhookDeliveryId = deliveryId;
+        if (webhookEventId != null && !webhookEventId.isBlank()) {
+            this.lastWebhookDeliveryId = webhookEventId;
         }
     }
 

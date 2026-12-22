@@ -156,43 +156,36 @@ public record AppProperties(
 
     public record Payment(
             @DefaultValue("MOCK") @NotNull String mode,
-            @Valid Youpi youpi
+            @Valid Stripe stripe
     ) {
         @ConstructorBinding
         public Payment {
-            youpi = youpi == null ? Youpi.disabledDefault() : youpi;
+            stripe = stripe == null ? Stripe.emptyDefault() : stripe;
         }
 
         public Payment(String mode) {
-            this(mode, Youpi.disabledDefault());
+            this(mode, Stripe.emptyDefault());
         }
     }
 
-    public record Youpi(
-            @DefaultValue("false") boolean enabled,
-            @DefaultValue("http://localhost:6100") @NotBlank String apiUrl,
-            @DefaultValue("http://localhost:7000") @NotBlank String portalUrl,
-            @DefaultValue("") String merchantId,
-            @DefaultValue("") String merchantKey,
-            @DefaultValue("") String webhookSecret,
-            @DefaultValue("true") boolean confirmOnObserved,
-            @DefaultValue("3600000") @Min(1000) @Max(86400000) long webhookTimestampToleranceMs,
-            @DefaultValue("5000") @Min(100) @Max(60000) int connectTimeoutMs,
-            @DefaultValue("10000") @Min(100) @Max(60000) int readTimeoutMs
+    public record Stripe(
+            @DefaultValue("") String secretKey,
+            @DefaultValue("") String publishableKey,
+            @DefaultValue("") String webhookSecret
     ) {
-        public static Youpi disabledDefault() {
-            return new Youpi(false, "http://localhost:6100", "http://localhost:7000", "", "", "", true, 3600000L, 5000, 10000);
+        public static Stripe emptyDefault() {
+            return new Stripe("", "", "");
+        }
+
+        public boolean isConfigured() {
+            return secretKey != null && !secretKey.isBlank()
+                    && publishableKey != null && !publishableKey.isBlank()
+                    && webhookSecret != null && !webhookSecret.isBlank();
         }
 
         @Override
         public String toString() {
-            return "Youpi[enabled=" + enabled
-                    + ", apiUrl=" + apiUrl
-                    + ", portalUrl=" + portalUrl
-                    + ", merchantId=" + merchantId
-                    + ", confirmOnObserved=" + confirmOnObserved
-                    + ", webhookTimestampToleranceMs=" + webhookTimestampToleranceMs
-                    + ", secrets=[REDACTED]]";
+            return "Stripe[configured=" + isConfigured() + ", secrets=[REDACTED]]";
         }
     }
 

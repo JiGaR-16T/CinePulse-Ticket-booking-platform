@@ -1,11 +1,10 @@
-package com.cinepulse.payment.youpi;
+package com.cinepulse.payment.stripe;
 
 import com.cinepulse.booking.BookingStatus;
 import com.cinepulse.common.PaymentMode;
 import com.cinepulse.common.TicketDeliveryMode;
 import com.cinepulse.payment.PaymentProviderCode;
 import com.cinepulse.payment.PaymentStatus;
-import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
@@ -14,20 +13,21 @@ import java.math.BigDecimal;
 import java.time.Instant;
 
 /**
- * Immutable DTOs for YouPI PG order creation, status polling, and webhook acknowledgement.
+ * Immutable DTOs for Stripe test-mode PaymentIntent checkout, status polling, and webhooks.
  */
-public final class YoupiPaymentDtos {
+public final class StripePaymentDtos {
 
-    private YoupiPaymentDtos() {
+    private StripePaymentDtos() {
     }
 
-    public record YoupiConfigResponse(
+    public record StripeConfigResponse(
             boolean enabled,
-            String portalUrl
+            String publishableKey,
+            boolean testMode
     ) {
     }
 
-    public record CreateYoupiOrderRequest(
+    public record CreateStripeIntentRequest(
             @NotNull(message = "bookingId is required")
             @Positive(message = "bookingId must be positive")
             Long bookingId,
@@ -35,26 +35,19 @@ public final class YoupiPaymentDtos {
             @Size(max = 32, message = "couponCode must not exceed 32 characters")
             String couponCode,
 
-            TicketDeliveryMode deliveryMode,
-
-            @Size(max = 512, message = "returnUrl must not exceed 512 characters")
-            String returnUrl
+            TicketDeliveryMode deliveryMode
     ) {
-        public CreateYoupiOrderRequest {
+        public CreateStripeIntentRequest {
             couponCode = couponCode == null ? null : couponCode.trim();
-            returnUrl = returnUrl == null ? null : returnUrl.trim();
         }
     }
 
-    @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record CreateYoupiOrderResponse(
+    public record CreateStripeIntentResponse(
             Long paymentId,
             Long bookingId,
             String bookingReference,
-            String youpiPaymentId,
-            String youpiOrderId,
-            String checkoutUrl,
-            String portalUrl,
+            String paymentIntentId,
+            String clientSecret,
             BigDecimal amount,
             long amountPaise,
             String currency,
@@ -68,8 +61,7 @@ public final class YoupiPaymentDtos {
     ) {
     }
 
-    @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record YoupiPaymentStatusResponse(
+    public record StripePaymentStatusResponse(
             Long paymentId,
             Long bookingId,
             String bookingReference,
@@ -77,8 +69,7 @@ public final class YoupiPaymentDtos {
             PaymentStatus paymentStatus,
             PaymentMode paymentMode,
             PaymentProviderCode providerCode,
-            String externalPaymentId,
-            String utr,
+            String paymentIntentId,
             String settlementState,
             BigDecimal amount,
             String transactionRef,
@@ -88,11 +79,11 @@ public final class YoupiPaymentDtos {
     ) {
     }
 
-    public record YoupiWebhookAckResponse(
+    public record StripeWebhookAckResponse(
             boolean received,
             boolean duplicate,
-            String status,
-            String deliveryId
+            String outcome,
+            String eventId
     ) {
     }
 }

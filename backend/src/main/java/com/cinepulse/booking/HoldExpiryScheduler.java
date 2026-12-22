@@ -1,10 +1,13 @@
 package com.cinepulse.booking;
 
 import com.cinepulse.common.RedisKeys;
+import com.cinepulse.common.StripePaymentEvents.CancelPendingStripeIntentsEvent;
 import com.cinepulse.config.AppProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -37,11 +40,14 @@ public class HoldExpiryScheduler {
     private static final int MAX_BATCH_ITERATIONS = 20;
     private static final String CALL_SWEEP_SQL =
             "SELECT booking_id, show_id, seat_id, user_id, idempotency_key FROM public.fn_release_expired_holds(?)";
+    private static final String PENDING_STRIPE_INTENTS_SQL =
+            "SELECT external_payment_id FROM public.payments WHERE booking_id = ? AND provider_code = 'STRIPE' AND payment_status = 'PENDING' AND external_payment_id IS NOT NULL";
 
     private final JdbcTemplate jdbcTemplate;
     private final RedisSeatLockService redisSeatLockService;
     private final AppProperties appProperties;
     private final TransactionTemplate txTemplate;
+    private final ApplicationEventPublisher eventPublisher;
 
     public HoldExpiryScheduler(
             JdbcTemplate jdbcTemplate,
@@ -49,11 +55,23 @@ public class HoldExpiryScheduler {
             AppProperties appProperties,
             PlatformTransactionManager transactionManager
     ) {
+        this(jdbcTemplate, redisSeatLockService, appProperties, transactionManager, null);
+    }
+
+    @Autowired
+    public HoldExpiryScheduler(
+            JdbcTemplate jdbcTemplate,
+            RedisSeatLockService redisSeatLockService,
+            AppProperties appProperties,
+            PlatformTransactionManager transactionManager,
+            ApplicationEventPublisher eventPublisher
+    ) {
         this.jdbcTemplate = jdbcTemplate;
         this.redisSeatLockService = redisSeatLockService;
         this.appProperties = appProperties;
         this.txTemplate = new TransactionTemplate(transactionManager);
         this.txTemplate.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        this.eventPublisher = eventPublisher;
     }
 
     private record ReleasedHoldRow(
@@ -104,6 +122,23 @@ public class HoldExpiryScheduler {
                             RedisKeys.holdSeat(row.showId(), row.seatId()),
                             RedisKeys.holdValue(row.userId(), row.idempotencyKey())
                     );
+                }
+            }
+            if (eventPublisher != null) {
+                for (Long expiredBookingId : batchBookingIds) {
+                    try {
+                        List<String> intentIds = jdbcTemplate.queryForList(
+                                PENDING_STRIPE_INTENTS_SQL,
+                                String.class,
+                                expiredBookingId
+                        );
+                        if (!intentIds.isEmpty()) {
+                            eventPublisher.publishEvent(new CancelPendingStripeIntentsEvent(intentIds));
+                        }
+                    } catch (RuntimeException ex) {
+                        log.warn("Stripe intent cleanup skipped for expired booking {}: {}",
+                                expiredBookingId, ex.getMessage());
+                    }
                 }
             }
             totalExpiredBookings += batchBookingIds.size();

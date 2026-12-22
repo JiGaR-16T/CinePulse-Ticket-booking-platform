@@ -32,7 +32,7 @@ class FailFastModeValidatorTest {
 
     @ParameterizedTest
     @NullAndEmptySource
-    @ValueSource(strings = {"DEMO", "LIVE", "mock", "RAZORPAY", "STRIPE"})
+    @ValueSource(strings = {"DEMO", "LIVE", "mock", "RAZORPAY", "YOUPI"})
     void unsupportedPaymentModeFailsFastWithoutLeakingSecrets(String paymentMode) {
         FailFastModeValidator validator = new FailFastModeValidator(
                 baseProperties(paymentMode, "MOCK", false, false, true, VALID_JWT_SECRET, VALID_PEPPER, Map.of(1, VALID_HMAC)),
@@ -175,38 +175,70 @@ class FailFastModeValidatorTest {
     }
 
     @Test
-    void youpiEnabledRequiresNonBlankGatewayCredentialsWithoutSecretLeak() {
-        AppProperties invalidProps = new AppProperties(
+    void stripeTestModePassesAndRejectsLiveOrMissingKeys() {
+        AppProperties validStripe = new AppProperties(
                 new AppProperties.Booking(10, 10, 2, new BigDecimal("0.10"), new BigDecimal("150.00"), 7),
-                new AppProperties.Payment("MOCK", new AppProperties.Youpi(
-                        true, "http://localhost:6100", "http://localhost:7000",
-                        "merchant-1", "", "", true, 3600000L, 5000, 10000
+                new AppProperties.Payment("STRIPE", new AppProperties.Stripe(
+                        "sk_test_dummy_for_unit_test",
+                        "pk_test_dummy_for_unit_test",
+                        "whsec_dummy_for_unit_test"
                 )),
                 new AppProperties.Whatsapp("MOCK", false, false, "", "", "", "", "", false, "tpl", 5000, 20000, 120),
                 new AppProperties.Security(VALID_JWT_SECRET, VALID_PEPPER, Map.of(1, VALID_HMAC),
                         1, List.of("http://localhost:5173"), List.of("https://localhost"), true, 15, 7, 60, 10, 5)
         );
-        FailFastModeValidator invalidValidator = new FailFastModeValidator(
-                invalidProps, new MockEnvironment(), List.of("classpath:db/migration/common")
-        );
-        assertThatThrownBy(invalidValidator::validate)
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("YOUPI_ENABLED=true");
+        assertThatCode(() -> new FailFastModeValidator(
+                validStripe, new MockEnvironment(), List.of("classpath:db/migration/common")
+        ).validate()).doesNotThrowAnyException();
 
-        AppProperties validProps = new AppProperties(
+        AppProperties missingSecrets = new AppProperties(
                 new AppProperties.Booking(10, 10, 2, new BigDecimal("0.10"), new BigDecimal("150.00"), 7),
-                new AppProperties.Payment("MOCK", new AppProperties.Youpi(
-                        true, "http://localhost:6100", "http://localhost:7000",
-                        "merchant-1", "secret-key", "secret-webhook", true, 3600000L, 5000, 10000
+                new AppProperties.Payment("STRIPE", new AppProperties.Stripe("sk_test_only", "", "")),
+                new AppProperties.Whatsapp("MOCK", false, false, "", "", "", "", "", false, "tpl", 5000, 20000, 120),
+                new AppProperties.Security(VALID_JWT_SECRET, VALID_PEPPER, Map.of(1, VALID_HMAC),
+                        1, List.of("http://localhost:5173"), List.of("https://localhost"), true, 15, 7, 60, 10, 5)
+        );
+        assertThatThrownBy(() -> new FailFastModeValidator(
+                missingSecrets, new MockEnvironment(), List.of("classpath:db/migration/common")
+        ).validate())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("PAYMENT_MODE=STRIPE");
+
+        AppProperties liveSecretKey = new AppProperties(
+                new AppProperties.Booking(10, 10, 2, new BigDecimal("0.10"), new BigDecimal("150.00"), 7),
+                new AppProperties.Payment("STRIPE", new AppProperties.Stripe(
+                        "sk_live_must_be_rejected",
+                        "pk_test_dummy",
+                        "whsec_dummy"
                 )),
                 new AppProperties.Whatsapp("MOCK", false, false, "", "", "", "", "", false, "tpl", 5000, 20000, 120),
                 new AppProperties.Security(VALID_JWT_SECRET, VALID_PEPPER, Map.of(1, VALID_HMAC),
                         1, List.of("http://localhost:5173"), List.of("https://localhost"), true, 15, 7, 60, 10, 5)
         );
-        FailFastModeValidator validValidator = new FailFastModeValidator(
-                validProps, new MockEnvironment(), List.of("classpath:db/migration/common")
+        assertThatThrownBy(() -> new FailFastModeValidator(
+                liveSecretKey, new MockEnvironment(), List.of("classpath:db/migration/common")
+        ).validate())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("sk_live_")
+                .hasMessageNotContaining("sk_live_must_be_rejected");
+
+        AppProperties livePublishableKeyEvenInMock = new AppProperties(
+                new AppProperties.Booking(10, 10, 2, new BigDecimal("0.10"), new BigDecimal("150.00"), 7),
+                new AppProperties.Payment("MOCK", new AppProperties.Stripe(
+                        "",
+                        "pk_live_must_be_rejected",
+                        ""
+                )),
+                new AppProperties.Whatsapp("MOCK", false, false, "", "", "", "", "", false, "tpl", 5000, 20000, 120),
+                new AppProperties.Security(VALID_JWT_SECRET, VALID_PEPPER, Map.of(1, VALID_HMAC),
+                        1, List.of("http://localhost:5173"), List.of("https://localhost"), true, 15, 7, 60, 10, 5)
         );
-        assertThatCode(validValidator::validate).doesNotThrowAnyException();
+        assertThatThrownBy(() -> new FailFastModeValidator(
+                livePublishableKeyEvenInMock, new MockEnvironment(), List.of("classpath:db/migration/common")
+        ).validate())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("pk_live_")
+                .hasMessageNotContaining("pk_live_must_be_rejected");
     }
 
     private static AppProperties baseProperties(

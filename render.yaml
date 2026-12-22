@@ -9,7 +9,13 @@ services:
       - key: SPRING_PROFILES_ACTIVE
         value: dev
       - key: PAYMENT_MODE
-        value: MOCK
+        value: STRIPE
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_PUBLISHABLE_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
       - key: WHATSAPP_MODE
         value: MOCK
       - key: WHATSAPP_TEST_ENABLED

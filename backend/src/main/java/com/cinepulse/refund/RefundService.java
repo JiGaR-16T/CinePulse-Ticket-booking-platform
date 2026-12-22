@@ -8,6 +8,9 @@ import com.cinepulse.common.ConflictException;
 import com.cinepulse.common.NotFoundException;
 import com.cinepulse.common.PageResponse;
 import com.cinepulse.common.PaymentMode;
+import com.cinepulse.common.StripePaymentEvents.LateStripePaymentRefundEvent;
+import com.cinepulse.common.StripeRefundPort;
+import com.cinepulse.common.StripeRefundPort.StripeRefundResult;
 import com.cinepulse.payment.Payment;
 import com.cinepulse.payment.PaymentRepository;
 import com.cinepulse.payment.PaymentStatus;
@@ -15,7 +18,9 @@ import com.cinepulse.refund.RefundDtos.AdminRefundDto;
 import com.cinepulse.refund.RefundDtos.CancellationRefundResult;
 import com.cinepulse.refund.RefundProvider.RefundExecutionResult;
 import com.cinepulse.user.User;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Profile;
+import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -79,6 +84,7 @@ public class RefundService {
     private final PaymentRepository paymentRepository;
     private final BookingRepository bookingRepository;
     private final RefundProvider refundProvider;
+    private final StripeRefundPort stripeRefundPort;
     private final AuditService auditService;
     private final JdbcTemplate jdbcTemplate;
     private final TransactionTemplate readCommittedTx;
@@ -93,10 +99,25 @@ public class RefundService {
             JdbcTemplate jdbcTemplate,
             PlatformTransactionManager transactionManager
     ) {
+        this(refundRepository, paymentRepository, bookingRepository, refundProvider, auditService, jdbcTemplate, transactionManager, null);
+    }
+
+    @Autowired
+    public RefundService(
+            RefundRepository refundRepository,
+            PaymentRepository paymentRepository,
+            BookingRepository bookingRepository,
+            RefundProvider refundProvider,
+            AuditService auditService,
+            JdbcTemplate jdbcTemplate,
+            PlatformTransactionManager transactionManager,
+            StripeRefundPort stripeRefundPort
+    ) {
         this.refundRepository = refundRepository;
         this.paymentRepository = paymentRepository;
         this.bookingRepository = bookingRepository;
         this.refundProvider = refundProvider;
+        this.stripeRefundPort = stripeRefundPort;
         this.auditService = auditService;
         this.jdbcTemplate = jdbcTemplate;
 
@@ -109,7 +130,7 @@ public class RefundService {
     }
 
     /**
-     * Executes full MOCK refund inside the caller's locked booking cancellation transaction.
+     * Executes full refund (MOCK or real Stripe) inside the caller's locked booking cancellation transaction.
      * Skips creating any {@code refunds} row when {@code payment.amount == 0.00}.
      */
     @Transactional(propagation = Propagation.MANDATORY)
@@ -127,12 +148,16 @@ public class RefundService {
             );
         }
 
+        PaymentMode refundMode = successPayment.getPaymentMode() == PaymentMode.STRIPE
+                ? PaymentMode.STRIPE
+                : PaymentMode.MOCK;
+
         BigDecimal paidAmount = successPayment.getAmount().setScale(2, RoundingMode.HALF_UP);
         if (paidAmount.compareTo(BigDecimal.ZERO) == 0) {
             return new CancellationRefundResult(
                     null,
                     null,
-                    PaymentMode.MOCK,
+                    refundMode,
                     NOT_APPLICABLE_ZERO_AMOUNT,
                     BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP)
             );
@@ -148,18 +173,20 @@ public class RefundService {
         }
 
         // Strict INITIATED-first persistence matching trg_refunds_enforce_full
+        String refundRef = generateRefundRef(refundMode);
         Refund refund = new Refund(
                 successPayment,
                 booking,
+                refundMode,
                 paidAmount,
                 reason,
-                generateRefundRef(),
+                refundRef,
                 actorUser,
                 dbNow
         );
         refund = refundRepository.saveAndFlush(refund);
 
-        RefundExecutionResult result = refundProvider.process(paidAmount, refund.getRefundRef());
+        RefundExecutionResult result = executeRefundWithProvider(successPayment, refundMode, paidAmount, refund.getRefundRef(), reason);
         if (result != null && result.status() == RefundStatus.PROCESSED) {
             refund.markProcessed(dbNow);
         } else {
@@ -174,6 +201,71 @@ public class RefundService {
                 refund.getRefundStatus().name(),
                 refund.getAmount()
         );
+    }
+
+    @EventListener
+    public void onLateStripePaymentRefund(LateStripePaymentRefundEvent event) {
+        if (event != null) {
+            refundLateStripePayment(event.paymentId(), event.reason());
+        }
+    }
+
+    /**
+     * Automatically issues a full Stripe refund for a late payment marked {@code NEEDS_REFUND}
+     * (money arrived after the 10-minute seat hold expired or seats were released).
+     * Persists {@code INITIATED -> PROCESSED} or {@code FAILED} (retryable via admin).
+     */
+    public CancellationRefundResult refundLateStripePayment(long paymentId, String reason) {
+        if (paymentId <= 0) {
+            throw new BadRequestException("INVALID_PAYMENT_ID", "paymentId must be positive");
+        }
+        return readCommittedTx.execute(txStatus -> {
+            Payment payment = paymentRepository.findByIdForUpdate(paymentId)
+                    .orElseThrow(() -> new NotFoundException("PAYMENT_NOT_FOUND", "Payment not found"));
+            if (payment.getPaymentMode() != PaymentMode.STRIPE
+                    || payment.getPaymentStatus() != PaymentStatus.NEEDS_REFUND) {
+                throw new ConflictException(
+                        "PAYMENT_NOT_NEEDS_REFUND",
+                        "Payment is not a NEEDS_REFUND Stripe payment"
+                );
+            }
+            if (refundRepository.existsByPaymentIdAndRefundStatusIn(
+                    payment.getId(),
+                    List.of(RefundStatus.INITIATED, RefundStatus.PROCESSED))) {
+                return null;
+            }
+            Instant dbNow = bookingRepository.selectDbNow();
+            BigDecimal paidAmount = payment.getAmount().setScale(2, RoundingMode.HALF_UP);
+            Refund refund = new Refund(
+                    payment,
+                    payment.getBooking(),
+                    PaymentMode.STRIPE,
+                    paidAmount,
+                    reason,
+                    generateRefundRef(PaymentMode.STRIPE),
+                    payment.getBooking().getUser(),
+                    dbNow
+            );
+            refund = refundRepository.saveAndFlush(refund);
+
+            RefundExecutionResult result = executeRefundWithProvider(payment, PaymentMode.STRIPE, paidAmount, refund.getRefundRef(), reason);
+            if (result != null && result.status() == RefundStatus.PROCESSED) {
+                refund.markProcessed(dbNow);
+                payment.updateStripeMetadata("REFUNDED", payment.getLastWebhookDeliveryId());
+                paymentRepository.saveAndFlush(payment);
+            } else {
+                refund.markFailed();
+            }
+            refund = refundRepository.saveAndFlush(refund);
+
+            return new CancellationRefundResult(
+                    refund.getId(),
+                    refund.getRefundRef(),
+                    refund.getRefundMode(),
+                    refund.getRefundStatus().name(),
+                    refund.getAmount()
+            );
+        });
     }
 
     public PageResponse<AdminRefundDto> listAdminRefunds(
@@ -299,7 +391,13 @@ public class RefundService {
                 );
             }
 
-            RefundExecutionResult result = refundProvider.process(refund.getAmount(), refund.getRefundRef());
+            RefundExecutionResult result = executeRefundWithProvider(
+                    payment,
+                    refund.getRefundMode(),
+                    refund.getAmount(),
+                    refund.getRefundRef(),
+                    refund.getReason()
+            );
             if (result == null || result.status() != RefundStatus.PROCESSED) {
                 throw new IllegalStateException("Refund retry did not return PROCESSED outcome");
             }
@@ -307,6 +405,10 @@ public class RefundService {
             Instant dbNow = bookingRepository.selectDbNow();
             refund.markProcessed(dbNow);
             refund = refundRepository.saveAndFlush(refund);
+            if (payment.getPaymentMode() == PaymentMode.STRIPE && payment.getPaymentStatus() == PaymentStatus.NEEDS_REFUND) {
+                payment.updateStripeMetadata("REFUNDED", payment.getLastWebhookDeliveryId());
+                paymentRepository.saveAndFlush(payment);
+            }
 
             Map<String, Object> auditDetails = new LinkedHashMap<>();
             auditDetails.put("bookingId", refund.getBooking().getId());
@@ -345,15 +447,44 @@ public class RefundService {
         }
     }
 
+    private RefundExecutionResult executeRefundWithProvider(
+            Payment payment,
+            PaymentMode refundMode,
+            BigDecimal amount,
+            String refundRef,
+            String reason
+    ) {
+        if (refundMode == PaymentMode.STRIPE) {
+            if (stripeRefundPort == null || !StringUtils.hasText(payment.getExternalPaymentId())) {
+                return new RefundExecutionResult(RefundStatus.FAILED, "Stripe refund unavailable");
+            }
+            long amountPaise = amount.setScale(2, RoundingMode.HALF_UP).movePointRight(2).longValueExact();
+            StripeRefundResult snapshot = stripeRefundPort.createStripeRefund(
+                    payment.getExternalPaymentId(),
+                    amountPaise,
+                    "refund:" + refundRef,
+                    reason
+            );
+            if (snapshot != null && ("succeeded".equalsIgnoreCase(snapshot.status()) || "pending".equalsIgnoreCase(snapshot.status()))) {
+                return new RefundExecutionResult(RefundStatus.PROCESSED, "Stripe refund " + snapshot.id());
+            }
+            return new RefundExecutionResult(
+                    RefundStatus.FAILED,
+                    snapshot != null && snapshot.failureReason() != null ? snapshot.failureReason() : "Stripe refund failed"
+            );
+        }
+        return refundProvider.process(amount, refundRef);
+    }
+
     private static PaymentMode parseRefundMode(String raw) {
         if (!StringUtils.hasText(raw)) {
             return null;
         }
-        String trimmed = raw.trim().toUpperCase(Locale.ROOT);
-        if (!PaymentMode.MOCK.name().equals(trimmed)) {
-            throw new BadRequestException("INVALID_REFUND_MODE", "Only MOCK refundMode is supported");
+        try {
+            return PaymentMode.valueOf(raw.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException ex) {
+            throw new BadRequestException("INVALID_REFUND_MODE", "Unsupported refundMode filter: " + raw);
         }
-        return PaymentMode.MOCK;
     }
 
     private static String toLowerPrefixPattern(String raw) {
@@ -377,11 +508,12 @@ public class RefundService {
         }
     }
 
-    private static String generateRefundRef() {
+    private static String generateRefundRef(PaymentMode mode) {
         char[] out = new char[REF_RANDOM_LEN];
         for (int i = 0; i < REF_RANDOM_LEN; i++) {
             out[i] = CROCKFORD_BASE32[SECURE_RANDOM.nextInt(CROCKFORD_BASE32.length)];
         }
-        return "SIM-REF-" + new String(out);
+        String prefix = mode == PaymentMode.STRIPE ? "STR-REF-" : "SIM-REF-";
+        return prefix + new String(out);
     }
 }

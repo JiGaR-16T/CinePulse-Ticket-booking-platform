@@ -14,9 +14,10 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Startup fail-fast guard enforcing safe MOCK-only payments, permanently disabled LIVE WhatsApp,
- * required TEST WhatsApp credentials when enabled, minimum 32-byte cryptographic secrets,
- * and strict production Flyway migration path isolation. Skipped only under {@code foundation-smoke}.
+ * Startup fail-fast guard enforcing {@code MOCK} or test-mode {@code STRIPE} payments (rejecting
+ * any {@code sk_live_}/{@code pk_live_} keys), permanently disabled LIVE WhatsApp, required TEST
+ * WhatsApp credentials when enabled, minimum 32-byte cryptographic secrets, and strict production
+ * Flyway migration path isolation. Skipped only under {@code foundation-smoke}.
  */
 @Component
 @Profile("!foundation-smoke")
@@ -48,25 +49,54 @@ public class FailFastModeValidator {
 
     private void validatePaymentMode() {
         String mode = properties.payment().mode();
-        if (!"MOCK".equals(mode)) {
-            throw new IllegalStateException(
-                    "Unsupported PAYMENT_MODE configured (only 'MOCK' is permitted; got '"
-                            + sanitizeModeLabel(mode) + "')"
-            );
-        }
-        AppProperties.Youpi youpi = properties.payment().youpi();
-        if (youpi != null && youpi.enabled()) {
-            if (!StringUtils.hasText(youpi.apiUrl())
-                    || !StringUtils.hasText(youpi.portalUrl())
-                    || !StringUtils.hasText(youpi.merchantId())
-                    || !StringUtils.hasText(youpi.merchantKey())
-                    || !StringUtils.hasText(youpi.webhookSecret())) {
+        AppProperties.Stripe stripe = properties.payment().stripe();
+
+        // Always reject live Stripe keys regardless of active PAYMENT_MODE
+        if (stripe != null) {
+            if (isLiveStripeKey(stripe.secretKey(), "sk_live_")) {
                 throw new IllegalStateException(
-                        "YOUPI_ENABLED=true requires non-blank YOUPI_API_URL, YOUPI_PORTAL_URL, "
-                                + "YOUPI_MERCHANT_ID, YOUPI_MERCHANT_KEY, and YOUPI_WEBHOOK_SECRET"
+                        "STRIPE_SECRET_KEY with live prefix 'sk_live_' is strictly prohibited (test keys only)"
+                );
+            }
+            if (isLiveStripeKey(stripe.publishableKey(), "pk_live_")) {
+                throw new IllegalStateException(
+                        "STRIPE_PUBLISHABLE_KEY with live prefix 'pk_live_' is strictly prohibited (test keys only)"
                 );
             }
         }
+
+        if ("MOCK".equals(mode)) {
+            return;
+        }
+        if ("STRIPE".equals(mode)) {
+            if (stripe == null
+                    || !StringUtils.hasText(stripe.secretKey())
+                    || !StringUtils.hasText(stripe.publishableKey())
+                    || !StringUtils.hasText(stripe.webhookSecret())) {
+                throw new IllegalStateException(
+                        "PAYMENT_MODE=STRIPE requires non-blank STRIPE_SECRET_KEY, STRIPE_PUBLISHABLE_KEY, and STRIPE_WEBHOOK_SECRET"
+                );
+            }
+            if (!stripe.secretKey().trim().startsWith("sk_test_")) {
+                throw new IllegalStateException(
+                        "STRIPE_SECRET_KEY must be a Stripe test key starting with 'sk_test_'"
+                );
+            }
+            if (!stripe.publishableKey().trim().startsWith("pk_test_")) {
+                throw new IllegalStateException(
+                        "STRIPE_PUBLISHABLE_KEY must be a Stripe test key starting with 'pk_test_'"
+                );
+            }
+            return;
+        }
+        throw new IllegalStateException(
+                "Unsupported PAYMENT_MODE configured (only 'MOCK' or 'STRIPE' is permitted; got '"
+                        + sanitizeModeLabel(mode) + "')"
+        );
+    }
+
+    private static boolean isLiveStripeKey(String key, String livePrefix) {
+        return key != null && key.trim().startsWith(livePrefix);
     }
 
     private void validateWhatsappMode() {

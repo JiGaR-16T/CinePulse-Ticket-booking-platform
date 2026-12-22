@@ -12,6 +12,7 @@ import com.cinepulse.common.IdempotencyKeyValidator;
 import com.cinepulse.common.NotFoundException;
 import com.cinepulse.common.RateLimiter;
 import com.cinepulse.common.RedisKeys;
+import com.cinepulse.common.StripePaymentEvents.CancelPendingStripeIntentsEvent;
 import com.cinepulse.config.AppProperties;
 import com.cinepulse.pricing.PricingService;
 import com.cinepulse.show.Show;
@@ -21,6 +22,8 @@ import com.cinepulse.show.ShowSeatStatus;
 import com.cinepulse.show.ShowService;
 import com.cinepulse.user.User;
 import jakarta.persistence.EntityManager;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.BatchPreparedStatementSetter;
@@ -66,6 +69,14 @@ public class BookingService {
                 booking_id, show_id, seat_id, seat_price, seat_number_snapshot, seat_category_snapshot
             ) VALUES (?, ?, ?, ?, ?, ?)
             """;
+    private static final String PENDING_STRIPE_INTENTS_SQL = """
+            SELECT external_payment_id
+            FROM public.payments
+            WHERE booking_id = ?
+              AND provider_code = 'STRIPE'
+              AND payment_status = 'PENDING'
+              AND external_payment_id IS NOT NULL
+            """;
 
     private static final DateTimeFormatter REF_DATE_FORMAT =
             DateTimeFormatter.ofPattern("yyyyMMdd", Locale.ROOT).withZone(ZoneOffset.UTC);
@@ -85,6 +96,7 @@ public class BookingService {
     private final AppProperties appProperties;
     private final EntityManager entityManager;
     private final JdbcTemplate jdbcTemplate;
+    private final ApplicationEventPublisher eventPublisher;
     private final TransactionTemplate readCommittedTx;
     private final TransactionTemplate readOnlyTx;
 
@@ -103,6 +115,29 @@ public class BookingService {
             JdbcTemplate jdbcTemplate,
             PlatformTransactionManager transactionManager
     ) {
+        this(bookingRepository, bookingSeatRepository, bookingStatusHistoryRepository,
+                showSeatRepository, showService, pricingService, redisSeatLockService,
+                idempotencyKeyValidator, rateLimiter, appProperties, entityManager,
+                jdbcTemplate, transactionManager, null);
+    }
+
+    @Autowired
+    public BookingService(
+            BookingRepository bookingRepository,
+            BookingSeatRepository bookingSeatRepository,
+            BookingStatusHistoryRepository bookingStatusHistoryRepository,
+            ShowSeatRepository showSeatRepository,
+            ShowService showService,
+            PricingService pricingService,
+            RedisSeatLockService redisSeatLockService,
+            IdempotencyKeyValidator idempotencyKeyValidator,
+            RateLimiter rateLimiter,
+            AppProperties appProperties,
+            EntityManager entityManager,
+            JdbcTemplate jdbcTemplate,
+            PlatformTransactionManager transactionManager,
+            ApplicationEventPublisher eventPublisher
+    ) {
         this.bookingRepository = bookingRepository;
         this.bookingSeatRepository = bookingSeatRepository;
         this.bookingStatusHistoryRepository = bookingStatusHistoryRepository;
@@ -115,6 +150,7 @@ public class BookingService {
         this.appProperties = appProperties;
         this.entityManager = entityManager;
         this.jdbcTemplate = jdbcTemplate;
+        this.eventPublisher = eventPublisher;
 
         this.readCommittedTx = new TransactionTemplate(transactionManager);
         this.readCommittedTx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
@@ -138,7 +174,8 @@ public class BookingService {
             long showId,
             long userId,
             UUID idempotencyKey,
-            List<Long> releasedSeatIds
+            List<Long> releasedSeatIds,
+            List<String> pendingStripeIntentIds
     ) {
     }
 
@@ -238,6 +275,9 @@ public class BookingService {
         String token = RedisKeys.holdValue(outcome.userId(), outcome.idempotencyKey());
         for (Long seatId : outcome.releasedSeatIds()) {
             redisSeatLockService.compareAndDeleteQuietly(RedisKeys.holdSeat(outcome.showId(), seatId), token);
+        }
+        if (eventPublisher != null && !outcome.pendingStripeIntentIds().isEmpty()) {
+            eventPublisher.publishEvent(new CancelPendingStripeIntentsEvent(outcome.pendingStripeIntentIds()));
         }
         return new CancelHoldResponse(outcome.bookingId(), BookingStatus.CANCELLED);
     }
@@ -575,12 +615,17 @@ public class BookingService {
                 dbNow
         ));
 
+        List<String> pendingStripeIntentIds = eventPublisher != null
+                ? jdbcTemplate.queryForList(PENDING_STRIPE_INTENTS_SQL, String.class, bookingId)
+                : List.of();
+
         return new CancelHoldTxOutcome(
                 booking.getId(),
                 showId,
                 userId,
                 booking.getIdempotencyKey(),
-                List.copyOf(releasedSeatIds)
+                List.copyOf(releasedSeatIds),
+                List.copyOf(pendingStripeIntentIds)
         );
     }
 

@@ -24,6 +24,7 @@
         <wiremock.version>3.13.2</wiremock.version>
         <archunit.version>1.5.1</archunit.version>
         <firebase-admin.version>9.4.3</firebase-admin.version>
+        <stripe-java.version>35.0.0</stripe-java.version>
     </properties>
 
     <dependencies>
@@ -89,6 +90,11 @@
             <groupId>com.google.firebase</groupId>
             <artifactId>firebase-admin</artifactId>
             <version>${firebase-admin.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.stripe</groupId>
+            <artifactId>stripe-java</artifactId>
+            <version>${stripe-java.version}</version>
         </dependency>
 
         <!-- Testing -->

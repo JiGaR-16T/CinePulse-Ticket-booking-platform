@@ -20,7 +20,8 @@ import java.math.BigDecimal;
 import java.time.Instant;
 
 /**
- * Full simulated refund entity mapped to {@code public.refunds}.
+ * Full refund entity mapped to {@code public.refunds} (supports {@code MOCK}, {@code STRIPE},
+ * and historical {@code YOUPI} rows).
  */
 @Entity
 @Table(name = "refunds")
@@ -77,9 +78,22 @@ public class Refund {
             User initiatedByUser,
             Instant createdAt
     ) {
+        this(payment, booking, PaymentMode.MOCK, amount, reason, refundRef, initiatedByUser, createdAt);
+    }
+
+    public Refund(
+            Payment payment,
+            Booking booking,
+            PaymentMode refundMode,
+            BigDecimal amount,
+            String reason,
+            String refundRef,
+            User initiatedByUser,
+            Instant createdAt
+    ) {
         this.payment = payment;
         this.booking = booking;
-        this.refundMode = PaymentMode.MOCK;
+        this.refundMode = refundMode == null ? PaymentMode.MOCK : refundMode;
         this.amount = amount;
         this.refundStatus = RefundStatus.INITIATED;
         this.reason = reason;
