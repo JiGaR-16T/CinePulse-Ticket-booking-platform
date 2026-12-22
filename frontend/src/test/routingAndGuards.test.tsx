@@ -84,7 +84,7 @@ const CUSTOMER_EXPECTED_HEADINGS: Record<string, string | RegExp> = {
   '/shows/:showId/seats': 'Echoes of Horizon',
   '/grab-a-bite/:bookingId': 'Grab a Bite',
   '/checkout/:bookingId': 'Booking Summary',
-  '/payment/:bookingId': 'Simulated Payment',
+  '/payment/:bookingId': 'Card Payment',
   '/bookings': 'Booking History',
   '/bookings/:bookingId': 'Echoes of Horizon',
   '/bookings/:bookingId/confirmation': /Booking Confirmed/i,

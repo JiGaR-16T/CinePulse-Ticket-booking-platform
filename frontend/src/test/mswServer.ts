@@ -38,8 +38,8 @@ import {
 } from './fixtures'
 
 export const defaultHandlers = [
-  http.get('*/api/v1/payments/youpi/config', () =>
-    HttpResponse.json({ enabled: false, portalUrl: null }),
+  http.get('*/api/v1/payments/stripe/config', () =>
+    HttpResponse.json({ enabled: false, publishableKey: null, testMode: true }),
   ),
   http.get('*/api/v1/food/menu', () =>
     HttpResponse.json({

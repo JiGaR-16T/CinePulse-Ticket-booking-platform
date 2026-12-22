@@ -1,6 +1,6 @@
 export type UserRole = 'USER' | 'ADMIN'
 
-export type PaymentMode = 'MOCK' | 'YOUPI'
+export type PaymentMode = 'MOCK' | 'YOUPI' | 'STRIPE'
 
 export type WhatsAppMode = 'MOCK' | 'TEST' | 'LIVE'
 

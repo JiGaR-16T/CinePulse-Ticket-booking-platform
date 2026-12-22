@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { cancelBookingHold, getBookingDetail, getMyProfile, getYoupiConfig, updateMyProfile } from '../../api'
+import { cancelBookingHold, getBookingDetail, getMyProfile, updateMyProfile } from '../../api'
 import { useAuth } from '../../app/auth-context'
 import { useToast } from '../../app/toast-context'
 import { DemoBadge } from '../../components/common/DemoBadge'
@@ -29,18 +29,9 @@ import { isApiError, normalizeApiError } from '../../lib/errors'
 import { formatInr } from '../../lib/money'
 import type {
   BookingDetailDto,
-  PaymentMethod,
   TicketDeliveryMode,
   UserProfileDto,
-  YoupiConfigResponse,
 } from '../../types'
-
-const PAYMENT_METHOD_LABELS: ReadonlyArray<{ value: PaymentMethod; label: string; hint: string }> = [
-  { value: 'UPI', label: 'UPI (Demo)', hint: 'Instant simulated UPI approval' },
-  { value: 'CARD', label: 'Credit / Debit Card (Demo)', hint: 'No card number or CVV needed' },
-  { value: 'NET_BANKING', label: 'Net Banking (Demo)', hint: 'Simulated bank gateway' },
-  { value: 'WALLET', label: 'Mobile Wallet (Demo)', hint: 'Simulated wallet transfer' },
-]
 
 export function CheckoutPage() {
   const { bookingId } = useParams<{ bookingId: string }>()
@@ -56,9 +47,6 @@ export function CheckoutPage() {
   const [deliveryMode, setDeliveryMode] = useState<TicketDeliveryMode>(
     () => existingDraft?.deliveryMode ?? user?.ticketMode ?? 'M_TICKET',
   )
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(
-    () => existingDraft?.paymentMethod ?? 'UPI',
-  )
   const [appliedCoupon, setAppliedCoupon] = useState<AppliedCouponPreview | null>(null)
   const [releaseModalOpen, setReleaseModalOpen] = useState(false)
   const [releasing, setReleasing] = useState(false)
@@ -68,23 +56,6 @@ export function CheckoutPage() {
   const [whatsappConsent, setWhatsappConsent] = useState(false)
   const [savingWhatsapp, setSavingWhatsapp] = useState(false)
   const [whatsappError, setWhatsappError] = useState<string | null>(null)
-  const [youpiConfig, setYoupiConfig] = useState<YoupiConfigResponse>(() => ({
-    enabled: import.meta.env.VITE_YOUPI_ENABLED === 'true',
-    portalUrl: import.meta.env.VITE_YOUPI_PORTAL_URL || null,
-  }))
-
-  useEffect(() => {
-    const controller = new AbortController()
-    getYoupiConfig(controller.signal)
-      .then((cfg) => {
-        setYoupiConfig(cfg)
-        if (cfg.enabled) {
-          setPaymentMethod('UPI')
-        }
-      })
-      .catch(() => {})
-    return () => controller.abort()
-  }, [])
 
   const loadBooking = useCallback(
     (signal: AbortSignal) => getBookingDetail(parsedBookingId, signal),
@@ -189,7 +160,7 @@ export function CheckoutPage() {
     const nextDraft = {
       deliveryMode,
       couponCode: effectiveCouponCode,
-      paymentMethod: youpiConfig.enabled ? 'UPI' : paymentMethod,
+      paymentMethod: 'CARD' as const,
       discountAmount: effectiveDiscount,
       previewTotal: effectiveTotal,
     }
@@ -457,54 +428,18 @@ export function CheckoutPage() {
             </Card>
           )}
 
-          {youpiConfig.enabled ? (
-            <Card>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-base font-bold text-text-primary">
-                  Payment Method — YouPI PG (UPI)
-                </h2>
-                <Badge variant="success">UPI Instant Pay</Badge>
-              </div>
-              <p className="mt-1 text-xs text-text-secondary">
-                Complete payment with WhatsApp OTP and UPI QR on the next step for instant ticket confirmation.
-              </p>
-              <div className="mt-3 rounded-xl border border-crimson bg-crimson-soft/40 p-3">
-                <Radio
-                  name="payment-method"
-                  label="UPI (YouPI PG — QR & WhatsApp Verification)"
-                  checked
-                  disabled={isExpired}
-                  onChange={() => setPaymentMethod('UPI')}
-                />
-                <p className="mt-1 pl-6 text-xs text-text-secondary">
-                  Supports any UPI app (GPay, PhonePe, Paytm, BHIM) via scanned QR.
-                </p>
-              </div>
-            </Card>
-          ) : (
-            <Card>
+          <Card>
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-base font-bold text-text-primary">
-                Demo Payment Method (Mode: MOCK)
+                Card Payment (Stripe)
               </h2>
-              <p className="mt-1 text-xs text-text-secondary">
-                No real card numbers, CVVs, or UPI PINs are ever collected.
-              </p>
-              <div className="mt-3 grid gap-2.5 sm:grid-cols-2" role="radiogroup" aria-label="Payment method">
-                {PAYMENT_METHOD_LABELS.map((item) => (
-                  <div key={item.value} className="rounded-xl border border-border p-3">
-                    <Radio
-                      name="payment-method"
-                      label={item.label}
-                      checked={paymentMethod === item.value}
-                      disabled={isExpired}
-                      onChange={() => setPaymentMethod(item.value)}
-                    />
-                    <p className="mt-1 pl-6 text-xs text-text-secondary">{item.hint}</p>
-                  </div>
-                ))}
-              </div>
-            </Card>
-          )}
+              <Badge variant="info">Stripe test mode</Badge>
+            </div>
+            <p className="mt-1 text-xs text-text-secondary">
+              You will enter card details securely on the next step via Stripe Payment Element.
+              Card numbers never touch CinePulse servers. The final amount is calculated by the server.
+            </p>
+          </Card>
         </div>
 
         {/* Right Column (40%) */}
@@ -562,9 +497,7 @@ export function CheckoutPage() {
               disabled={isExpired}
               onClick={handleProceedToPayment}
             >
-              {youpiConfig.enabled
-                ? `Proceed to UPI Payment (${formatInr(effectiveTotal)})`
-                : `Proceed to Pay ${formatInr(effectiveTotal)}`}
+              Proceed to Pay {formatInr(effectiveTotal)}
             </Button>
             <Button
               variant="secondary"
@@ -589,9 +522,7 @@ export function CheckoutPage() {
             </p>
           </div>
           <Button disabled={isExpired} onClick={handleProceedToPayment}>
-            {youpiConfig.enabled
-              ? `Pay with UPI (${formatInr(effectiveTotal)})`
-              : `Proceed to Pay ${formatInr(effectiveTotal)}`}
+            Proceed to Pay {formatInr(effectiveTotal)}
           </Button>
         </div>
       </div>

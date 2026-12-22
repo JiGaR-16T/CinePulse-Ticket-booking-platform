@@ -1,5 +1,5 @@
 import axe from 'axe-core'
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -11,7 +11,6 @@ import { AppRouter } from '../routes/AppRouter'
 import type { NotificationStatus } from '../types'
 import {
   MOCK_BOOKING_CONFIRMED_DETAIL,
-  MOCK_BOOKING_HOLD_DETAIL,
   MOCK_NOTIFICATIONS,
   MOCK_TICKET_M_TICKET,
 } from './fixtures'
@@ -61,137 +60,7 @@ afterEach(() => {
   clearAllActionIdempotencyKeys()
 })
 
-describe('Simulated Payment, Confirmation & Digital Tickets (4.16 - 4.18)', () => {
-  it('renders MOCK sandbox banner with zero card/PIN inputs, reuses Idempotency-Key on retry, and handles all 4 outcomes + HOLD_EXPIRED', async () => {
-    savePersistedCity({ id: 1, name: 'Mumbai', state: 'Maharashtra' })
-
-    const payKeys: string[] = []
-    let failNetworkOnce = true
-
-    server.use(
-      http.get('*/api/v1/bookings/42', () =>
-        HttpResponse.json({
-          ...MOCK_BOOKING_HOLD_DETAIL,
-          serverTime: '2099-01-01T00:00:00Z',
-          holdExpiresAt: '2099-01-01T00:10:00Z',
-        }),
-      ),
-      http.post('*/api/v1/payments/simulate', async ({ request }) => {
-        const key = request.headers.get('Idempotency-Key') ?? ''
-        payKeys.push(key)
-        const body = (await request.json()) as { simulateOutcome: string }
-        if (body.simulateOutcome === 'SUCCESS' && failNetworkOnce) {
-          failNetworkOnce = false
-          return HttpResponse.json(
-            { status: 500, code: 'SERVER_ERROR', title: 'Error', detail: 'Retry please' },
-            { status: 500 },
-          )
-        }
-        return HttpResponse.json({
-          paymentId: 88,
-          bookingId: 42,
-          bookingReference: 'CP-20261207-HOLD42',
-          bookingStatus: body.simulateOutcome === 'SUCCESS' ? 'CONFIRMED' : body.simulateOutcome === 'TIMED_OUT' ? 'EXPIRED' : body.simulateOutcome,
-          paymentStatus: body.simulateOutcome,
-          paymentMode: 'MOCK',
-          providerCode: 'MOCK_GATEWAY',
-          amountPaid: 770,
-          transactionRef: `SIM-TXN-${body.simulateOutcome}`,
-          createdAt: '2026-12-07T10:00:00Z',
-          paidAt: body.simulateOutcome === 'SUCCESS' ? '2026-12-07T10:01:00Z' : null,
-          ticketCode: body.simulateOutcome === 'SUCCESS' ? 'TKT-1234' : null,
-          whatsappMode: 'MOCK',
-          notificationStatus: body.simulateOutcome === 'SUCCESS' ? 'MOCK_GENERATED' : null,
-          simulated: true,
-        })
-      }),
-    )
-
-    const view = renderAuthRoute('/payment/42')
-    expect(
-      await screen.findByText(
-        'Demo Payment Sandbox — No Real Money Charged (Mode: MOCK)',
-        {},
-        { timeout: 4000 },
-      ),
-    ).toBeInTheDocument()
-
-    // Zero PAN/CVV/PIN inputs anywhere in the DOM
-    expect(document.querySelectorAll('input')).toHaveLength(0)
-
-    await act(async () => {
-      const results = await axe.run(view.container)
-      expect(
-        results.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious'),
-      ).toEqual([])
-    })
-
-    // Simulate FAILED, CANCELLED, TIMED_OUT outcomes
-    for (const [btnLabel, expectedRef] of [
-      ['Simulate Failed', 'SIM-TXN-FAILED'],
-      ['Cancel Payment', 'SIM-TXN-CANCELLED'],
-      ['Simulate Timeout', 'SIM-TXN-TIMED_OUT'],
-    ] as const) {
-      const outcomeView = renderAuthRoute('/payment/42')
-      const btn = await within(outcomeView.container).findByRole('button', { name: btnLabel })
-      vi.useFakeTimers()
-      fireEvent.click(btn)
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(1300)
-      })
-      vi.useRealTimers()
-      expect(await within(outcomeView.container).findByText(expectedRef)).toBeInTheDocument()
-      expect(
-        within(outcomeView.container).getByRole('button', { name: 'Select Seats Again' }),
-      ).toBeInTheDocument()
-      outcomeView.unmount()
-    }
-
-    // Retry SUCCESS reuses exact Idempotency-Key and navigates to confirmation
-    vi.useFakeTimers()
-    fireEvent.click(screen.getByRole('button', { name: /Simulate Success/i }))
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1300)
-    })
-    vi.useRealTimers()
-    await waitFor(() => expect(payKeys).toHaveLength(4))
-
-    vi.useFakeTimers()
-    fireEvent.click(screen.getByRole('button', { name: /Simulate Success/i }))
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1300)
-    })
-    vi.useRealTimers()
-
-    await waitFor(() => {
-      expect(screen.getByTestId('loc-echo')).toHaveTextContent('/bookings/42/confirmation')
-    })
-    expect(payKeys[3]).toBe(payKeys[4])
-    view.unmount()
-
-    // HOLD_EXPIRED during payment opens Hold Expired modal
-    server.use(
-      http.post('*/api/v1/payments/simulate', () =>
-        HttpResponse.json(
-          { status: 409, code: 'HOLD_EXPIRED', title: 'Conflict', detail: 'Hold expired' },
-          { status: 409 },
-        ),
-      ),
-    )
-    const expView = renderAuthRoute('/payment/42')
-    const successBtn = await expView.findByRole('button', { name: /Simulate Success/i })
-    vi.useFakeTimers()
-    fireEvent.click(successBtn)
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1300)
-    })
-    vi.useRealTimers()
-    expect(
-      await expView.findByRole('dialog', { name: 'Your 10-minute seat hold has expired' }),
-    ).toBeInTheDocument()
-    expView.unmount()
-  }, 15000)
-
+describe('Confirmation & Digital Tickets (4.17 - 4.18)', () => {
   it('guards non-confirmed confirmation route, polls non-final TEST WhatsApp statuses until final, and shows failure note', async () => {
     savePersistedCity({ id: 1, name: 'Mumbai', state: 'Maharashtra' })
 

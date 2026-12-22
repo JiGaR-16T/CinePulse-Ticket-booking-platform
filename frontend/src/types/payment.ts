@@ -12,7 +12,7 @@ export type PaymentStatus =
   | 'TIMED_OUT'
   | 'NEEDS_REFUND'
 
-export type PaymentProviderCode = 'MOCK_GATEWAY' | 'YOUPI_PG'
+export type PaymentProviderCode = 'MOCK_GATEWAY' | 'YOUPI_PG' | 'STRIPE'
 
 export type SimulatedPaymentOutcome = 'SUCCESS' | 'FAILED' | 'CANCELLED' | 'TIMED_OUT'
 
@@ -71,26 +71,24 @@ export interface AdminPaymentDto {
   settlementState?: string | null
 }
 
-export interface YoupiConfigResponse {
+export interface StripeConfigResponse {
   enabled: boolean
-  portalUrl: string | null
+  publishableKey: string | null
+  testMode: boolean
 }
 
-export interface CreateYoupiOrderRequest {
+export interface CreateStripeIntentRequest {
   bookingId: number
   couponCode?: string | null
   deliveryMode?: TicketDeliveryMode
-  returnUrl?: string | null
 }
 
-export interface CreateYoupiOrderResponse {
+export interface CreateStripeIntentResponse {
   paymentId: number
   bookingId: number
   bookingReference: string
-  youpiPaymentId: string
-  youpiOrderId?: string | null
-  checkoutUrl: string
-  portalUrl: string
+  paymentIntentId: string
+  clientSecret: string
   amount: number
   amountPaise: number
   currency: string
@@ -103,7 +101,7 @@ export interface CreateYoupiOrderResponse {
   createdAt: string
 }
 
-export interface YoupiPaymentStatusResponse {
+export interface StripePaymentStatusResponse {
   paymentId: number
   bookingId: number
   bookingReference: string
@@ -111,8 +109,7 @@ export interface YoupiPaymentStatusResponse {
   paymentStatus: PaymentStatus
   paymentMode: PaymentMode
   providerCode: PaymentProviderCode
-  externalPaymentId?: string | null
-  utr?: string | null
+  paymentIntentId?: string | null
   settlementState?: string | null
   amount: number
   transactionRef: string

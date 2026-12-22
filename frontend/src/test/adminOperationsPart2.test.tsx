@@ -173,8 +173,10 @@ describe('Admin Operations Part 2 (5.10 Show Cancel + 5.11-5.13 + 5.15-5.19)', (
     // Failed row displays Paid: —
     expect(screen.getByText('Paid: —')).toBeInTheDocument()
 
-    // Server-side transactionRef & paymentMode filtering
-    expect((screen.getByLabelText('Payment Mode') as HTMLSelectElement).value).toBe('MOCK')
+    // Server-side transactionRef & paymentMode filtering (defaults to All Modes so STRIPE/YOUPI/MOCK all show)
+    const modeSelect = screen.getByLabelText('Payment Mode') as HTMLSelectElement
+    expect(modeSelect.value).toBe('')
+    fireEvent.change(modeSelect, { target: { value: 'MOCK' } })
     fireEvent.change(screen.getByLabelText('Transaction Reference'), {
       target: { value: 'MOCK_TXN_20261207_42' },
     })

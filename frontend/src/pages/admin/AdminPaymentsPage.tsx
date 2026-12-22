@@ -19,11 +19,10 @@ import type { AdminPaymentDto, PaymentMethod, PaymentMode, PaymentStatus } from 
 
 export function AdminPaymentsPage() {
   const { showToast } = useToast()
-  const defaultPaymentMode = import.meta.env.VITE_YOUPI_ENABLED === 'true' ? '' : 'MOCK'
   const { filters, page, size, setFilter, setPage, resetFilters } = useAdminList({
     defaults: {
       paymentStatus: '',
-      paymentMode: defaultPaymentMode,
+      paymentMode: '',
       method: '',
       transactionRef: '',
       from: '',
@@ -139,8 +138,11 @@ export function AdminPaymentsPage() {
             <Badge variant="info">{row.paymentMode}</Badge>
             <span className="font-mono text-[11px] text-text-muted">{row.providerCode}</span>
           </div>
-          {(row.utr || row.settlementState) && (
+          {(row.externalPaymentId || row.utr || row.settlementState) && (
             <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-text-secondary">
+              {row.externalPaymentId && (
+                <span className="font-mono">Ext ID: {row.externalPaymentId}</span>
+              )}
               {row.utr && <span className="font-mono">UTR: {row.utr}</span>}
               {row.settlementState && <Badge variant="neutral">{row.settlementState}</Badge>}
             </div>
@@ -187,7 +189,7 @@ export function AdminPaymentsPage() {
 
   const hasActiveFilters = Boolean(
     filters.paymentStatus ||
-      (filters.paymentMode && filters.paymentMode !== defaultPaymentMode) ||
+      filters.paymentMode ||
       filters.method ||
       filters.transactionRef ||
       filters.from ||
@@ -200,28 +202,18 @@ export function AdminPaymentsPage() {
         <div>
           <h1 className="text-2xl font-bold text-text-primary">Payment Records</h1>
           <p className="text-sm text-text-secondary">
-            Read-only payment audit ledger across MOCK sandbox and YouPI PG UPI sessions
+            Read-only payment audit ledger across Stripe test mode, historical YouPI PG, and MOCK records
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {import.meta.env.VITE_YOUPI_ENABLED === 'true' && (
-            <a
-              href={import.meta.env.VITE_YOUPI_PORTAL_URL ? `${String(import.meta.env.VITE_YOUPI_PORTAL_URL).replace(/7000\/?$/, '6001')}` : 'http://localhost:6001'}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex h-8 items-center rounded-lg border border-crimson/40 bg-crimson-soft px-3 text-xs font-semibold text-crimson hover:bg-crimson hover:text-text-inverse"
-            >
-              Open YouPI Admin (Approve UPI) ↗
-            </a>
-          )}
-          <Badge variant="info">MOCK_GATEWAY &amp; YOUPI_PG · Read-Only</Badge>
+          <Badge variant="info">STRIPE · Historical YOUPI &amp; MOCK · Read-Only</Badge>
         </div>
       </div>
 
       <AdminToolbar
         search={filters.transactionRef ?? ''}
         onSearchChange={(val) => setFilter('transactionRef', val)}
-        searchPlaceholder="Search transaction ref (SIM-TXN-…)"
+        searchPlaceholder="Search transaction ref (STR-…)"
         searchLabel="Transaction Reference"
         hasActiveFilters={hasActiveFilters}
         onReset={() => {
@@ -239,8 +231,9 @@ export function AdminPaymentsPage() {
             onChange={(e) => setFilter('paymentMode', e.target.value)}
           >
             <option value="">All Modes</option>
+            <option value="STRIPE">STRIPE</option>
+            <option value="YOUPI">YOUPI (Historical)</option>
             <option value="MOCK">MOCK</option>
-            <option value="YOUPI">YOUPI</option>
           </Select>
         </div>
         <div className="w-full sm:w-40">
@@ -311,7 +304,7 @@ export function AdminPaymentsPage() {
       )}
 
       <AdminDataTable
-        caption="Read-only simulated MOCK payment transactions"
+        caption="Read-only payment transactions ledger"
         columns={columns}
         rows={paymentsState.data?.content ?? []}
         getRowKey={(row) => row.id}

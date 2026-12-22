@@ -174,11 +174,16 @@ npm run build
 - **Android Push Notifications (FCM):** Place `google-services.json` in `frontend/android/app/` (git-ignored) and set `FIREBASE_CREDENTIALS_FILE` for backend `FirebasePushDispatcher`.
 - **Meta Sandbox Limit:** Meta's test environment limits outbound delivery to **5 pre-registered sandbox recipient phone numbers** in your Meta App Dashboard.
 
-### YouPI PG V2 Self-Hosted UPI Integration
-- **Default Safe Mode:** `YOUPI_ENABLED=false` (and `PAYMENT_MODE=MOCK`) by default so standalone dev and automated test suites continue using `MOCK_GATEWAY`.
-- **Architecture:** Native Java `HttpClient` (`HttpYoupiGatewayClient`) and constant-time HMAC-SHA256 verification (`YoupiWebhookVerifier`) inside Spring Boot (`POST /api/v1/payments/youpi/create-order`, `GET /api/v1/payments/youpi/{paymentId}`, `POST /api/v1/webhooks/youpi`), paired with the `youpi.js` checkout modal on `PaymentPage` and `NEEDS_REFUND` / UTR visibility on `AdminPaymentsPage`.
-- **Verification & Replay Protection:** Every webhook checks `X-Gateway-Signature` / `X-Gateway-Signature-V2` over raw request bytes, `X-Gateway-Timestamp` freshness, `X-Gateway-Delivery-Id` idempotency (`youpi_webhook_deliveries`), exact integer-paise amount & `INR` currency matching, and server-to-server confirmation (`GET /api/v1/payments/{id}`) before atomically confirming bookings. Webhooks arriving after hold expiry are never confirmed and are flagged as `NEEDS_REFUND`.
-- **Local Manual Setup (`YouPI-PG/`):** Configure `YOUPI_ENABLED=true`, `YOUPI_API_URL=http://localhost:6100`, `YOUPI_PORTAL_URL=http://localhost:7000`, `YOUPI_MERCHANT_ID`, `YOUPI_MERCHANT_KEY`, `YOUPI_WEBHOOK_SECRET`, `YOUPI_CONFIRM_ON_OBSERVED=true` (keep secrets out of git), and set `VITE_YOUPI_ENABLED=true` + `VITE_YOUPI_PORTAL_URL=http://localhost:7000` in `frontend/.env.local`. Point your YouPI merchant webhook URL at `http://localhost:8080/api/v1/webhooks/youpi`.
+### Stripe Test Mode Payments Integration (College Demo)
+- **Test Keys Only:** Configure `PAYMENT_MODE=STRIPE`, `STRIPE_SECRET_KEY=sk_test_...`, `STRIPE_PUBLISHABLE_KEY=pk_test_...`, and `STRIPE_WEBHOOK_SECRET=whsec_...` on the backend (keep secrets out of git). Startup validation (`FailFastModeValidator`) rejects any `sk_live_` or `pk_live_` key.
+- **Architecture:** Official `stripe-java` SDK in `com.cinepulse.payment.stripe` (`GET /api/v1/payments/stripe/config`, `POST /api/v1/payments/stripe/create-intent`, `GET /api/v1/payments/stripe/{paymentId}`, `POST /api/v1/webhooks/stripe`), paired with `@stripe/stripe-js` + `@stripe/react-stripe-js` Payment Element (`redirect: "if_required"`) in `PaymentPage.tsx`. Card data never touches our backend.
+- **Verification, Refunds & Hold Lifecycle:** Every webhook verifies `Stripe-Signature` over untouched raw bytes (`WebhookRawBodyFilter`), deduplicates via `stripe_webhook_events(event_id PK)`, and retrieves the PaymentIntent server-to-server before confirming bookings atomically. Pending PaymentIntents are cancelled on hold cancel/expiry; late payments arriving after expiry are marked `NEEDS_REFUND` and automatically refunded. Real Stripe refunds run on user and admin cancellations (with retry for `FAILED` refunds).
+- **Local Manual Test (Stripe CLI):**
+  ```powershell
+  stripe listen --forward-to localhost:8080/api/v1/webhooks/stripe
+  ```
+  Test cards: `4242 4242 4242 4242` (success), `4000 0000 0000 0002` (decline), `4000 0027 6000 3184` (3-D Secure).
+- **Historical Data:** Database migration `V9__stripe_payment_support.sql` extends constraints and triggers for `STRIPE` while keeping historical `MOCK` and `YOUPI` rows readable in the admin ledger. `POST /api/v1/payments/simulate` is disabled when `PAYMENT_MODE=STRIPE`.
 
 ### Troubleshooting
 - **Expired demo shows (~7 days after initial seed):** Run `.\infra\scripts\reset-demo.ps1` (or `./infra/scripts/reset-demo.sh`) to wipe volumes and regenerate fresh future showtimes.

@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js'
+import { loadStripe, type Stripe } from '@stripe/stripe-js'
 import {
-  createYoupiOrder,
+  createStripeIntent,
   getBookingDetail,
-  getYoupiConfig,
-  getYoupiPaymentStatus,
-  simulatePayment,
+  getStripeConfig,
+  getStripePaymentStatus,
 } from '../../api'
 import { useAuth } from '../../app/auth-context'
 import { useToast } from '../../app/toast-context'
@@ -14,7 +15,6 @@ import { BookingStepper } from '../../features/booking/BookingStepper'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
-import { Modal } from '../../components/ui/Modal'
 import { Skeleton } from '../../components/ui/Skeleton'
 import { Spinner } from '../../components/ui/Spinner'
 import { HoldCountdownBanner } from '../../features/booking/HoldCountdownBanner'
@@ -34,57 +34,105 @@ import {
   getOrCreateActionIdempotencyKey,
 } from '../../lib/idempotency'
 import { formatInr } from '../../lib/money'
-import { cn } from '../../lib/classNames'
-import { openYoupiCheckout } from '../../lib/youpiSdk'
 import type {
   BookingDetailDto,
-  CreateYoupiOrderResponse,
-  PaymentMethod,
-  SimulatePaymentResponse,
-  SimulatedPaymentOutcome,
+  CreateStripeIntentResponse,
+  StripeConfigResponse,
+  StripePaymentStatusResponse,
   TicketDeliveryMode,
-  YoupiConfigResponse,
-  YoupiPaymentStatusResponse,
 } from '../../types'
 
-const METHOD_OPTIONS: ReadonlyArray<{
-  id: PaymentMethod
-  tabLabel: string
-  demoLabel: string
-  description: string
-}> = [
-  {
-    id: 'UPI',
-    tabLabel: 'UPI',
-    demoLabel: 'Demo UPI Wallet',
-    description: 'Simulated instant UPI collect (no UPI ID or PIN accepted).',
-  },
-  {
-    id: 'CARD',
-    tabLabel: 'Credit / Debit Card',
-    demoLabel: 'Demo Card Gateway',
-    description: 'Simulated card authorization (zero card numbers, expiry, or CVV fields).',
-  },
-  {
-    id: 'NET_BANKING',
-    tabLabel: 'Net Banking',
-    demoLabel: 'Demo Net Banking',
-    description: 'Simulated bank transfer (no banking passwords collected).',
-  },
-  {
-    id: 'WALLET',
-    tabLabel: 'Mobile Wallet',
-    demoLabel: 'Demo Mobile Wallet',
-    description: 'Simulated wallet debit under MOCK sandbox mode.',
-  },
-]
+const stripePromiseCache = new Map<string, Promise<Stripe | null>>()
 
-const PROCESSING_DELAY_MS = 1200
+function getStripePromise(publishableKey: string): Promise<Stripe | null> {
+  let cached = stripePromiseCache.get(publishableKey)
+  if (!cached) {
+    cached = loadStripe(publishableKey)
+    stripePromiseCache.set(publishableKey, cached)
+  }
+  return cached
+}
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    window.setTimeout(resolve, ms)
-  })
+interface StripeCheckoutFormProps {
+  amount: number
+  disabled: boolean
+  onConfirmSuccess: () => void
+  onDecline: (message: string) => void
+  onProcessingChange: (processing: boolean) => void
+}
+
+function StripeCheckoutForm({
+  amount,
+  disabled,
+  onConfirmSuccess,
+  onDecline,
+  onProcessingChange,
+}: StripeCheckoutFormProps) {
+  const stripe = useStripe()
+  const elements = useElements()
+  const [submitting, setSubmitting] = useState(false)
+  const [elementReady, setElementReady] = useState(false)
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!stripe || !elements || submitting || disabled) return
+
+    setSubmitting(true)
+    onProcessingChange(true)
+    try {
+      const result = await stripe.confirmPayment({
+        elements,
+        redirect: 'if_required',
+      })
+
+      if (result.error) {
+        const msg =
+          result.error.message ||
+          'Your card was declined. Please check your details and try again.'
+        onDecline(msg)
+        return
+      }
+
+      onConfirmSuccess()
+    } catch {
+      const msg = 'Unable to confirm payment with Stripe. Your hold is still active — please retry.'
+      onDecline(msg)
+    } finally {
+      setSubmitting(false)
+      onProcessingChange(false)
+    }
+  }
+
+  return (
+    <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+      <div className="rounded-xl border border-border bg-surface p-3">
+        {!elementReady && (
+          <div className="flex items-center gap-2 py-4 text-xs text-text-secondary">
+            <Spinner size="sm" label="Loading Stripe Payment Element" />
+            <span>Loading secure card form…</span>
+          </div>
+        )}
+        <PaymentElement
+          onReady={() => setElementReady(true)}
+          options={{ layout: 'tabs' }}
+        />
+      </div>
+
+      <Button
+        type="submit"
+        size="lg"
+        className="w-full"
+        loading={submitting}
+        disabled={disabled || !stripe || !elements || !elementReady}
+        onClick={(e) => {
+          e.preventDefault()
+          void handleSubmit(e)
+        }}
+      >
+        {submitting ? 'Processing Payment…' : `Pay ${formatInr(amount)}`}
+      </Button>
+    </form>
+  )
 }
 
 export function PaymentPage() {
@@ -101,26 +149,22 @@ export function PaymentPage() {
   const storeDraft = validBookingId ? getCheckoutDraft(parsedBookingId) : null
   const initialDraft = locationDraft ?? storeDraft
 
-  const [selectedMethod, setSelectedMethod] = useState<PaymentMethod>(
-    () => initialDraft?.paymentMethod ?? 'UPI',
-  )
   const deliveryMode: TicketDeliveryMode =
     initialDraft?.deliveryMode ?? user?.ticketMode ?? 'M_TICKET'
   const couponCode = initialDraft?.couponCode ?? null
 
+  const [stripeConfig, setStripeConfig] = useState<StripeConfigResponse | null>(null)
+  const [configError, setConfigError] = useState<string | null>(null)
+  const [intentData, setIntentData] = useState<CreateStripeIntentResponse | null>(null)
+  const [creatingIntent, setCreatingIntent] = useState(false)
+  const [intentError, setIntentError] = useState<string | null>(null)
   const [processing, setProcessing] = useState(false)
+  const [polling, setPolling] = useState(false)
+  const [declineMessage, setDeclineMessage] = useState<string | null>(null)
+  const [retrySeq, setRetrySeq] = useState(0)
   const [holdExpiredError, setHoldExpiredError] = useState(false)
-  const [nonSuccessResult, setNonSuccessResult] = useState<SimulatePaymentResponse | null>(null)
-  const [youpiConfig, setYoupiConfig] = useState<YoupiConfigResponse>(() => ({
-    enabled: import.meta.env.VITE_YOUPI_ENABLED === 'true',
-    portalUrl: import.meta.env.VITE_YOUPI_PORTAL_URL || null,
-  }))
-  const [youpiOrder, setYoupiOrder] = useState<CreateYoupiOrderResponse | null>(null)
-  const [youpiPolling, setYoupiPolling] = useState(false)
-  const [youpiRetrySeq, setYoupiRetrySeq] = useState(0)
-  const [youpiRetryReason, setYoupiRetryReason] = useState<string | null>(null)
-  const [youpiNeedsRefund, setYoupiNeedsRefund] = useState<YoupiPaymentStatusResponse | null>(null)
-  const closeModalRef = useRef<(() => void) | null>(null)
+  const [needsRefundState, setNeedsRefundState] = useState<StripePaymentStatusResponse | null>(null)
+  const initStartedForSeqRef = useRef<number | null>(null)
 
   const loadBooking = useCallback(
     (signal: AbortSignal) => getBookingDetail(parsedBookingId, signal),
@@ -141,6 +185,12 @@ export function PaymentPage() {
     booking?.serverTime,
   )
 
+  const isExpired =
+    !needsRefundState &&
+    (holdExpiredError ||
+      booking?.status === 'EXPIRED' ||
+      (booking?.status === 'HOLD' && expired))
+
   useEffect(() => {
     if (bookingError?.status === 403) {
       showToast({
@@ -153,63 +203,90 @@ export function PaymentPage() {
   }, [bookingError, navigate, showToast])
 
   useEffect(() => {
-    if (booking?.status === 'CONFIRMED' && !nonSuccessResult) {
+    if (booking?.status === 'CONFIRMED') {
       navigate(`/bookings/${booking.bookingId}/confirmation`, { replace: true })
     }
-  }, [booking, nonSuccessResult, navigate])
-
-  const youpiActive = youpiConfig.enabled
-  const effectiveMethod: PaymentMethod = youpiActive ? 'UPI' : selectedMethod
+  }, [booking, navigate])
 
   useEffect(() => {
     const controller = new AbortController()
-    getYoupiConfig(controller.signal)
+    getStripeConfig(controller.signal)
       .then((cfg) => {
-        setYoupiConfig(cfg)
-        if (cfg.enabled) {
-          setSelectedMethod('UPI')
+        setStripeConfig(cfg)
+        if (!cfg.enabled || !cfg.publishableKey) {
+          setConfigError(
+            'Stripe test mode is not configured on the backend (set PAYMENT_MODE=STRIPE with test keys).',
+          )
         }
       })
-      .catch(() => {
-        // Keep env fallback or disabled when endpoint is unavailable in MOCK-only mode
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return
+        const apiErr = isApiError(err) ? err : normalizeApiError(err)
+        setConfigError(apiErr.detail)
       })
     return () => controller.abort()
   }, [])
 
-  useEffect(() => {
-    return () => {
-      closeModalRef.current?.()
-    }
-  }, [])
+  const initPaymentIntent = useCallback(
+    async (seq: number) => {
+      if (!booking || !stripeConfig?.enabled || booking.status !== 'HOLD' || isExpired) return
+      const activeCoupon = couponCode ?? booking.pricing.couponCode ?? null
+      const intentKeyScope = `stripe:${booking.bookingId}:${activeCoupon ?? 'NONE'}:${deliveryMode}:${seq}`
+      const idempotencyKey = getOrCreateActionIdempotencyKey(intentKeyScope)
 
-  const applyYoupiStatus = useCallback(
-    (statusRes: YoupiPaymentStatusResponse) => {
+      setCreatingIntent(true)
+      setIntentError(null)
+      setDeclineMessage(null)
+      try {
+        const created = await createStripeIntent(
+          {
+            bookingId: booking.bookingId,
+            couponCode: activeCoupon,
+            deliveryMode,
+          },
+          idempotencyKey,
+        )
+        setIntentData(created)
+      } catch (err: unknown) {
+        const apiErr = isApiError(err) ? err : normalizeApiError(err)
+        if (apiErr.code === 'HOLD_EXPIRED') {
+          clearActionIdempotencyKey(intentKeyScope)
+          setHoldExpiredError(true)
+        } else {
+          setIntentError(apiErr.detail)
+        }
+      } finally {
+        setCreatingIntent(false)
+      }
+    },
+    [booking, stripeConfig?.enabled, isExpired, couponCode, deliveryMode],
+  )
+
+  useEffect(() => {
+    if (!booking || !stripeConfig?.enabled || booking.status !== 'HOLD' || isExpired) return
+    if (initStartedForSeqRef.current === retrySeq) return
+    initStartedForSeqRef.current = retrySeq
+    void initPaymentIntent(retrySeq)
+  }, [booking, stripeConfig?.enabled, isExpired, retrySeq, initPaymentIntent])
+
+  const applyPaymentStatus = useCallback(
+    (statusRes: StripePaymentStatusResponse) => {
       if (statusRes.paymentStatus === 'SUCCESS' && statusRes.bookingStatus === 'CONFIRMED') {
-        setYoupiPolling(false)
-        closeModalRef.current?.()
+        setPolling(false)
         clearCheckoutDraft(statusRes.bookingId)
         clearGuestSeatSelection()
         navigate(`/bookings/${statusRes.bookingId}/confirmation`, { replace: true })
         return true
       }
       if (statusRes.paymentStatus === 'NEEDS_REFUND') {
-        setYoupiPolling(false)
-        closeModalRef.current?.()
-        setYoupiNeedsRefund(statusRes)
+        setPolling(false)
+        setNeedsRefundState(statusRes)
         return true
       }
-      if (
-        statusRes.paymentStatus === 'FAILED' ||
-        statusRes.paymentStatus === 'TIMED_OUT' ||
-        statusRes.paymentStatus === 'CANCELLED'
-      ) {
-        setYoupiPolling(false)
-        setYoupiOrder(null)
-        setYoupiRetrySeq((s) => s + 1)
-        setYoupiRetryReason(
-          statusRes.paymentStatus === 'TIMED_OUT'
-            ? 'UPI payment timed out. Your seats are still on hold — you can retry.'
-            : 'UPI payment did not complete. Your seats are still on hold — you can retry.',
+      if (statusRes.paymentStatus === 'FAILED' || statusRes.paymentStatus === 'CANCELLED') {
+        setPolling(false)
+        setDeclineMessage(
+          'Your card payment did not complete. Your seats are still on hold — you can retry with another card.',
         )
         return true
       }
@@ -219,209 +296,44 @@ export function PaymentPage() {
   )
 
   useEffect(() => {
-    if (!youpiOrder || !youpiPolling) return
-
+    if (!polling || !intentData) return
     let cancelled = false
-    const checkStatus = async () => {
+
+    const pollOnce = async () => {
       try {
-        const res = await getYoupiPaymentStatus(youpiOrder.paymentId)
+        const res = await getStripePaymentStatus(intentData.paymentId)
         if (!cancelled) {
-          applyYoupiStatus(res)
+          applyPaymentStatus(res)
         }
       } catch {
-        // Transient poll error; next tick will retry
+        // Transient network hiccup; keep polling while hold is active
       }
     }
 
-    const interval = window.setInterval(() => {
-      void checkStatus()
+    void pollOnce()
+    const timer = window.setInterval(() => {
+      void pollOnce()
     }, 1500)
+
     return () => {
       cancelled = true
-      window.clearInterval(interval)
+      window.clearInterval(timer)
     }
-  }, [youpiOrder, youpiPolling, applyYoupiStatus])
+  }, [polling, intentData, applyPaymentStatus])
 
-  const handlePayWithYoupi = async () => {
-    if (!booking || processing || isExpired || booking.status !== 'HOLD') return
-
-    const activeCoupon = couponCode ?? booking.pricing.couponCode ?? null
-    const intentId = `youpi:${booking.bookingId}:${activeCoupon ?? 'NONE'}:${deliveryMode}:${youpiRetrySeq}`
-    const idempotencyKey = getOrCreateActionIdempotencyKey(intentId)
-
-    setYoupiRetryReason(null)
-    setProcessing(true)
-    try {
-      const created = await createYoupiOrder(
-        {
-          bookingId: booking.bookingId,
-          couponCode: activeCoupon,
-          deliveryMode,
-        },
-        idempotencyKey,
-      )
-      setYoupiOrder(created)
-      setYoupiPolling(true)
-
-      const portalUrl =
-        created.portalUrl ||
-        youpiConfig.portalUrl ||
-        import.meta.env.VITE_YOUPI_PORTAL_URL ||
-        'http://localhost:7000'
-
-      const finishNonSuccessModal = (message: string) => {
-        void getYoupiPaymentStatus(created.paymentId)
-          .then((statusRes) => {
-            if (!applyYoupiStatus(statusRes)) {
-              setYoupiPolling(false)
-              setYoupiOrder(null)
-              setYoupiRetrySeq((s) => s + 1)
-              setYoupiRetryReason(message)
-            }
-          })
-          .catch(() => {
-            setYoupiPolling(false)
-            setYoupiOrder(null)
-            setYoupiRetrySeq((s) => s + 1)
-            setYoupiRetryReason(message)
-          })
-      }
-
-      const closeModal = await openYoupiCheckout({
-        portalUrl,
-        checkoutUrl: created.checkoutUrl,
-        paymentId: created.youpiPaymentId,
-        orderId: created.youpiOrderId ?? created.bookingReference,
-        amount: created.amount,
-        name: 'CinePulse Tickets',
-        description: `${booking.show.movieTitle} (${booking.bookingReference})`,
-        onObserved: () => {
-          void getYoupiPaymentStatus(created.paymentId)
-            .then((res) => applyYoupiStatus(res))
-            .catch(() => {})
-        },
-        onFailed: () => {
-          finishNonSuccessModal('UPI payment failed. Your booking is still on hold — click Retry to try again.')
-        },
-        onExpired: () => {
-          finishNonSuccessModal('YouPI payment window expired. Your seat hold is still active — click Retry to generate a fresh QR.')
-        },
-        onCancelled: () => {
-          finishNonSuccessModal('UPI checkout was cancelled. Your booking is still on hold — you can retry.')
-        },
-        onClose: () => {
-          void getYoupiPaymentStatus(created.paymentId)
-            .then((statusRes) => {
-              if (!applyYoupiStatus(statusRes)) {
-                setYoupiPolling(false)
-                setYoupiOrder(null)
-                setYoupiRetrySeq((s) => s + 1)
-                setYoupiRetryReason('Checkout window closed before confirmation. You can retry while your hold is active.')
-              }
-            })
-            .catch(() => {
-              setYoupiPolling(false)
-            })
-        },
-      })
-      closeModalRef.current = closeModal
-    } catch (err) {
-      const apiErr = isApiError(err) ? err : normalizeApiError(err)
-      if (apiErr.code === 'HOLD_EXPIRED' || apiErr.status === 409) {
-        clearActionIdempotencyKey(intentId)
-        if (apiErr.code === 'HOLD_EXPIRED') {
-          setHoldExpiredError(true)
-        } else {
-          showToast({
-            title: 'Payment conflict',
-            description: apiErr.detail,
-            variant: 'danger',
-            requestId: apiErr.requestId,
-          })
-          refetch()
-        }
-      } else {
-        showToast({
-          title: 'UPI checkout error',
-          description: apiErr.detail,
-          variant: 'danger',
-          requestId: apiErr.requestId,
-        })
-      }
-    } finally {
-      setProcessing(false)
-    }
+  const handleRetry = () => {
+    setDeclineMessage(null)
+    setIntentData(null)
+    setPolling(false)
+    initStartedForSeqRef.current = null
+    setRetrySeq((prev) => prev + 1)
   }
 
-  const isExpired =
-    !nonSuccessResult &&
-    (holdExpiredError ||
-      booking?.status === 'EXPIRED' ||
-      (booking?.status === 'HOLD' && expired))
-
-  const handleSimulateOutcome = async (outcome: SimulatedPaymentOutcome) => {
-    if (!booking || processing || isExpired || booking.status !== 'HOLD') return
-
-    const activeCoupon = couponCode ?? booking.pricing.couponCode ?? null
-    const intentId = `pay:${booking.bookingId}:${selectedMethod}:${activeCoupon ?? 'NONE'}:${deliveryMode}:${outcome}`
-    const idempotencyKey = getOrCreateActionIdempotencyKey(intentId)
-
-    setProcessing(true)
-    try {
-      const [result] = await Promise.all([
-        simulatePayment(
-          {
-            bookingId: booking.bookingId,
-            paymentMethod: selectedMethod,
-            couponCode: activeCoupon,
-            deliveryMode,
-            simulateOutcome: outcome,
-          },
-          idempotencyKey,
-        ),
-        sleep(PROCESSING_DELAY_MS),
-      ])
-
-      clearActionIdempotencyKey(intentId)
-
-      if (result.paymentStatus === 'SUCCESS' && result.bookingStatus === 'CONFIRMED') {
-        clearCheckoutDraft(booking.bookingId)
-        clearGuestSeatSelection()
-        navigate(`/bookings/${booking.bookingId}/confirmation`, { replace: true })
-        return
-      }
-
-      clearCheckoutDraft(booking.bookingId)
-      setNonSuccessResult(result)
-    } catch (err) {
-      const apiErr = isApiError(err) ? err : normalizeApiError(err)
-      if (apiErr.code === 'HOLD_EXPIRED' || apiErr.status === 409) {
-        clearActionIdempotencyKey(intentId)
-        if (apiErr.code === 'HOLD_EXPIRED') {
-          setHoldExpiredError(true)
-        } else {
-          showToast({
-            title: 'Payment conflict',
-            description: apiErr.detail,
-            variant: 'danger',
-            requestId: apiErr.requestId,
-          })
-          refetch()
-        }
-      } else if (apiErr.status === 403) {
-        navigate('/bookings', { replace: true })
-      } else {
-        showToast({
-          title: 'Payment error',
-          description: apiErr.detail,
-          variant: 'danger',
-          requestId: apiErr.requestId,
-        })
-      }
-    } finally {
-      setProcessing(false)
-    }
-  }
+  const publishableKey = stripeConfig?.publishableKey ?? null
+  const stripePromise = useMemo(
+    () => (publishableKey ? getStripePromise(publishableKey) : null),
+    [publishableKey],
+  )
 
   if (!validBookingId || bookingError?.status === 404) {
     return (
@@ -460,7 +372,7 @@ export function PaymentPage() {
 
   if (!booking) return null
 
-  if (youpiNeedsRefund) {
+  if (needsRefundState) {
     return (
       <div className="mx-auto max-w-2xl space-y-5">
         <Card className="space-y-4 border-danger/40">
@@ -471,17 +383,21 @@ export function PaymentPage() {
             <Badge variant="danger">NEEDS REFUND</Badge>
           </div>
           <p className="text-sm text-text-secondary">
-            Your UPI payment arrived after the seat hold expired, so the seats were not booked.
-            The transaction has been recorded and flagged for refund review.
+            Your payment completed after the 10-minute seat hold expired, so the seats were not
+            booked. An automatic Stripe refund has been initiated.
           </p>
           <dl className="grid gap-3 rounded-xl border border-border bg-surface-subtle p-4 text-xs sm:grid-cols-2">
             <div>
               <dt className="font-semibold text-text-secondary">Transaction Reference</dt>
-              <dd className="mt-0.5 font-mono font-bold text-text-primary">{youpiNeedsRefund.transactionRef}</dd>
+              <dd className="mt-0.5 font-mono font-bold text-text-primary">
+                {needsRefundState.transactionRef}
+              </dd>
             </div>
             <div>
-              <dt className="font-semibold text-text-secondary">UTR</dt>
-              <dd className="mt-0.5 font-mono font-bold text-text-primary">{youpiNeedsRefund.utr ?? 'Recorded'}</dd>
+              <dt className="font-semibold text-text-secondary">PaymentIntent</dt>
+              <dd className="mt-0.5 font-mono font-bold text-text-primary">
+                {needsRefundState.paymentIntentId ?? 'Recorded'}
+              </dd>
             </div>
           </dl>
           <div className="flex flex-wrap gap-3 pt-2">
@@ -500,95 +416,25 @@ export function PaymentPage() {
     )
   }
 
-  // Non-success outcome status screen (FAILED / CANCELLED / TIMED_OUT)
-  if (nonSuccessResult) {
-    const reasonText =
-      nonSuccessResult.paymentStatus === 'FAILED'
-        ? 'The simulated gateway declined the payment. Held seats have been released back to the show.'
-        : nonSuccessResult.paymentStatus === 'CANCELLED'
-          ? 'You cancelled the simulated payment. Held seats have been released.'
-          : 'The simulated payment timed out before completion. Held seats have been released.'
-
-    return (
-      <div className="mx-auto max-w-2xl space-y-5">
-        <div
-          role="status"
-          className="rounded-xl border border-seat-filling-fast/40 bg-warning-bg px-4 py-3 text-sm font-semibold text-warning"
-        >
-          Demo Payment Sandbox — No Real Money Charged (Mode: MOCK)
-        </div>
-
-        <Card className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h1 className="text-2xl font-extrabold text-text-primary">
-              Payment {nonSuccessResult.paymentStatus.replaceAll('_', ' ')}
-            </h1>
-            <Badge variant="danger">{nonSuccessResult.paymentStatus}</Badge>
-          </div>
-
-          <p className="text-sm text-text-secondary">{reasonText}</p>
-
-          <dl className="grid gap-3 rounded-xl border border-border bg-surface-subtle p-4 text-xs sm:grid-cols-2">
-            <div>
-              <dt className="font-semibold text-text-secondary">Booking Reference</dt>
-              <dd className="mt-0.5 font-bold text-text-primary">
-                {nonSuccessResult.bookingReference}
-              </dd>
-            </div>
-            <div>
-              <dt className="font-semibold text-text-secondary">Transaction Reference</dt>
-              <dd className="mt-0.5 font-mono font-bold text-text-primary">
-                {nonSuccessResult.transactionRef}
-              </dd>
-            </div>
-            <div>
-              <dt className="font-semibold text-text-secondary">Payment Mode</dt>
-              <dd className="mt-0.5 font-semibold text-text-primary">
-                {nonSuccessResult.paymentMode} ({nonSuccessResult.providerCode})
-              </dd>
-            </div>
-            <div>
-              <dt className="font-semibold text-text-secondary">Paid Timestamp</dt>
-              <dd className="mt-0.5 font-semibold text-text-primary">
-                {nonSuccessResult.paidAt ?? 'Not charged (null)'}
-              </dd>
-            </div>
-          </dl>
-
-          <div className="flex flex-wrap gap-3 pt-2">
-            <Button onClick={() => navigate(`/shows/${booking.show.showId}/seats`)}>
-              Select Seats Again
-            </Button>
-            <Link
-              to="/movies"
-              className="inline-flex h-10 items-center rounded-lg border border-border-strong bg-surface px-4 text-sm font-semibold text-text-primary hover:bg-surface-subtle"
-            >
-              Browse Movies
-            </Link>
-          </div>
-        </Card>
-      </div>
-    )
-  }
-
-  const activeMethod =
-    METHOD_OPTIONS.find((m) => m.id === effectiveMethod) ?? METHOD_OPTIONS[0]
   const displayDiscount =
     initialDraft?.discountAmount !== undefined
       ? initialDraft.discountAmount
       : booking.pricing.discountAmount
   const displayTotal =
-    initialDraft?.previewTotal !== undefined
-      ? initialDraft.previewTotal
-      : booking.pricing.totalPrice
+    intentData?.amount !== undefined
+      ? intentData.amount
+      : initialDraft?.previewTotal !== undefined
+        ? initialDraft.previewTotal
+        : booking.pricing.totalPrice
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
       <BookingStepper currentStep="payment" />
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-extrabold text-text-primary">
-          {youpiActive ? 'UPI Payment' : 'Simulated Payment'}
-        </h1>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h1 className="text-2xl font-extrabold text-text-primary">Card Payment</h1>
+          <Badge variant="info">Stripe test mode</Badge>
+        </div>
         <Link
           to={`/checkout/${booking.bookingId}`}
           className="text-sm font-semibold text-crimson hover:underline"
@@ -597,170 +443,108 @@ export function PaymentPage() {
         </Link>
       </div>
 
-      {/* Mode Banner: YouPI PG UPI vs MOCK Sandbox */}
-      {youpiActive ? (
-        <div
-          role="note"
-          className="rounded-xl border border-info/35 bg-info-bg px-4 py-3 text-sm font-bold text-info"
-        >
-          YouPI PG Verified UPI Checkout — Booking confirms automatically once UPI payment completes
-        </div>
-      ) : (
-        <div
-          role="note"
-          className="rounded-xl border border-seat-filling-fast/45 bg-warning-bg px-4 py-3 text-sm font-bold text-warning"
-        >
-          Demo Payment Sandbox — No Real Money Charged (Mode: MOCK)
-        </div>
-      )}
+      <div
+        role="note"
+        className="rounded-xl border border-info/35 bg-info-bg px-4 py-3 text-sm font-semibold text-info"
+      >
+        Stripe test mode — no real money is charged. Card details go directly to Stripe.
+      </div>
 
       <HoldCountdownBanner remainingSeconds={remainingSeconds} expired={isExpired} />
 
       <div className="grid gap-6 lg:grid-cols-12">
-        <Card className="space-y-5 lg:col-span-7">
-          {!youpiActive && (
-            <>
-              <div>
-                <h2 className="text-base font-bold text-text-primary">
-                  Select Payment Method
-                </h2>
-                <p className="mt-1 text-xs text-text-secondary">
-                  All methods use the internal MockPaymentProvider (MOCK_GATEWAY).
-                </p>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="tablist" aria-label="Payment method options">
-                {METHOD_OPTIONS.map((option) => {
-                  const active = option.id === effectiveMethod
-                  return (
-                    <button
-                      key={option.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      disabled={processing || isExpired}
-                      onClick={() => setSelectedMethod(option.id)}
-                      className={cn(
-                        'rounded-lg border px-3 py-2 text-xs font-semibold transition-colors',
-                        active
-                          ? 'border-crimson bg-crimson-soft text-crimson'
-                          : 'border-border bg-surface text-text-secondary hover:text-text-primary',
-                      )}
-                    >
-                      {option.tabLabel}
-                    </button>
-                  )
-                })}
-              </div>
-            </>
-          )}
-
-          <div className="rounded-xl border border-border bg-surface-subtle p-4">
-            <p className="text-sm font-bold text-text-primary">
-              {youpiActive ? 'YouPI PG UPI Checkout' : activeMethod.demoLabel}
-            </p>
-            <p className="mt-1 text-xs text-text-secondary">
-              {youpiActive
-                ? 'Pay directly via UPI QR with WhatsApp pre-checkout verification. Booking confirms automatically on signed webhook.'
-                : activeMethod.description}
-            </p>
-            <div className="mt-3 flex flex-wrap gap-2 text-xs text-text-secondary">
-              <Badge variant="neutral">Delivery: {deliveryMode.replaceAll('_', ' ')}</Badge>
-              {(couponCode ?? booking.pricing.couponCode) && (
-                <Badge variant="success">
-                  Promo: {couponCode ?? booking.pricing.couponCode}
-                </Badge>
-              )}
-            </div>
+        <Card className="space-y-4 lg:col-span-7">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-bold text-text-primary">
+              Enter Card Details
+            </h2>
+            <Badge variant="neutral">Delivery: {deliveryMode.replaceAll('_', ' ')}</Badge>
           </div>
 
-          {youpiActive && displayTotal > 0 ? (
-            <div className="space-y-3 border-t border-border pt-4">
-              {youpiRetryReason && (
-                <div
-                  role="alert"
-                  className="rounded-lg border border-seat-filling-fast/45 bg-warning-bg px-3 py-2 text-xs font-semibold text-warning"
-                >
-                  {youpiRetryReason}
-                </div>
-              )}
-              {youpiPolling && youpiOrder && (
-                <div
-                  role="status"
-                  className="flex items-center justify-between gap-2 rounded-lg border border-info/30 bg-info-bg px-3 py-2 text-xs font-semibold text-info"
-                >
-                  <span>Awaiting UPI confirmation for {youpiOrder.transactionRef}...</span>
-                  <Spinner size="sm" label="Verifying UPI payment" />
-                </div>
-              )}
-              <Button
-                size="lg"
-                className="w-full"
-                loading={processing}
-                disabled={isExpired}
-                onClick={() => void handlePayWithYoupi()}
-              >
-                {youpiRetryReason
-                  ? `Retry Pay with UPI (${formatInr(displayTotal)})`
-                  : `Pay with UPI (${formatInr(displayTotal)})`}
-              </Button>
-            </div>
-          ) : youpiActive ? (
-            <div className="space-y-3 border-t border-border pt-4">
-              <Button
-                size="lg"
-                className="w-full"
-                loading={processing}
-                disabled={isExpired}
-                onClick={() => void handleSimulateOutcome('SUCCESS')}
-              >
-                Confirm Free Booking ({formatInr(displayTotal)})
-              </Button>
-            </div>
-          ) : (
-            <div className="space-y-3 border-t border-border pt-4">
-              <p className="text-xs font-bold tracking-wide text-text-secondary uppercase">
-                Choose Simulated Payment Outcome
-              </p>
-
-              <Button
-                size="lg"
-                className="w-full"
-                loading={processing}
-                disabled={isExpired}
-                onClick={() => void handleSimulateOutcome('SUCCESS')}
-              >
-                Pay {formatInr(displayTotal)} (Simulate Success)
-              </Button>
-
-              <div className="grid gap-2 sm:grid-cols-3">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={processing || isExpired}
-                  onClick={() => void handleSimulateOutcome('FAILED')}
-                >
-                  Simulate Failed
-                </Button>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={processing || isExpired}
-                  onClick={() => void handleSimulateOutcome('CANCELLED')}
-                >
-                  Cancel Payment
-                </Button>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={processing || isExpired}
-                  onClick={() => void handleSimulateOutcome('TIMED_OUT')}
-                >
-                  Simulate Timeout
-                </Button>
-              </div>
+          {configError && (
+            <div
+              role="alert"
+              className="rounded-lg border border-danger/35 bg-danger-bg px-3 py-3 text-xs font-semibold text-danger"
+            >
+              {configError}
             </div>
           )}
+
+          {intentError && (
+            <div className="space-y-2 rounded-lg border border-danger/35 bg-danger-bg p-3 text-xs text-danger">
+              <p className="font-semibold">{intentError}</p>
+              <Button variant="secondary" size="sm" onClick={handleRetry} disabled={isExpired}>
+                Retry
+              </Button>
+            </div>
+          )}
+
+          {declineMessage && (
+            <div
+              role="alert"
+              className="space-y-2 rounded-lg border border-seat-filling-fast/45 bg-warning-bg p-3 text-xs text-warning"
+            >
+              <p className="font-semibold">{declineMessage}</p>
+              <Button variant="secondary" size="sm" onClick={handleRetry} disabled={isExpired}>
+                Try Again with Another Card
+              </Button>
+            </div>
+          )}
+
+          {(creatingIntent || (!stripeConfig && !configError)) && (
+            <div
+              role="status"
+              className="flex items-center gap-2 rounded-xl border border-border bg-surface-subtle p-4 text-sm text-text-secondary"
+            >
+              <Spinner size="sm" label="Initializing Stripe payment" />
+              <span>Preparing secure Stripe payment session…</span>
+            </div>
+          )}
+
+          {processing && !polling && (
+            <div
+              role="status"
+              className="flex items-center gap-2 rounded-lg border border-info/30 bg-info-bg px-3 py-2 text-xs font-semibold text-info"
+            >
+              <Spinner size="sm" label="Processing payment" />
+              <span>Processing payment with Stripe…</span>
+            </div>
+          )}
+
+          {polling && intentData && (
+            <div
+              role="status"
+              className="flex items-center justify-between gap-2 rounded-lg border border-info/30 bg-info-bg px-3 py-2 text-xs font-semibold text-info"
+            >
+              <span>Confirming booking for {intentData.transactionRef}…</span>
+              <Spinner size="sm" label="Confirming booking" />
+            </div>
+          )}
+
+          {!configError &&
+            !creatingIntent &&
+            intentData?.clientSecret &&
+            stripePromise &&
+            !polling && (
+              <Elements
+                stripe={stripePromise}
+                options={{
+                  clientSecret: intentData.clientSecret,
+                  appearance: { theme: 'stripe' },
+                }}
+              >
+                <StripeCheckoutForm
+                  amount={intentData.amount}
+                  disabled={isExpired || processing}
+                  onProcessingChange={setProcessing}
+                  onDecline={(msg) => setDeclineMessage(msg)}
+                  onConfirmSuccess={() => {
+                    setDeclineMessage(null)
+                    setPolling(true)
+                  }}
+                />
+              </Elements>
+            )}
         </Card>
 
         <div className="space-y-4 lg:col-span-5">
@@ -779,29 +563,12 @@ export function PaymentPage() {
             <p className="mt-1 text-xs text-text-secondary">
               Seats: {booking.seats.map((s) => s.seatNumber).join(', ')}
             </p>
+            <p className="mt-2 text-[11px] text-text-muted">
+              Final charge amount is calculated server-side in INR paise.
+            </p>
           </Card>
         </div>
       </div>
-
-      {/* 1.2s Processing Modal (MOCK mode only) */}
-      <Modal
-        open={processing && !youpiActive}
-        onClose={() => {}}
-        dismissible={false}
-        closeOnBackdropClick={false}
-        title="Processing Demo Payment..."
-        size="sm"
-      >
-        <div className="flex flex-col items-center gap-3 py-4 text-center">
-          <Spinner size="lg" label="Contacting Mock Payment Provider" />
-          <p className="text-sm font-semibold text-text-primary">
-            Contacting Mock Payment Provider...
-          </p>
-          <p className="text-xs text-text-secondary">
-            Simulating {activeMethod.demoLabel} outcome safely without charging any money.
-          </p>
-        </div>
-      </Modal>
 
       <HoldExpiredModal
         open={isExpired}

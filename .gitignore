@@ -52,7 +52,5 @@ frontend/android/app/google-services.json
 .DS_Store
 Thumbs.db
 
-# Nested local YouPI PG repository
-/YouPI-PG/
 .vercel
 .env*

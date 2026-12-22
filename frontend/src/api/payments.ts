@@ -2,17 +2,17 @@ import type {
   CouponPublicDto,
   CouponValidateRequest,
   CouponValidateResponse,
-  CreateYoupiOrderRequest,
-  CreateYoupiOrderResponse,
+  CreateStripeIntentRequest,
+  CreateStripeIntentResponse,
   PaymentStatusDto,
   SimulatePaymentRequest,
   SimulatePaymentResponse,
-  YoupiConfigResponse,
-  YoupiPaymentStatusResponse,
+  StripeConfigResponse,
+  StripePaymentStatusResponse,
 } from '../types'
 import { apiClient } from './client'
 
-/** MOCK payments & coupons API module consumed in Prompts #18-#19. */
+/** Payments & coupons API module (Stripe test mode + test-only MOCK fallback). */
 export async function getPublicOffers(signal?: AbortSignal): Promise<CouponPublicDto[]> {
   const { data } = await apiClient.get<CouponPublicDto[]>('/offers', { signal })
   return data
@@ -54,20 +54,20 @@ export async function getPaymentStatus(
   return data
 }
 
-export async function getYoupiConfig(signal?: AbortSignal): Promise<YoupiConfigResponse> {
-  const { data } = await apiClient.get<YoupiConfigResponse>('/payments/youpi/config', {
+export async function getStripeConfig(signal?: AbortSignal): Promise<StripeConfigResponse> {
+  const { data } = await apiClient.get<StripeConfigResponse>('/payments/stripe/config', {
     signal,
   })
   return data
 }
 
-export async function createYoupiOrder(
-  payload: CreateYoupiOrderRequest,
+export async function createStripeIntent(
+  payload: CreateStripeIntentRequest,
   idempotencyKey: string,
   signal?: AbortSignal,
-): Promise<CreateYoupiOrderResponse> {
-  const { data } = await apiClient.post<CreateYoupiOrderResponse>(
-    '/payments/youpi/create-order',
+): Promise<CreateStripeIntentResponse> {
+  const { data } = await apiClient.post<CreateStripeIntentResponse>(
+    '/payments/stripe/create-intent',
     payload,
     {
       signal,
@@ -79,12 +79,12 @@ export async function createYoupiOrder(
   return data
 }
 
-export async function getYoupiPaymentStatus(
+export async function getStripePaymentStatus(
   paymentId: number,
   signal?: AbortSignal,
-): Promise<YoupiPaymentStatusResponse> {
-  const { data } = await apiClient.get<YoupiPaymentStatusResponse>(
-    `/payments/youpi/${paymentId}`,
+): Promise<StripePaymentStatusResponse> {
+  const { data } = await apiClient.get<StripePaymentStatusResponse>(
+    `/payments/stripe/${paymentId}`,
     { signal },
   )
   return data
