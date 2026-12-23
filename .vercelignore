@@ -1,0 +1,12 @@
+.git
+.env
+.env.*
+infra/secrets
+backend/target
+frontend/node_modules
+frontend/dist
+frontend/android
+frontend/e2e
+**/__pycache__
+.venv
+*.log
