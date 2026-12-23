@@ -37,6 +37,7 @@ if [ -z "${REDIS_HOST:-}" ] && [ -n "${REDIS_URL:-}" ]; then
   esac
   r_stripped="${REDIS_URL#*://}"
   r_stripped="${r_stripped%%/*}"
+  r_stripped="${r_stripped%%\?*}"
   case "$r_stripped" in
     *@*)
       r_creds="${r_stripped%%@*}"

@@ -7,6 +7,7 @@ import {
   getBookingDetail,
   getStripeConfig,
   getStripePaymentStatus,
+  simulatePayment,
 } from '../../api'
 import { useAuth } from '../../app/auth-context'
 import { useToast } from '../../app/toast-context'
@@ -164,6 +165,7 @@ export function PaymentPage() {
   const [retrySeq, setRetrySeq] = useState(0)
   const [holdExpiredError, setHoldExpiredError] = useState(false)
   const [needsRefundState, setNeedsRefundState] = useState<StripePaymentStatusResponse | null>(null)
+  const [mockSubmitting, setMockSubmitting] = useState(false)
   const initStartedForSeqRef = useRef<number | null>(null)
 
   const loadBooking = useCallback(
@@ -214,9 +216,7 @@ export function PaymentPage() {
       .then((cfg) => {
         setStripeConfig(cfg)
         if (!cfg.enabled || !cfg.publishableKey) {
-          setConfigError(
-            'Stripe test mode is not configured on the backend (set PAYMENT_MODE=STRIPE with test keys).',
-          )
+          setConfigError(null)
         }
       })
       .catch((err: unknown) => {
@@ -226,6 +226,43 @@ export function PaymentPage() {
       })
     return () => controller.abort()
   }, [])
+
+  const isMockMode = Boolean(stripeConfig && (!stripeConfig.enabled || !stripeConfig.publishableKey))
+
+  const handleMockDemoPay = async () => {
+    if (!booking || booking.status !== 'HOLD' || isExpired || mockSubmitting) return
+    const activeCoupon = couponCode ?? booking.pricing.couponCode ?? null
+    const idempotencyKey = getOrCreateActionIdempotencyKey(
+      `mock:${booking.bookingId}:${activeCoupon ?? 'NONE'}:${deliveryMode}`,
+    )
+    setMockSubmitting(true)
+    setIntentError(null)
+    try {
+      await simulatePayment(
+        {
+          bookingId: booking.bookingId,
+          paymentMethod: 'CARD',
+          couponCode: activeCoupon,
+          deliveryMode,
+          simulateOutcome: 'SUCCESS',
+        },
+        idempotencyKey,
+      )
+      clearActionIdempotencyKey(`mock:${booking.bookingId}:${activeCoupon ?? 'NONE'}:${deliveryMode}`)
+      clearCheckoutDraft(booking.bookingId)
+      clearGuestSeatSelection()
+      navigate(`/bookings/${booking.bookingId}/confirmation`, { replace: true })
+    } catch (err: unknown) {
+      const apiErr = isApiError(err) ? err : normalizeApiError(err)
+      if (apiErr.code === 'BOOKING_EXPIRED' || apiErr.code === 'HOLD_EXPIRED') {
+        setHoldExpiredError(true)
+      } else {
+        setIntentError(apiErr.detail)
+      }
+    } finally {
+      setMockSubmitting(false)
+    }
+  }
 
   const initPaymentIntent = useCallback(
     async (seq: number) => {
@@ -433,7 +470,7 @@ export function PaymentPage() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2.5">
           <h1 className="text-2xl font-extrabold text-text-primary">Card Payment</h1>
-          <Badge variant="info">Stripe test mode</Badge>
+          <Badge variant="info">{isMockMode ? 'Demo mock mode' : 'Stripe test mode'}</Badge>
         </div>
         <Link
           to={`/checkout/${booking.bookingId}`}
@@ -447,7 +484,9 @@ export function PaymentPage() {
         role="note"
         className="rounded-xl border border-info/35 bg-info-bg px-4 py-3 text-sm font-semibold text-info"
       >
-        Stripe test mode — no real money is charged. Card details go directly to Stripe.
+        {isMockMode
+          ? 'Demo mock payment mode is active — no real payment is processed.'
+          : 'Stripe test mode — no real money is charged. Card details go directly to Stripe.'}
       </div>
 
       <HoldCountdownBanner remainingSeconds={remainingSeconds} expired={isExpired} />
@@ -521,7 +560,29 @@ export function PaymentPage() {
             </div>
           )}
 
+          {!configError && isMockMode && (
+            <div className="space-y-3 rounded-xl border border-border bg-surface-subtle p-4">
+              <p className="text-sm text-text-secondary">
+                Backend is running in <span className="font-semibold">PAYMENT_MODE=MOCK</span>{' '}
+                backup demo mode. Confirming below settles this booking using the simulated
+                gateway.
+              </p>
+              <Button
+                type="button"
+                variant="primary"
+                size="lg"
+                className="w-full"
+                loading={mockSubmitting}
+                disabled={isExpired || mockSubmitting}
+                onClick={handleMockDemoPay}
+              >
+                Complete Mock Payment ({formatInr(displayTotal)})
+              </Button>
+            </div>
+          )}
+
           {!configError &&
+            !isMockMode &&
             !creatingIntent &&
             intentData?.clientSecret &&
             stripePromise &&

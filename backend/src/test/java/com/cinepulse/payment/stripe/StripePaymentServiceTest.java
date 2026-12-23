@@ -254,6 +254,30 @@ class StripePaymentServiceTest {
     }
 
     @Test
+    void handlesPaymentCanceledWebhookAndKeepsHoldForRetry() {
+        Booking booking = buildBooking(10L, 5L, BookingStatus.HOLD, now.plusSeconds(300), new BigDecimal("220.00"));
+        Payment payment = buildPayment(77L, booking, "pi_cancel_1", new BigDecimal("220.00"));
+
+        byte[] payload = "{\"id\":\"evt_cancel_1\"}".getBytes(StandardCharsets.UTF_8);
+        when(stripeGatewayClient.verifyWebhookEvent(payload, "sig_ok"))
+                .thenReturn(new VerifiedWebhookEvent("evt_cancel_1", "payment_intent.canceled", "pi_cancel_1"));
+        when(stripeGatewayClient.retrievePaymentIntent("pi_cancel_1"))
+                .thenReturn(new StripeIntentSnapshot("pi_cancel_1", "cs", "canceled", 22000L, "inr", null));
+        when(paymentRepository.findByExternalPaymentIdWithBooking("pi_cancel_1")).thenReturn(Optional.of(payment));
+        when(jdbcTemplate.update(anyString(), any(), any(), any(), any())).thenReturn(1);
+        when(bookingRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(booking));
+        when(paymentRepository.findByExternalPaymentIdForUpdate("pi_cancel_1")).thenReturn(Optional.of(payment));
+        when(paymentRepository.saveAndFlush(payment)).thenReturn(payment);
+
+        StripeWebhookAckResponse ack = service.handleWebhook(payload, "sig_ok");
+        assertThat(ack.outcome()).isEqualTo("CANCELLED");
+        assertThat(payment.getPaymentStatus()).isEqualTo(PaymentStatus.CANCELLED);
+        assertThat(payment.getPaidAt()).isNull();
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.HOLD);
+        verify(settlementSteps, never()).confirmBooking(any(), any());
+    }
+
+    @Test
     void marksLatePaymentAfterHoldExpiryAsNeedsRefundAndTriggersAutomaticRefund() {
         Booking booking = buildBooking(10L, 5L, BookingStatus.EXPIRED, now.minusSeconds(60), new BigDecimal("220.00"));
         Payment payment = buildPayment(77L, booking, "pi_late_1", new BigDecimal("220.00"));
