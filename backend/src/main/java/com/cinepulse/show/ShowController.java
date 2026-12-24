@@ -4,6 +4,7 @@ import com.cinepulse.common.AuthenticatedUser;
 import com.cinepulse.show.ShowDtos.MovieWithShowsDto;
 import com.cinepulse.show.ShowDtos.SeatLayoutDto;
 import com.cinepulse.show.ShowDtos.TheatreWithShowsDto;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -26,6 +27,8 @@ import java.util.List;
 public class ShowController {
 
     private final ShowService showService;
+    @Autowired(required = false)
+    private ShowAutoScheduler showAutoScheduler;
 
     public ShowController(ShowService showService) {
         this.showService = showService;
@@ -42,6 +45,9 @@ public class ShowController {
             @RequestParam(name = "maxPrice", required = false) BigDecimal maxPrice,
             @RequestParam(name = "cancellableOnly", required = false) Boolean cancellableOnly
     ) {
+        if (showAutoScheduler != null) {
+            showAutoScheduler.ensureShowsForMovieInCityOnDate(movieId, cityId, date);
+        }
         return ResponseEntity.ok(showService.getMovieShowsGrouped(
                 movieId, cityId, date, formatId, languageId, minPrice, maxPrice, cancellableOnly
         ));

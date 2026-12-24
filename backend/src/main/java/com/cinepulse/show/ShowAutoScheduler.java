@@ -32,6 +32,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.annotation.Profile;
 import org.springframework.context.event.EventListener;
+import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -64,7 +65,7 @@ import java.util.stream.Collectors;
 @Profile("!foundation-smoke")
 public class ShowAutoScheduler {
 
-    public static final int SHOWS_PER_DAY_TARGET = 5;
+    public static final int SHOWS_PER_DAY_TARGET = 6;
 
     private static final Logger log = LoggerFactory.getLogger(ShowAutoScheduler.class);
     private static final List<LocalTime> FULL_WEEKDAY_SLOTS = List.of(
@@ -89,12 +90,13 @@ public class ShowAutoScheduler {
             LocalTime.of(21, 0)
     );
     private static final List<LocalTime> DAILY_FIVE_SLOTS = List.of(
-            LocalTime.of(9, 30),
-            LocalTime.of(12, 30),
-            LocalTime.of(15, 30),
-            LocalTime.of(18, 30),
-            LocalTime.of(21, 30),
-            LocalTime.of(23, 15)
+            LocalTime.of(9, 0),
+            LocalTime.of(11, 45),
+            LocalTime.of(14, 30),
+            LocalTime.of(17, 15),
+            LocalTime.of(20, 0),
+            LocalTime.of(22, 45),
+            LocalTime.of(23, 30)
     );
 
     private final ShowService showService;
@@ -167,6 +169,7 @@ public class ShowAutoScheduler {
         this.density = density == null ? "FULL" : density.trim().toUpperCase(Locale.ROOT);
     }
 
+    @Order(10)
     @EventListener(ApplicationReadyEvent.class)
     public void onApplicationReady() {
         if (!enabled || jdbcTemplate == null) {
@@ -340,7 +343,84 @@ public class ShowAutoScheduler {
     }
 
     /**
-     * Ensures every active movie has at least {@link #SHOWS_PER_DAY_TARGET} (5) scheduled shows
+     * On-demand self-healing: ensures a movie has up to {@link #SHOWS_PER_DAY_TARGET} (6) shows
+     * in {@code cityId} on {@code dateStr} if the movie is active, released by that date, and
+     * within the advance booking window. Prevents "No shows scheduled" even after server sleep or midnight rollover.
+     */
+    public void ensureShowsForMovieInCityOnDate(long movieId, long cityId, String dateStr) {
+        if (!enabled || jdbcTemplate == null || dateStr == null || movieId <= 0 || cityId <= 0) {
+            return;
+        }
+        LocalDate targetDate;
+        try {
+            targetDate = LocalDate.parse(dateStr.trim());
+        } catch (Exception ex) {
+            return;
+        }
+        Movie movie = movieRepository.findById(movieId).orElse(null);
+        if (movie == null || !movie.isActive()) {
+            return;
+        }
+        if (movie.getReleaseDate() != null && targetDate.isBefore(movie.getReleaseDate())) {
+            return;
+        }
+
+        List<TheaterRow> cityTheaters = loadActiveTheatersByCity().get(cityId);
+        if (cityTheaters == null || cityTheaters.isEmpty()) {
+            return;
+        }
+        ZoneId zone = ZoneId.of(cityTheaters.getFirst().timezone());
+        LocalDate today = LocalDate.now(clock.withZone(zone));
+        int windowDays = appProperties != null ? Math.max(1, appProperties.booking().effectiveAdvanceBookingDays()) : 15;
+        if (targetDate.isBefore(today) || targetDate.isAfter(today.plusDays(windowDays - 1L))) {
+            return;
+        }
+
+        int currentCount = loadMovieShowCountsByCityAndDate(movieId)
+                .getOrDefault(new CityDateKey(cityId, targetDate), 0);
+        if (currentCount >= SHOWS_PER_DAY_TARGET) {
+            return;
+        }
+
+        List<Long> movieFormats = ensureMovieHasFormat(movie);
+        List<Long> movieLanguages = ensureMovieHasLanguage(movie);
+        if (movieFormats.isEmpty() || movieLanguages.isEmpty()) {
+            return;
+        }
+
+        Map<Long, String> formatCodesById = formatRepository == null
+                ? Map.of()
+                : formatRepository.findAll().stream()
+                .collect(Collectors.toMap(Format::getId, Format::getCode, (a, b) -> a));
+        ZonedDateTime nowUtc = ZonedDateTime.now(clock);
+        boolean isWeekend = targetDate.getDayOfWeek() == DayOfWeek.FRIDAY
+                || targetDate.getDayOfWeek() == DayOfWeek.SATURDAY
+                || targetDate.getDayOfWeek() == DayOfWeek.SUNDAY;
+        int dayOffset = (int) java.time.temporal.ChronoUnit.DAYS.between(today, targetDate);
+
+        int created = 0;
+        for (int slotIdx = 0; slotIdx < DAILY_FIVE_SLOTS.size() && currentCount < SHOWS_PER_DAY_TARGET; slotIdx++) {
+            int deterministicOffsetMins = (int) (((cityId * 5 + movie.getId() * 3 + slotIdx) % 4) * 5);
+            LocalTime slotTime = DAILY_FIVE_SLOTS.get(slotIdx).plusMinutes(deterministicOffsetMins);
+            ZonedDateTime startZoned = ZonedDateTime.of(targetDate, slotTime, zone);
+            if (!startZoned.isAfter(nowUtc.plusMinutes(15))) {
+                continue;
+            }
+            if (tryScheduleInCityAtSlot(
+                    movie, null, cityTheaters, movieFormats, movieLanguages,
+                    formatCodesById, startZoned, slotTime, isWeekend, slotIdx, dayOffset
+            )) {
+                currentCount++;
+                created++;
+            }
+        }
+        if (created > 0 && cacheService != null) {
+            cacheService.evictCatalogCachesAfterCommit();
+        }
+    }
+
+    /**
+     * Ensures every active movie has at least {@link #SHOWS_PER_DAY_TARGET} (6) scheduled shows
      * per day in every active city across the advance booking window.
      */
     public synchronized int ensureFiveShowsPerDayForAllMovies(Long actorUserId) {
@@ -402,6 +482,9 @@ public class ShowAutoScheduler {
 
             for (int dayOffset = 0; dayOffset < windowDays; dayOffset++) {
                 LocalDate targetDate = today.plusDays(dayOffset);
+                if (movie.getReleaseDate() != null && targetDate.isBefore(movie.getReleaseDate())) {
+                    continue;
+                }
                 int currentCount = existingCounts.getOrDefault(new CityDateKey(cityId, targetDate), 0);
                 if (currentCount >= SHOWS_PER_DAY_TARGET) {
                     continue;

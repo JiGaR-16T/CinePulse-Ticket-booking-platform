@@ -142,16 +142,16 @@ class ShowAutoSchedulerTest {
                 screenFmtRepo, formatRepo, langRepo, seatRepo, jdbcTemplate, null, null, fixedClock, true, "FULL"
         );
 
-        // 15 days * 5 shows/day = 75 shows created for the new movie
+        // 15 days * 6 shows/day = 90 shows created for the new movie
         scheduler.onMovieCatalogChanged(new MovieCatalogChangedEvent(10L, 1L));
-        verify(showService, times(75)).createShow(eq(1L), any());
+        verify(showService, times(90)).createShow(eq(1L), any());
 
         // Startup backfill with actorUserId = null must not fail or skip
         Mockito.reset(showService);
         when(movieRepo.findAll()).thenReturn(List.of(movie));
         int backfillCreated = scheduler.ensureFiveShowsPerDayForAllMovies(null);
-        assertThat(backfillCreated).isEqualTo(75);
-        verify(showService, times(75)).createShow(eq(null), any());
+        assertThat(backfillCreated).isEqualTo(90);
+        verify(showService, times(90)).createShow(eq(null), any());
     }
 
     private static Object createTheaterRow() {

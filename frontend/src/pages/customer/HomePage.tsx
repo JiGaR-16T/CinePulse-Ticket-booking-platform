@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { filterMovies, getMovieDetail, getMyBookings } from '../../api'
 import { useAuth } from '../../app/auth-context'
@@ -68,6 +68,7 @@ export function HomePage() {
   const [activeHold, setActiveHold] = useState<BookingSummaryDto | null>(null)
   const [heroQuickViewMovie, setHeroQuickViewMovie] = useState<MovieCardDto | null>(null)
   const [heroTrailerOpen, setHeroTrailerOpen] = useState(false)
+  const heroDragStartRef = useRef<{ x: number; y: number } | null>(null)
   const [heroDescriptions, setHeroDescriptions] = useState<Record<number, string>>({})
 
   useEffect(() => {
@@ -190,6 +191,16 @@ export function HomePage() {
     [sortedNowShowing],
   )
 
+  const nextHero = useCallback(() => {
+    if (featuredMovies.length <= 1) return
+    setHeroIndex((prev) => (prev + 1) % featuredMovies.length)
+  }, [featuredMovies.length])
+
+  const prevHero = useCallback(() => {
+    if (featuredMovies.length <= 1) return
+    setHeroIndex((prev) => (prev - 1 + featuredMovies.length) % featuredMovies.length)
+  }, [featuredMovies.length])
+
   const isHeroAutoAdvancePaused = heroPaused || heroTrailerOpen || Boolean(heroQuickViewMovie)
   useEffect(() => {
     if (featuredMovies.length <= 1 || isHeroAutoAdvancePaused) return
@@ -198,6 +209,27 @@ export function HomePage() {
     }, 5500)
     return () => window.clearInterval(timer)
   }, [featuredMovies.length, isHeroAutoAdvancePaused])
+
+  useEffect(() => {
+    if (featuredMovies.length <= 1) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (heroTrailerOpen || heroQuickViewMovie) return
+      const target = e.target as HTMLElement | null
+      const tag = target?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+        return
+      }
+      if (e.key === 'ArrowRight') {
+        e.preventDefault()
+        nextHero()
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault()
+        prevHero()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [featuredMovies.length, heroTrailerOpen, heroQuickViewMovie, nextHero, prevHero])
 
   const safeHeroIdx = featuredMovies.length > 0 ? heroIndex % featuredMovies.length : 0
   const activeFeatured = featuredMovies[safeHeroIdx]
@@ -250,7 +282,24 @@ export function HomePage() {
         onMouseLeave={() => setHeroPaused(false)}
         onFocusCapture={() => setHeroPaused(true)}
         onBlurCapture={() => setHeroPaused(false)}
-        className="relative left-1/2 -mt-6 w-screen -translate-x-1/2"
+        onPointerDown={(e) => {
+          heroDragStartRef.current = { x: e.clientX, y: e.clientY }
+        }}
+        onPointerUp={(e) => {
+          const start = heroDragStartRef.current
+          heroDragStartRef.current = null
+          if (!start) return
+          const dx = e.clientX - start.x
+          const dy = e.clientY - start.y
+          if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) {
+            if (dx < 0) nextHero()
+            else prevHero()
+          }
+        }}
+        onPointerCancel={() => {
+          heroDragStartRef.current = null
+        }}
+        className="relative left-1/2 -mt-6 w-screen -translate-x-1/2 touch-pan-y select-none"
       >
         {loading ? (
           <Skeleton className="h-[74vh] min-h-[480px] w-full rounded-none" />
@@ -351,6 +400,14 @@ export function HomePage() {
 
                   {featuredMovies.length > 1 && (
                     <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        aria-label="Previous featured movie"
+                        onClick={prevHero}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-black/35 text-sm font-bold text-white backdrop-blur-md transition-colors hover:bg-white/20"
+                      >
+                        ‹
+                      </button>
                       <div className="flex items-center gap-1.5">
                         {featuredMovies.map((item, idx) => (
                           <button
@@ -366,6 +423,14 @@ export function HomePage() {
                           />
                         ))}
                       </div>
+                      <button
+                        type="button"
+                        aria-label="Next featured movie"
+                        onClick={nextHero}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-black/35 text-sm font-bold text-white backdrop-blur-md transition-colors hover:bg-white/20"
+                      >
+                        ›
+                      </button>
                     </div>
                   )}
                 </div>
