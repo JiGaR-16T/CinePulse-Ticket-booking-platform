@@ -2,6 +2,8 @@ import type {
   CouponPublicDto,
   CouponValidateRequest,
   CouponValidateResponse,
+  CreateStripeCheckoutSessionRequest,
+  CreateStripeCheckoutSessionResponse,
   CreateStripeIntentRequest,
   CreateStripeIntentResponse,
   PaymentStatusDto,
@@ -58,6 +60,24 @@ export async function getStripeConfig(signal?: AbortSignal): Promise<StripeConfi
   const { data } = await apiClient.get<StripeConfigResponse>('/payments/stripe/config', {
     signal,
   })
+  return data
+}
+
+export async function createStripeCheckoutSession(
+  payload: CreateStripeCheckoutSessionRequest,
+  idempotencyKey: string,
+  signal?: AbortSignal,
+): Promise<CreateStripeCheckoutSessionResponse> {
+  const { data } = await apiClient.post<CreateStripeCheckoutSessionResponse>(
+    '/payments/stripe/create-checkout-session',
+    payload,
+    {
+      signal,
+      headers: {
+        'Idempotency-Key': idempotencyKey,
+      },
+    },
+  )
   return data
 }
 

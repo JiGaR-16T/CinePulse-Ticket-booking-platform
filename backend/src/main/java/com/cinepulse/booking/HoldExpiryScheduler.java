@@ -41,7 +41,7 @@ public class HoldExpiryScheduler {
     private static final String CALL_SWEEP_SQL =
             "SELECT booking_id, show_id, seat_id, user_id, idempotency_key FROM public.fn_release_expired_holds(?)";
     private static final String PENDING_STRIPE_INTENTS_SQL =
-            "SELECT external_payment_id FROM public.payments WHERE booking_id = ? AND provider_code = 'STRIPE' AND payment_status = 'PENDING' AND external_payment_id IS NOT NULL";
+            "SELECT external_payment_id, checkout_url FROM public.payments WHERE booking_id = ? AND provider_code = 'STRIPE' AND payment_status = 'PENDING'";
 
     private final JdbcTemplate jdbcTemplate;
     private final RedisSeatLockService redisSeatLockService;
@@ -127,13 +127,28 @@ public class HoldExpiryScheduler {
             if (eventPublisher != null) {
                 for (Long expiredBookingId : batchBookingIds) {
                     try {
-                        List<String> intentIds = jdbcTemplate.queryForList(
+                        List<String> intentAndSessionIds = jdbcTemplate.query(
                                 PENDING_STRIPE_INTENTS_SQL,
-                                String.class,
+                                (rs, rowNum) -> {
+                                    String pi = rs.getString("external_payment_id");
+                                    if (pi != null && !pi.isBlank()) {
+                                        return pi;
+                                    }
+                                    String url = rs.getString("checkout_url");
+                                    if (url != null && url.contains("cs_")) {
+                                        int idx = url.indexOf("cs_");
+                                        int end = idx;
+                                        while (end < url.length() && (Character.isLetterOrDigit(url.charAt(end)) || url.charAt(end) == '_')) {
+                                            end++;
+                                        }
+                                        return end > idx + 3 ? url.substring(idx, end) : null;
+                                    }
+                                    return null;
+                                },
                                 expiredBookingId
-                        );
-                        if (!intentIds.isEmpty()) {
-                            eventPublisher.publishEvent(new CancelPendingStripeIntentsEvent(intentIds));
+                        ).stream().filter(java.util.Objects::nonNull).toList();
+                        if (!intentAndSessionIds.isEmpty()) {
+                            eventPublisher.publishEvent(new CancelPendingStripeIntentsEvent(intentAndSessionIds));
                         }
                     } catch (RuntimeException ex) {
                         log.warn("Stripe intent cleanup skipped for expired booking {}: {}",

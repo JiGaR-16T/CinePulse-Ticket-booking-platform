@@ -28,16 +28,23 @@ public class StripePaymentIntentCanceller {
         }
     }
 
-    public void cancelQuietly(String paymentIntentId) {
-        stripeGatewayClient.cancelPaymentIntentQuietly(paymentIntentId);
-    }
-
-    public void cancelAllQuietly(List<String> paymentIntentIds) {
-        if (paymentIntentIds == null) {
+    public void cancelQuietly(String paymentIntentOrSessionId) {
+        if (paymentIntentOrSessionId == null) {
             return;
         }
-        for (String id : paymentIntentIds) {
-            stripeGatewayClient.cancelPaymentIntentQuietly(id);
+        if (paymentIntentOrSessionId.startsWith("cs_")) {
+            stripeGatewayClient.expireCheckoutSessionQuietly(paymentIntentOrSessionId);
+        } else {
+            stripeGatewayClient.cancelPaymentIntentQuietly(paymentIntentOrSessionId);
+        }
+    }
+
+    public void cancelAllQuietly(List<String> paymentIntentOrSessionIds) {
+        if (paymentIntentOrSessionIds == null) {
+            return;
+        }
+        for (String id : paymentIntentOrSessionIds) {
+            cancelQuietly(id);
         }
     }
 }

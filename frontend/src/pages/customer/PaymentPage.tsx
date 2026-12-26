@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js'
 import { loadStripe, type Stripe } from '@stripe/stripe-js'
 import {
+  createStripeCheckoutSession,
   createStripeIntent,
   getBookingDetail,
   getStripeConfig,
@@ -166,7 +167,9 @@ export function PaymentPage() {
   const [holdExpiredError, setHoldExpiredError] = useState(false)
   const [needsRefundState, setNeedsRefundState] = useState<StripePaymentStatusResponse | null>(null)
   const [mockSubmitting, setMockSubmitting] = useState(false)
+  const [checkoutRedirecting, setCheckoutRedirecting] = useState(false)
   const initStartedForSeqRef = useRef<number | null>(null)
+  const checkoutCancelled = new URLSearchParams(location.search).get('cancelled') === '1'
 
   const loadBooking = useCallback(
     (signal: AbortSignal) => getBookingDetail(parsedBookingId, signal),
@@ -228,6 +231,39 @@ export function PaymentPage() {
   }, [])
 
   const isMockMode = Boolean(stripeConfig && (!stripeConfig.enabled || !stripeConfig.publishableKey))
+
+  const handleHostedCheckout = async () => {
+    if (!booking || booking.status !== 'HOLD' || isExpired || checkoutRedirecting) return
+    const activeCoupon = couponCode ?? booking.pricing.couponCode ?? null
+    const idempotencyKey = getOrCreateActionIdempotencyKey(
+      `stripe-checkout:${booking.bookingId}:${activeCoupon ?? 'NONE'}:${deliveryMode}:${retrySeq}`,
+    )
+    setCheckoutRedirecting(true)
+    setIntentError(null)
+    try {
+      const session = await createStripeCheckoutSession(
+        {
+          bookingId: booking.bookingId,
+          couponCode: activeCoupon,
+          deliveryMode,
+          returnBaseUrl: window.location.origin,
+        },
+        idempotencyKey,
+      )
+      if (!session.checkoutUrl) {
+        throw new Error('Stripe did not return a Checkout URL')
+      }
+      window.location.assign(session.checkoutUrl)
+    } catch (err: unknown) {
+      const apiErr = isApiError(err) ? err : normalizeApiError(err)
+      if (apiErr.code === 'BOOKING_EXPIRED' || apiErr.code === 'HOLD_EXPIRED') {
+        setHoldExpiredError(true)
+      } else {
+        setIntentError(apiErr.detail)
+      }
+      setCheckoutRedirecting(false)
+    }
+  }
 
   const handleMockDemoPay = async () => {
     if (!booking || booking.status !== 'HOLD' || isExpired || mockSubmitting) return
@@ -557,6 +593,36 @@ export function PaymentPage() {
             >
               <span>Confirming booking for {intentData.transactionRef}…</span>
               <Spinner size="sm" label="Confirming booking" />
+            </div>
+          )}
+
+          {checkoutCancelled && (
+            <div
+              role="note"
+              className="rounded-lg border border-seat-filling-fast/45 bg-warning-bg px-3 py-2.5 text-xs font-semibold text-warning"
+            >
+              Stripe Checkout was cancelled. Your seats remain held until the timer expires — try
+              again below.
+            </div>
+          )}
+
+          {!configError && !isMockMode && (
+            <div className="rounded-xl border border-border bg-surface-subtle p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-text-secondary">
+                  Prefer Stripe&apos;s hosted INR Checkout page (billing address included)?
+                </p>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  loading={checkoutRedirecting}
+                  disabled={isExpired || processing || checkoutRedirecting}
+                  onClick={handleHostedCheckout}
+                >
+                  Open Stripe Checkout
+                </Button>
+              </div>
             </div>
           )}
 

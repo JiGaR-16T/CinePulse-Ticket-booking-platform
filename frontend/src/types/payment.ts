@@ -83,6 +83,31 @@ export interface CreateStripeIntentRequest {
   deliveryMode?: TicketDeliveryMode
 }
 
+export interface CreateStripeCheckoutSessionRequest {
+  bookingId: number
+  couponCode?: string | null
+  deliveryMode?: TicketDeliveryMode
+  returnBaseUrl?: string
+}
+
+export interface CreateStripeCheckoutSessionResponse {
+  paymentId: number
+  bookingId: number
+  bookingReference: string
+  sessionId: string
+  checkoutUrl: string
+  amount: number
+  amountPaise: number
+  currency: string
+  paymentStatus: PaymentStatus
+  paymentMode: PaymentMode
+  providerCode: PaymentProviderCode
+  bookingStatus: BookingStatus
+  transactionRef: string
+  holdExpiresAt: string | null
+  createdAt: string
+}
+
 export interface CreateStripeIntentResponse {
   paymentId: number
   bookingId: number

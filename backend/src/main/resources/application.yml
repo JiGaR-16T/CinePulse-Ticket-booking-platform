@@ -80,13 +80,13 @@ cinepulse:
     mode: ${WHATSAPP_MODE:MOCK}
     test-enabled: ${WHATSAPP_TEST_ENABLED:false}
     live-enabled: ${WHATSAPP_LIVE_ENABLED:false}
-    graph-api-version: ${WHATSAPP_GRAPH_API_VERSION:}
+    graph-api-version: ${WHATSAPP_GRAPH_API_VERSION:v21.0}
     phone-number-id: ${WHATSAPP_PHONE_NUMBER_ID:}
-    access-token: ${WHATSAPP_ACCESS_TOKEN:}
-    verify-token: ${WHATSAPP_VERIFY_TOKEN:}
+    access-token: ${WHATSAPP_TOKEN:${WHATSAPP_ACCESS_TOKEN:}}
+    verify-token: ${WHATSAPP_VERIFY_TOKEN:${WHATSAPP_WEBHOOK_VERIFY_TOKEN:}}
     app-secret: ${WHATSAPP_APP_SECRET:}
-    use-template: ${WHATSAPP_USE_TEMPLATE:false}
-    template-name: ${WHATSAPP_TEMPLATE_NAME:cinepulse_booking_confirmed_v1}
+    use-template: ${WHATSAPP_USE_TEMPLATE:true}
+    template-name: ${WHATSAPP_TEMPLATE_NAME:booking_confirmation}
     connect-timeout-ms: ${WHATSAPP_CONNECT_TIMEOUT_MS:5000}
     write-timeout-ms: ${WHATSAPP_WRITE_TIMEOUT_MS:10000}
     read-timeout-ms: ${WHATSAPP_READ_TIMEOUT_MS:20000}

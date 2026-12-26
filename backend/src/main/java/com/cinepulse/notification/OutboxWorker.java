@@ -232,22 +232,17 @@ public class OutboxWorker {
     public void onNotificationQueued(NotificationQueuedEvent event) {
         if (!appProperties.whatsapp().workerEnabled()
                 || !isTestDispatchActive()
-                || event.deliveryMode() != WhatsAppMode.TEST
-                || whatsappOutboxExecutor == null) {
+                || event.deliveryMode() != WhatsAppMode.TEST) {
             return;
         }
+        // Dispatch synchronously post-commit so serverless platforms (e.g. Vercel) do not freeze
+        // the container before the Meta Cloud API call completes. Failures are caught and retried;
+        // they never cancel a confirmed paid booking.
         try {
-            whatsappOutboxExecutor.execute(() -> {
-                try {
-                    processTarget(event.notificationId(), buildWorkerId("evt"));
-                } catch (RuntimeException ex) {
-                    log.warn("Event-triggered WhatsApp dispatch failed for notificationId={}: {}",
-                            event.notificationId(), NotificationService.sanitizeFailureReason(ex.getMessage()));
-                }
-            });
+            processTarget(event.notificationId(), buildWorkerId("sync"));
         } catch (RuntimeException ex) {
-            log.warn("Failed to enqueue event-triggered WhatsApp dispatch for notificationId={}",
-                    event.notificationId());
+            log.warn("Post-commit WhatsApp dispatch failed for notificationId={}: {}",
+                    event.notificationId(), NotificationService.sanitizeFailureReason(ex.getMessage()));
         }
     }
 

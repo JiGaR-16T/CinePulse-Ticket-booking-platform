@@ -1,6 +1,8 @@
 package com.cinepulse.payment.stripe;
 
 import com.cinepulse.common.AuthenticatedUser;
+import com.cinepulse.payment.stripe.StripePaymentDtos.CreateStripeCheckoutSessionRequest;
+import com.cinepulse.payment.stripe.StripePaymentDtos.CreateStripeCheckoutSessionResponse;
 import com.cinepulse.payment.stripe.StripePaymentDtos.CreateStripeIntentRequest;
 import com.cinepulse.payment.stripe.StripePaymentDtos.CreateStripeIntentResponse;
 import com.cinepulse.payment.stripe.StripePaymentDtos.StripeConfigResponse;
@@ -45,6 +47,17 @@ public class StripePaymentController {
     ) {
         return ResponseEntity.ok(
                 stripePaymentService.createIntent(principal.uid(), idempotencyKey, request)
+        );
+    }
+
+    @PostMapping("/create-checkout-session")
+    public ResponseEntity<CreateStripeCheckoutSessionResponse> createCheckoutSession(
+            @AuthenticationPrincipal AuthenticatedUser principal,
+            @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+            @Valid @RequestBody CreateStripeCheckoutSessionRequest request
+    ) {
+        return ResponseEntity.ok(
+                stripePaymentService.createCheckoutSession(principal.uid(), idempotencyKey, request)
         );
     }
 

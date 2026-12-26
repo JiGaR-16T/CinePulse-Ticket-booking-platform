@@ -24,6 +24,7 @@ import com.cinepulse.payment.PaymentRepository;
 import com.cinepulse.payment.PaymentSettlementSteps;
 import com.cinepulse.payment.PaymentStatus;
 import com.cinepulse.payment.stripe.StripeGatewayClient.CreateIntentCommand;
+import com.cinepulse.payment.stripe.StripeGatewayClient.StripeCheckoutSessionSnapshot;
 import com.cinepulse.payment.stripe.StripeGatewayClient.StripeIntentSnapshot;
 import com.cinepulse.payment.stripe.StripeGatewayClient.VerifiedWebhookEvent;
 import com.cinepulse.payment.stripe.StripePaymentDtos.CreateStripeIntentRequest;
@@ -343,6 +344,125 @@ class StripePaymentServiceTest {
         // Wrong owner rejected
         assertThatThrownBy(() -> service.createIntent(999L, UUID.randomUUID().toString(), new CreateStripeIntentRequest(10L, null, null)))
                 .isInstanceOf(ForbiddenException.class);
+    }
+
+    @Test
+    void confirmsBookingOnCheckoutSessionCompletedWhenPaidAndMetadataMatches() {
+        Booking booking = buildBooking(10L, 5L, BookingStatus.HOLD, now.plusSeconds(300), new BigDecimal("220.00"));
+        Payment payment = buildPayment(77L, booking, "pi_chk_1", new BigDecimal("220.00"));
+        BookingSeat bs = buildBookingSeat(booking, 1L);
+        ShowSeat ss = buildShowSeat(100L, 1L, ShowSeatStatus.HOLD, 5L);
+
+        byte[] payload = "{\"id\":\"evt_cs_ok\"}".getBytes(StandardCharsets.UTF_8);
+        when(stripeGatewayClient.verifyWebhookEvent(payload, "sig_ok"))
+                .thenReturn(new VerifiedWebhookEvent("evt_cs_ok", "checkout.session.completed", "pi_chk_1", "cs_test_ok", "paid"));
+        when(stripeGatewayClient.retrieveCheckoutSession("cs_test_ok"))
+                .thenReturn(new StripeCheckoutSessionSnapshot(
+                        "cs_test_ok", "https://checkout.stripe.com/c/pay/cs_test_ok", "complete", "paid",
+                        "pi_chk_1", 22000L, "inr", Map.of("booking_id", "10", "payment_id", "77")
+                ));
+        when(jdbcTemplate.update(anyString(), any(), any(), any(), any())).thenReturn(1);
+        when(paymentRepository.findByIdForUpdate(77L)).thenReturn(Optional.of(payment));
+        when(bookingRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(booking));
+        when(bookingSeatRepository.findAllByBookingIdOrderBySeatIdAsc(10L)).thenReturn(List.of(bs));
+        when(showSeatRepository.findLockedForUpdateWithSeatAndCategory(anyLong(), eq(List.of(1L)))).thenReturn(List.of(ss));
+        when(paymentRepository.findByExternalPaymentIdForUpdate("pi_chk_1")).thenReturn(Optional.of(payment));
+        when(paymentRepository.findSuccessByBookingIdForUpdate(10L)).thenReturn(Optional.empty());
+        when(settlementSteps.markPaymentSucceeded(payment, now)).thenReturn(payment);
+        when(settlementSteps.confirmBooking(booking, now)).thenReturn(booking);
+        when(qrTokenService.generate(10L)).thenReturn(new QrTokenService.GeneratedTicketToken("TKT-CS-1", "nonce", 1, "payload", "hash"));
+        when(settlementSteps.insertActiveTicket(any(Ticket.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(settlementSteps.writeConfirmationHistoryAndOutbox(booking, now))
+                .thenReturn(mock(BookingNotificationOutbox.OutboxResult.class));
+
+        StripeWebhookAckResponse ack = service.handleWebhook(payload, "sig_ok");
+        assertThat(ack.outcome()).isEqualTo("CONFIRMED");
+        assertThat(ack.duplicate()).isFalse();
+        verify(settlementSteps).confirmBooking(booking, now);
+    }
+
+    @Test
+    void doesNotConfirmCheckoutSessionWhenUnpaidOrDuplicateOrFailedOrExpired() {
+        Booking booking = buildBooking(10L, 5L, BookingStatus.HOLD, now.plusSeconds(300), new BigDecimal("220.00"));
+        Payment payment = buildPayment(77L, booking, "pi_chk_2", new BigDecimal("220.00"));
+
+        // 1. Unpaid completed event stays awaiting payment
+        byte[] pUnpaid = "{\"id\":\"evt_cs_unpaid\"}".getBytes(StandardCharsets.UTF_8);
+        when(stripeGatewayClient.verifyWebhookEvent(pUnpaid, "sig_ok"))
+                .thenReturn(new VerifiedWebhookEvent("evt_cs_unpaid", "checkout.session.completed", "pi_chk_2", "cs_test_unpaid", "unpaid"));
+        when(stripeGatewayClient.retrieveCheckoutSession("cs_test_unpaid"))
+                .thenReturn(new StripeCheckoutSessionSnapshot(
+                        "cs_test_unpaid", "https://checkout.stripe.com/c/pay/cs_test_unpaid", "open", "unpaid",
+                        "pi_chk_2", 22000L, "inr", Map.of("booking_id", "10", "payment_id", "77")
+                ));
+        when(jdbcTemplate.update(anyString(), eq("evt_cs_unpaid"), any(), any(), any())).thenReturn(1);
+        assertThat(service.handleWebhook(pUnpaid, "sig_ok").outcome()).isEqualTo("AWAITING_PAYMENT");
+        verify(settlementSteps, never()).confirmBooking(any(), any());
+
+        // 2. Duplicate event ignored
+        byte[] pDup = "{\"id\":\"evt_cs_dup\"}".getBytes(StandardCharsets.UTF_8);
+        when(stripeGatewayClient.verifyWebhookEvent(pDup, "sig_ok"))
+                .thenReturn(new VerifiedWebhookEvent("evt_cs_dup", "checkout.session.completed", "pi_chk_2", "cs_test_unpaid", "paid"));
+        when(jdbcTemplate.update(anyString(), eq("evt_cs_dup"), any(), any(), any())).thenReturn(0);
+        assertThat(service.handleWebhook(pDup, "sig_ok").duplicate()).isTrue();
+
+        // 3. Async payment failed marks FAILED and retains HOLD
+        byte[] pFail = "{\"id\":\"evt_cs_fail\"}".getBytes(StandardCharsets.UTF_8);
+        when(stripeGatewayClient.verifyWebhookEvent(pFail, "sig_ok"))
+                .thenReturn(new VerifiedWebhookEvent("evt_cs_fail", "checkout.session.async_payment_failed", "pi_chk_2", "cs_test_fail", "unpaid"));
+        when(stripeGatewayClient.retrieveCheckoutSession("cs_test_fail"))
+                .thenReturn(new StripeCheckoutSessionSnapshot(
+                        "cs_test_fail", "https://checkout.stripe.com/c/pay/cs_test_fail", "complete", "unpaid",
+                        "pi_chk_2", 22000L, "inr", Map.of("booking_id", "10", "payment_id", "77")
+                ));
+        when(jdbcTemplate.update(anyString(), eq("evt_cs_fail"), any(), any(), any())).thenReturn(1);
+        when(bookingRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(booking));
+        when(paymentRepository.findByIdForUpdate(77L)).thenReturn(Optional.of(payment));
+        when(paymentRepository.saveAndFlush(payment)).thenReturn(payment);
+        assertThat(service.handleWebhook(pFail, "sig_ok").outcome()).isEqualTo("FAILED");
+        assertThat(payment.getPaymentStatus()).isEqualTo(PaymentStatus.FAILED);
+
+        // 4. Expired session marks CANCELLED
+        Payment pExpEntity = buildPayment(78L, booking, "pi_chk_3", new BigDecimal("220.00"));
+        byte[] pExp = "{\"id\":\"evt_cs_exp\"}".getBytes(StandardCharsets.UTF_8);
+        when(stripeGatewayClient.verifyWebhookEvent(pExp, "sig_ok"))
+                .thenReturn(new VerifiedWebhookEvent("evt_cs_exp", "checkout.session.expired", "pi_chk_3", "cs_test_exp", "unpaid"));
+        when(stripeGatewayClient.retrieveCheckoutSession("cs_test_exp"))
+                .thenReturn(new StripeCheckoutSessionSnapshot(
+                        "cs_test_exp", "https://checkout.stripe.com/c/pay/cs_test_exp", "expired", "unpaid",
+                        "pi_chk_3", 22000L, "inr", Map.of("booking_id", "10", "payment_id", "78")
+                ));
+        when(jdbcTemplate.update(anyString(), eq("evt_cs_exp"), any(), any(), any())).thenReturn(1);
+        when(paymentRepository.findByIdForUpdate(78L)).thenReturn(Optional.of(pExpEntity));
+        when(paymentRepository.saveAndFlush(pExpEntity)).thenReturn(pExpEntity);
+        assertThat(service.handleWebhook(pExp, "sig_ok").outcome()).isEqualTo("CANCELLED");
+        assertThat(pExpEntity.getPaymentStatus()).isEqualTo(PaymentStatus.CANCELLED);
+    }
+
+    @Test
+    void marksLatePaidCheckoutSessionAsNeedsRefund() {
+        Booking booking = buildBooking(10L, 5L, BookingStatus.EXPIRED, now.minusSeconds(60), new BigDecimal("220.00"));
+        Payment payment = buildPayment(77L, booking, "pi_chk_late", new BigDecimal("220.00"));
+
+        byte[] payload = "{\"id\":\"evt_cs_late\"}".getBytes(StandardCharsets.UTF_8);
+        when(stripeGatewayClient.verifyWebhookEvent(payload, "sig_ok"))
+                .thenReturn(new VerifiedWebhookEvent("evt_cs_late", "checkout.session.async_payment_succeeded", "pi_chk_late", "cs_test_late", "paid"));
+        when(stripeGatewayClient.retrieveCheckoutSession("cs_test_late"))
+                .thenReturn(new StripeCheckoutSessionSnapshot(
+                        "cs_test_late", "https://checkout.stripe.com/c/pay/cs_test_late", "complete", "paid",
+                        "pi_chk_late", 22000L, "inr", Map.of("booking_id", "10", "payment_id", "77")
+                ));
+        when(jdbcTemplate.update(anyString(), any(), any(), any(), any())).thenReturn(1);
+        when(paymentRepository.findByIdForUpdate(77L)).thenReturn(Optional.of(payment));
+        when(bookingRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(booking));
+        when(bookingSeatRepository.findAllByBookingIdOrderBySeatIdAsc(10L)).thenReturn(List.of());
+        when(paymentRepository.findByExternalPaymentIdForUpdate("pi_chk_late")).thenReturn(Optional.of(payment));
+        when(paymentRepository.findSuccessByBookingIdForUpdate(10L)).thenReturn(Optional.empty());
+        when(paymentRepository.saveAndFlush(payment)).thenReturn(payment);
+
+        assertThat(service.handleWebhook(payload, "sig_ok").outcome()).isEqualTo("NEEDS_REFUND");
+        assertThat(payment.getPaymentStatus()).isEqualTo(PaymentStatus.NEEDS_REFUND);
+        verify(eventPublisher).publishEvent(any(LateStripePaymentRefundEvent.class));
     }
 
     private Booking buildBooking(long id, long userId, BookingStatus status, Instant holdExpiresAt, BigDecimal total) {

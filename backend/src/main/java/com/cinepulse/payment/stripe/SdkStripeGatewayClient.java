@@ -11,10 +11,12 @@ import com.stripe.model.EventDataObjectDeserializer;
 import com.stripe.model.PaymentIntent;
 import com.stripe.model.Refund;
 import com.stripe.model.StripeObject;
+import com.stripe.model.checkout.Session;
 import com.stripe.net.RequestOptions;
 import com.stripe.net.Webhook;
 import com.stripe.param.PaymentIntentCreateParams;
 import com.stripe.param.RefundCreateParams;
+import com.stripe.param.checkout.SessionCreateParams;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Profile;
@@ -131,6 +133,116 @@ public class SdkStripeGatewayClient implements StripeGatewayClient, StripeRefund
     }
 
     @Override
+    public StripeCheckoutSessionSnapshot createCheckoutSession(CreateCheckoutSessionCommand command) {
+        String apiKey = requireTestSecretKey();
+        SessionCreateParams.LineItem.PriceData.ProductData productData =
+                SessionCreateParams.LineItem.PriceData.ProductData.builder()
+                        .setName(command.productName())
+                        .setDescription(StringUtils.hasText(command.productDescription())
+                                ? command.productDescription()
+                                : "CinePulse Movie Ticket Booking")
+                        .build();
+
+        SessionCreateParams.LineItem lineItem = SessionCreateParams.LineItem.builder()
+                .setQuantity(1L)
+                .setPriceData(SessionCreateParams.LineItem.PriceData.builder()
+                        .setCurrency(command.currency().toLowerCase())
+                        .setUnitAmount(command.amountPaise())
+                        .setProductData(productData)
+                        .build())
+                .build();
+
+        SessionCreateParams.PaymentIntentData.Builder piData = SessionCreateParams.PaymentIntentData.builder();
+        SessionCreateParams.Builder builder = SessionCreateParams.builder()
+                .setMode(SessionCreateParams.Mode.PAYMENT)
+                .setSuccessUrl(command.successUrl())
+                .setCancelUrl(command.cancelUrl())
+                // Required for Stripe India accounts exporting/settling INR card transactions.
+                .setBillingAddressCollection(SessionCreateParams.BillingAddressCollection.REQUIRED)
+                .setExpiresAt(command.expiresAtEpochSeconds())
+                .addLineItem(lineItem);
+
+        if (StringUtils.hasText(command.customerEmail())) {
+            builder.setCustomerEmail(command.customerEmail().trim());
+        }
+        if (command.metadata() != null) {
+            for (Map.Entry<String, String> entry : command.metadata().entrySet()) {
+                if (entry.getKey() != null && entry.getValue() != null) {
+                    builder.putMetadata(entry.getKey(), entry.getValue());
+                    piData.putMetadata(entry.getKey(), entry.getValue());
+                }
+            }
+        }
+        builder.setPaymentIntentData(piData.build());
+
+        RequestOptions options = RequestOptions.builder()
+                .setApiKey(apiKey)
+                .setIdempotencyKey(command.idempotencyKey())
+                .setConnectTimeout(5000)
+                .setReadTimeout(15000)
+                .build();
+
+        try {
+            Session session = Session.create(builder.build(), options);
+            return toSessionSnapshot(session);
+        } catch (StripeException ex) {
+            log.warn("Stripe Checkout Session creation failed code={} status={}", ex.getCode(), ex.getStatusCode());
+            throw new BadRequestException(
+                    "STRIPE_CREATE_CHECKOUT_FAILED",
+                    ex.getUserMessage() != null ? ex.getUserMessage() : "Unable to start Stripe Checkout"
+            );
+        }
+    }
+
+    @Override
+    public StripeCheckoutSessionSnapshot retrieveCheckoutSession(String sessionId) {
+        String apiKey = requireTestSecretKey();
+        RequestOptions options = RequestOptions.builder()
+                .setApiKey(apiKey)
+                .setConnectTimeout(5000)
+                .setReadTimeout(15000)
+                .build();
+        try {
+            Session session = Session.retrieve(sessionId, options);
+            return toSessionSnapshot(session);
+        } catch (StripeException ex) {
+            log.warn("Stripe Checkout Session retrieve failed id={} code={}", sessionId, ex.getCode());
+            throw new BadRequestException(
+                    "STRIPE_SESSION_RETRIEVE_FAILED",
+                    "Unable to verify checkout session with Stripe"
+            );
+        }
+    }
+
+    @Override
+    public void expireCheckoutSessionQuietly(String sessionId) {
+        if (!StringUtils.hasText(sessionId)) {
+            return;
+        }
+        AppProperties.Stripe stripe = appProperties.payment().stripe();
+        if (stripe == null || !StringUtils.hasText(stripe.secretKey())) {
+            return;
+        }
+        if (stripe.secretKey().trim().startsWith("sk_live_")) {
+            return;
+        }
+        RequestOptions options = RequestOptions.builder()
+                .setApiKey(stripe.secretKey().trim())
+                .setConnectTimeout(5000)
+                .setReadTimeout(10000)
+                .build();
+        try {
+            Session session = Session.retrieve(sessionId, options);
+            if ("open".equalsIgnoreCase(session.getStatus())) {
+                session.expire(options);
+                log.info("Expired Stripe Checkout Session id={} after hold release/expiry", sessionId);
+            }
+        } catch (StripeException ex) {
+            log.warn("Best-effort expire failed for Stripe Checkout Session id={} code={}", sessionId, ex.getCode());
+        }
+    }
+
+    @Override
     public StripeRefundResult createStripeRefund(String paymentIntentId, long amountPaise, String idempotencyKey, String reason) {
         StripeRefundSnapshot snap = createRefund(paymentIntentId, amountPaise, idempotencyKey, reason);
         return new StripeRefundResult(snap.id(), snap.status(), snap.amountPaise(), snap.currency(), snap.failureReason());
@@ -193,7 +305,56 @@ public class SdkStripeGatewayClient implements StripeGatewayClient, StripeRefund
         }
 
         String paymentIntentId = extractPaymentIntentId(event);
-        return new VerifiedWebhookEvent(event.getId(), event.getType(), paymentIntentId);
+        String checkoutSessionId = extractCheckoutSessionId(event);
+        String paymentStatus = extractCheckoutPaymentStatus(event);
+        return new VerifiedWebhookEvent(event.getId(), event.getType(), paymentIntentId, checkoutSessionId, paymentStatus);
+    }
+
+    private static String extractCheckoutSessionId(Event event) {
+        EventDataObjectDeserializer deserializer = event.getDataObjectDeserializer();
+        if (deserializer.getObject().isPresent()) {
+            StripeObject obj = deserializer.getObject().get();
+            if (obj instanceof Session s) {
+                return s.getId();
+            }
+        }
+        String rawJson = deserializer.getRawJson();
+        if (StringUtils.hasText(rawJson)) {
+            int idx = rawJson.indexOf("\"id\"");
+            if (idx >= 0) {
+                int colon = rawJson.indexOf(':', idx);
+                int q1 = rawJson.indexOf('"', colon + 1);
+                int q2 = q1 >= 0 ? rawJson.indexOf('"', q1 + 1) : -1;
+                if (q1 >= 0 && q2 > q1) {
+                    String candidate = rawJson.substring(q1 + 1, q2);
+                    if (candidate.startsWith("cs_")) {
+                        return candidate;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private static String extractCheckoutPaymentStatus(Event event) {
+        EventDataObjectDeserializer deserializer = event.getDataObjectDeserializer();
+        if (deserializer.getObject().isPresent() && deserializer.getObject().get() instanceof Session s) {
+            return s.getPaymentStatus();
+        }
+        return null;
+    }
+
+    private static StripeCheckoutSessionSnapshot toSessionSnapshot(Session s) {
+        return new StripeCheckoutSessionSnapshot(
+                s.getId(),
+                s.getUrl(),
+                s.getStatus(),
+                s.getPaymentStatus(),
+                s.getPaymentIntent(),
+                s.getAmountTotal() == null ? 0L : s.getAmountTotal(),
+                s.getCurrency(),
+                s.getMetadata() == null ? Map.of() : s.getMetadata()
+        );
     }
 
     private static String extractPaymentIntentId(Event event) {

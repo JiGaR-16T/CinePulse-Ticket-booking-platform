@@ -334,6 +334,19 @@ class NotificationOutboxWriter implements BookingNotificationOutbox {
         String localTime = LOCAL_TIME_FORMAT.format(localStart);
         String amountFormatted = ctx.totalPrice().setScale(2, RoundingMode.HALF_UP).toPlainString();
 
+        String activeTemplate = appProperties.whatsapp().templateName();
+        if ("booking_confirmation".equalsIgnoreCase(activeTemplate == null ? "" : activeTemplate.trim())) {
+            // Approved Meta Utility template "booking_confirmation": name, movie, cinema, date/time, seats, booking ID
+            return List.of(
+                    ctx.customerName(),
+                    ctx.movieTitle(),
+                    ctx.theaterName(),
+                    localDate + " " + localTime,
+                    seatsText,
+                    ctx.bookingReference()
+            );
+        }
+
         return List.of(
                 ctx.customerName(),
                 ctx.movieTitle(),
