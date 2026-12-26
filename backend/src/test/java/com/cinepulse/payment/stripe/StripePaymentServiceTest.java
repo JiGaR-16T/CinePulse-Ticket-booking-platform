@@ -13,6 +13,7 @@ import com.cinepulse.common.ForbiddenException;
 import com.cinepulse.common.IdempotencyKeyValidator;
 import com.cinepulse.common.PaymentMode;
 import com.cinepulse.common.StripePaymentEvents.LateStripePaymentRefundEvent;
+import com.cinepulse.common.TicketDeliveryMode;
 import com.cinepulse.config.AppProperties;
 import com.cinepulse.coupon.CouponRepository;
 import com.cinepulse.coupon.CouponService;
@@ -27,6 +28,8 @@ import com.cinepulse.payment.stripe.StripeGatewayClient.CreateIntentCommand;
 import com.cinepulse.payment.stripe.StripeGatewayClient.StripeCheckoutSessionSnapshot;
 import com.cinepulse.payment.stripe.StripeGatewayClient.StripeIntentSnapshot;
 import com.cinepulse.payment.stripe.StripeGatewayClient.VerifiedWebhookEvent;
+import com.cinepulse.payment.stripe.StripePaymentDtos.CreateStripeCheckoutSessionRequest;
+import com.cinepulse.payment.stripe.StripePaymentDtos.CreateStripeCheckoutSessionResponse;
 import com.cinepulse.payment.stripe.StripePaymentDtos.CreateStripeIntentRequest;
 import com.cinepulse.payment.stripe.StripePaymentDtos.CreateStripeIntentResponse;
 import com.cinepulse.payment.stripe.StripePaymentDtos.StripeWebhookAckResponse;
@@ -366,7 +369,6 @@ class StripePaymentServiceTest {
         when(bookingRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(booking));
         when(bookingSeatRepository.findAllByBookingIdOrderBySeatIdAsc(10L)).thenReturn(List.of(bs));
         when(showSeatRepository.findLockedForUpdateWithSeatAndCategory(anyLong(), eq(List.of(1L)))).thenReturn(List.of(ss));
-        when(paymentRepository.findByExternalPaymentIdForUpdate("pi_chk_1")).thenReturn(Optional.of(payment));
         when(paymentRepository.findSuccessByBookingIdForUpdate(10L)).thenReturn(Optional.empty());
         when(settlementSteps.markPaymentSucceeded(payment, now)).thenReturn(payment);
         when(settlementSteps.confirmBooking(booking, now)).thenReturn(booking);
@@ -379,6 +381,52 @@ class StripePaymentServiceTest {
         assertThat(ack.outcome()).isEqualTo("CONFIRMED");
         assertThat(ack.duplicate()).isFalse();
         verify(settlementSteps).confirmBooking(booking, now);
+        verify(paymentRepository, never()).saveAndFlush(any(Payment.class));
+    }
+
+    @Test
+    void createCheckoutSessionInsertsPendingPaymentOnceWithoutPendingToPendingUpdate() {
+        Booking booking = buildBooking(10L, 5L, BookingStatus.HOLD, now.plusSeconds(300), new BigDecimal("220.00"));
+        BookingSeat bs = buildBookingSeat(booking, 1L);
+        ShowSeat ss = buildShowSeat(100L, 1L, ShowSeatStatus.HOLD, 5L);
+        String idemKey = UUID.randomUUID().toString();
+
+        when(paymentRepository.findByIdempotencyKeyWithBooking(any())).thenReturn(Optional.empty());
+        when(bookingRepository.findById(10L)).thenReturn(Optional.of(booking));
+        when(bookingRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(booking));
+        when(bookingSeatRepository.findAllByBookingIdOrderBySeatIdAsc(10L)).thenReturn(List.of(bs));
+        when(showSeatRepository.findLockedForUpdateWithSeatAndCategory(anyLong(), eq(List.of(1L)))).thenReturn(List.of(ss));
+        when(paymentRepository.findPendingStripeByBookingIdOrderByCreatedAtDesc(10L)).thenReturn(List.of());
+        when(paymentRepository.countByBookingIdAndProviderCode(10L, PaymentProviderCode.STRIPE)).thenReturn(0L);
+        when(stripeGatewayClient.createCheckoutSession(any())).thenReturn(
+                new StripeCheckoutSessionSnapshot(
+                        "cs_test_once",
+                        "https://checkout.stripe.com/c/pay/cs_test_once",
+                        "open",
+                        "unpaid",
+                        null,
+                        22000L,
+                        "inr",
+                        Map.of("booking_id", "10", "idempotency_key", idemKey)
+                )
+        );
+        when(settlementSteps.insertPendingPayment(any(Payment.class))).thenAnswer(inv -> {
+            Payment p = inv.getArgument(0);
+            ReflectionTestUtils.setField(p, "id", 91L);
+            return p;
+        });
+
+        CreateStripeCheckoutSessionResponse res = service.createCheckoutSession(
+                5L,
+                idemKey,
+                new CreateStripeCheckoutSessionRequest(10L, null, TicketDeliveryMode.M_TICKET, "https://cinepulse-ticket-booking-platform.vercel.app")
+        );
+
+        assertThat(res.paymentId()).isEqualTo(91L);
+        assertThat(res.sessionId()).isEqualTo("cs_test_once");
+        assertThat(res.checkoutUrl()).isEqualTo("https://checkout.stripe.com/c/pay/cs_test_once");
+        verify(settlementSteps).insertPendingPayment(any(Payment.class));
+        verify(paymentRepository, never()).saveAndFlush(any(Payment.class));
     }
 
     @Test
@@ -456,7 +504,6 @@ class StripePaymentServiceTest {
         when(paymentRepository.findByIdForUpdate(77L)).thenReturn(Optional.of(payment));
         when(bookingRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(booking));
         when(bookingSeatRepository.findAllByBookingIdOrderBySeatIdAsc(10L)).thenReturn(List.of());
-        when(paymentRepository.findByExternalPaymentIdForUpdate("pi_chk_late")).thenReturn(Optional.of(payment));
         when(paymentRepository.findSuccessByBookingIdForUpdate(10L)).thenReturn(Optional.empty());
         when(paymentRepository.saveAndFlush(payment)).thenReturn(payment);
 

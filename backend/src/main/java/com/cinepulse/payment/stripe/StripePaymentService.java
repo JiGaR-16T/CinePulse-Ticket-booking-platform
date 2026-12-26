@@ -448,6 +448,17 @@ public class StripePaymentService {
             String eventId,
             String eventType
     ) {
+        return reconcileSucceededIntentInTransaction(bookingId, remote, eventId, eventType, null, null);
+    }
+
+    private SettlementTxResult reconcileSucceededIntentInTransaction(
+            long bookingId,
+            StripeIntentSnapshot remote,
+            String eventId,
+            String eventType,
+            Long knownPaymentId,
+            String checkoutUrl
+    ) {
         Instant dbNow = bookingRepository.selectDbNow();
 
         // Global lock order: bookings -> show_seats -> tickets -> payments -> refunds -> coupons
@@ -461,8 +472,24 @@ public class StripePaymentService {
                 ? List.of()
                 : showSeatRepository.findLockedForUpdateWithSeatAndCategory(showId, seatIds);
 
-        Payment payment = paymentRepository.findByExternalPaymentIdForUpdate(remote.id())
+        Payment payment = (knownPaymentId != null
+                ? paymentRepository.findByIdForUpdate(knownPaymentId)
+                : paymentRepository.findByExternalPaymentIdForUpdate(remote.id()))
                 .orElseThrow(() -> new NotFoundException("PAYMENT_NOT_FOUND", "Payment not found for PaymentIntent"));
+        if (knownPaymentId != null && !Objects.equals(payment.getBooking().getId(), bookingId)) {
+            recordRejectionAudit("STRIPE_BOOKING_MISMATCH", bookingId, Map.of(
+                    "eventId", String.valueOf(eventId),
+                    "paymentId", payment.getId()
+            ));
+            throw new ConflictException("STRIPE_BOOKING_MISMATCH", "Checkout Session booking_id did not match payment");
+        }
+        // Attach PaymentIntent ID / Checkout URL in memory so fn_protect_successful_payment() sees a single PENDING -> terminal transition.
+        if (StringUtils.hasText(remote.id()) && !StringUtils.hasText(payment.getExternalPaymentId())) {
+            payment.attachExternalOrder(
+                    remote.id(),
+                    StringUtils.hasText(checkoutUrl) ? checkoutUrl : payment.getCheckoutUrl()
+            );
+        }
 
         long expectedBookingPaise = toExactPaise(booking.getTotalPrice());
         long expectedPaymentPaise = toExactPaise(payment.getAmount());
@@ -520,7 +547,7 @@ public class StripePaymentService {
                             "holdActive", holdActive,
                             "anotherSuccessExists", anotherSuccessExists,
                             "eventId", String.valueOf(eventId),
-                            "paymentIntentId", remote.id()
+                            "paymentIntentId", String.valueOf(remote.id())
                     )
             );
             return SettlementTxResult.needsRefund(payment.getId(), eventId);
@@ -565,7 +592,7 @@ public class StripePaymentService {
                 payment.getId(),
                 Map.of(
                         "bookingId", booking.getId(),
-                        "paymentIntentId", remote.id(),
+                        "paymentIntentId", String.valueOf(remote.id()),
                         "eventId", String.valueOf(eventId),
                         "eventType", String.valueOf(eventType)
                 )
@@ -610,7 +637,7 @@ public class StripePaymentService {
                 payment.getId(),
                 Map.of(
                         "bookingId", booking.getId(),
-                        "paymentIntentId", remote.id(),
+                        "paymentIntentId", String.valueOf(remote.id()),
                         "eventId", String.valueOf(eventId),
                         "status", targetPaymentStatus.name()
                 )
@@ -935,29 +962,6 @@ public class StripePaymentService {
             }
         }
 
-        // Persist the pending Payment row first so payment_id can be embedded inside Stripe Checkout metadata.
-        Payment createdPayment = readCommittedTx.execute(status -> {
-            Instant dbNow = bookingRepository.selectDbNow();
-            Booking b = bookingRepository.findByIdForUpdate(ready.bookingId())
-                    .orElseThrow(() -> new NotFoundException("BOOKING_NOT_FOUND", "Booking not found"));
-            if (!b.getUser().getId().equals(userId)) {
-                throw new ForbiddenException("BOOKING_FORBIDDEN", "You do not own this booking");
-            }
-            if (b.getStatus() != BookingStatus.HOLD) {
-                throw new ConflictException("HOLD_EXPIRED", "Seat hold is no longer active");
-            }
-            String txRef = "STR-" + UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase(Locale.ROOT);
-            Payment p = new Payment(
-                    b, idempotencyKey, PaymentMode.STRIPE, PaymentProviderCode.STRIPE,
-                    b.getTotalPrice(), PaymentMethod.CARD, txRef, dbNow
-            );
-            p.updateStripeMetadata("CHECKOUT_PENDING", null);
-            return settlementSteps.insertPendingPayment(p);
-        });
-        if (createdPayment == null) {
-            throw new IllegalStateException("Failed to create pending payment for Checkout Session");
-        }
-
         String origin = resolveSafeReturnOrigin(request.returnBaseUrl());
         String successUrl = origin + "/bookings/" + ready.bookingId() + "/confirmation?session_id={CHECKOUT_SESSION_ID}";
         String cancelUrl = origin + "/payment/" + ready.bookingId() + "?cancelled=1";
@@ -968,13 +972,15 @@ public class StripePaymentService {
         Map<String, String> metadata = new LinkedHashMap<>();
         metadata.put("booking_id", String.valueOf(ready.bookingId()));
         metadata.put("booking_reference", ready.bookingReference());
-        metadata.put("payment_id", String.valueOf(createdPayment.getId()));
+        metadata.put("idempotency_key", idempotencyKey.toString());
         metadata.put("user_id", String.valueOf(userId));
         metadata.put("payment_mode", "STRIPE");
 
         String customerEmail = readOnlyTx.execute(status ->
                 bookingRepository.findById(ready.bookingId()).map(b -> b.getUser().getEmail()).orElse(null));
 
+        // Create Checkout Session first so we can INSERT the PENDING payment row once with checkout_url attached
+        // (avoids a PENDING -> PENDING UPDATE blocked by fn_protect_successful_payment()).
         StripeCheckoutSessionSnapshot session = stripeGatewayClient.createCheckoutSession(
                 new CreateCheckoutSessionCommand(
                         ready.amountPaise(),
@@ -990,31 +996,76 @@ public class StripePaymentService {
                 )
         );
 
-        Payment updatedPayment = readCommittedTx.execute(status -> {
-            Payment p = paymentRepository.findByIdForUpdate(createdPayment.getId())
-                    .orElseThrow(() -> new NotFoundException("PAYMENT_NOT_FOUND", "Payment not found"));
-            p.attachExternalOrder(session.paymentIntentId(), session.url());
-            p.updateStripeMetadata("PENDING", null);
-            return paymentRepository.saveAndFlush(p);
-        });
+        Payment insertedPayment;
+        try {
+            insertedPayment = readCommittedTx.execute(status -> {
+                Instant dbNow = bookingRepository.selectDbNow();
+                Booking b = bookingRepository.findByIdForUpdate(ready.bookingId())
+                        .orElseThrow(() -> new NotFoundException("BOOKING_NOT_FOUND", "Booking not found"));
+                if (!b.getUser().getId().equals(userId)) {
+                    throw new ForbiddenException("BOOKING_FORBIDDEN", "You do not own this booking");
+                }
+                if (b.getStatus() != BookingStatus.HOLD) {
+                    throw new ConflictException("HOLD_EXPIRED", "Seat hold is no longer active");
+                }
+                String txRef = "STR-" + UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase(Locale.ROOT);
+                Payment p = new Payment(
+                        b, idempotencyKey, PaymentMode.STRIPE, PaymentProviderCode.STRIPE,
+                        b.getTotalPrice(), PaymentMethod.CARD, txRef, dbNow
+                );
+                p.attachExternalOrder(session.paymentIntentId(), session.url());
+                p.updateStripeMetadata("PENDING", null);
+                return settlementSteps.insertPendingPayment(p);
+            });
+        } catch (DataIntegrityViolationException ex) {
+            CreateStripeCheckoutSessionResponse concurrentReplay = readOnlyTx.execute(status ->
+                    paymentRepository.findByIdempotencyKeyWithBooking(idempotencyKey)
+                            .map(p -> {
+                                Booking b = p.getBooking();
+                                if (!b.getUser().getId().equals(userId) || !b.getId().equals(request.bookingId())) {
+                                    throw new ConflictException("IDEMPOTENCY_KEY_REUSED",
+                                            "Idempotency-Key was already used for a different booking or user");
+                                }
+                                return new CreateStripeCheckoutSessionResponse(
+                                        p.getId(), b.getId(), b.getBookingReference(),
+                                        extractSessionIdFromUrl(p.getCheckoutUrl()),
+                                        p.getCheckoutUrl(), p.getAmount(), toExactPaise(p.getAmount()),
+                                        EXPECTED_CURRENCY, p.getPaymentStatus(), p.getPaymentMode(),
+                                        p.getProviderCode(), b.getStatus(), p.getTransactionRef(),
+                                        b.getHoldExpiresAt(), p.getCreatedAt()
+                                );
+                            }).orElse(null));
+            if (concurrentReplay != null) {
+                return concurrentReplay;
+            }
+            stripeGatewayClient.expireCheckoutSessionQuietly(session.id());
+            throw ex;
+        } catch (RuntimeException ex) {
+            stripeGatewayClient.expireCheckoutSessionQuietly(session.id());
+            throw ex;
+        }
+        if (insertedPayment == null) {
+            stripeGatewayClient.expireCheckoutSessionQuietly(session.id());
+            throw new IllegalStateException("Failed to create pending payment for Checkout Session");
+        }
 
         Booking bookingRef = readOnlyTx.execute(status -> bookingRepository.findById(ready.bookingId()).orElse(null));
         return new CreateStripeCheckoutSessionResponse(
-                updatedPayment.getId(),
+                insertedPayment.getId(),
                 ready.bookingId(),
                 ready.bookingReference(),
                 session.id(),
                 session.url(),
-                updatedPayment.getAmount(),
+                insertedPayment.getAmount(),
                 ready.amountPaise(),
                 EXPECTED_CURRENCY,
-                updatedPayment.getPaymentStatus(),
-                updatedPayment.getPaymentMode(),
-                updatedPayment.getProviderCode(),
+                insertedPayment.getPaymentStatus(),
+                insertedPayment.getPaymentMode(),
+                insertedPayment.getProviderCode(),
                 bookingRef != null ? bookingRef.getStatus() : BookingStatus.HOLD,
-                updatedPayment.getTransactionRef(),
+                insertedPayment.getTransactionRef(),
                 bookingRef != null ? bookingRef.getHoldExpiresAt() : null,
-                updatedPayment.getCreatedAt()
+                insertedPayment.getCreatedAt()
         );
     }
 
@@ -1041,20 +1092,34 @@ public class StripePaymentService {
 
         String bookingIdMeta = session.metadata() != null ? session.metadata().get("booking_id") : null;
         String paymentIdMeta = session.metadata() != null ? session.metadata().get("payment_id") : null;
-        if (!StringUtils.hasText(bookingIdMeta) || !StringUtils.hasText(paymentIdMeta)) {
+        String idemKeyMeta = session.metadata() != null ? session.metadata().get("idempotency_key") : null;
+        if (!StringUtils.hasText(bookingIdMeta) || (!StringUtils.hasText(paymentIdMeta) && !StringUtils.hasText(idemKeyMeta))) {
             recordEventDedupeIfNew(event.id(), eventType, session.id(), "UNKNOWN_PAYMENT");
             return new StripeWebhookAckResponse(true, false, "UNKNOWN_PAYMENT", event.id());
         }
 
         final long bookingId;
-        final long paymentId;
+        final Long resolvedPaymentId;
         try {
             bookingId = Long.parseLong(bookingIdMeta.trim());
-            paymentId = Long.parseLong(paymentIdMeta.trim());
-        } catch (NumberFormatException ex) {
+            if (StringUtils.hasText(paymentIdMeta)) {
+                resolvedPaymentId = Long.parseLong(paymentIdMeta.trim());
+            } else {
+                UUID idemUuid = UUID.fromString(idemKeyMeta.trim());
+                resolvedPaymentId = readOnlyTx.execute(status ->
+                        paymentRepository.findByIdempotencyKeyWithBooking(idemUuid)
+                                .map(Payment::getId)
+                                .orElse(null));
+            }
+        } catch (IllegalArgumentException ex) {
             recordEventDedupeIfNew(event.id(), eventType, session.id(), "INVALID_METADATA");
             return new StripeWebhookAckResponse(true, false, "INVALID_METADATA", event.id());
         }
+        if (resolvedPaymentId == null) {
+            recordEventDedupeIfNew(event.id(), eventType, session.id(), "UNKNOWN_PAYMENT");
+            return new StripeWebhookAckResponse(true, false, "UNKNOWN_PAYMENT", event.id());
+        }
+        final long paymentId = resolvedPaymentId;
 
         SettlementTxResult txResult = readCommittedTx.execute(status -> {
             int inserted = jdbcTemplate.update(
@@ -1073,30 +1138,17 @@ public class StripePaymentService {
                     if (!"paid".equalsIgnoreCase(session.paymentStatus())) {
                         yield SettlementTxResult.ackOnly("AWAITING_PAYMENT", event.id());
                     }
-                    // Attach PaymentIntent ID so existing settlement/refund flow works uniformly.
-                    Payment p = paymentRepository.findByIdForUpdate(paymentId)
-                            .orElseThrow(() -> new NotFoundException("PAYMENT_NOT_FOUND", "Payment not found"));
-                    if (!Objects.equals(p.getBooking().getId(), bookingId)) {
-                        recordRejectionAudit("STRIPE_BOOKING_MISMATCH", bookingId, Map.of(
-                                "eventId", event.id(),
-                                "sessionId", session.id(),
-                                "paymentId", paymentId
-                        ));
-                        throw new ConflictException("STRIPE_BOOKING_MISMATCH", "Checkout Session booking_id did not match payment");
-                    }
-                    if (StringUtils.hasText(session.paymentIntentId()) && !StringUtils.hasText(p.getExternalPaymentId())) {
-                        p.attachExternalOrder(session.paymentIntentId(), session.url());
-                        paymentRepository.saveAndFlush(p);
-                    }
+                    // Lock booking -> show_seats -> payment inside reconcileSucceededIntentInTransaction and
+                    // attach PaymentIntent ID atomically during PENDING -> SUCCESS/NEEDS_REFUND.
                     StripeIntentSnapshot asIntent = new StripeIntentSnapshot(
-                            StringUtils.hasText(session.paymentIntentId()) ? session.paymentIntentId() : p.getExternalPaymentId(),
+                            session.paymentIntentId(),
                             null,
                             "succeeded",
                             session.amountTotalPaise(),
                             session.currency(),
                             null
                     );
-                    yield reconcileSucceededIntentInTransaction(bookingId, asIntent, event.id(), eventType);
+                    yield reconcileSucceededIntentInTransaction(bookingId, asIntent, event.id(), eventType, paymentId, session.url());
                 }
                 case "checkout.session.async_payment_failed" ->
                         handleCheckoutNonSuccessInTransaction(bookingId, paymentId, session, event.id(), PaymentStatus.FAILED, "STRIPE_CHECKOUT_FAILED");
