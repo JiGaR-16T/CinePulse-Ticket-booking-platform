@@ -24,7 +24,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.nio.charset.StandardCharsets;
-import java.util.List;
 import java.util.Map;
 
 /**
@@ -49,7 +48,11 @@ public class SdkStripeGatewayClient implements StripeGatewayClient, StripeRefund
         PaymentIntentCreateParams.Builder builder = PaymentIntentCreateParams.builder()
                 .setAmount(command.amountPaise())
                 .setCurrency(command.currency().toLowerCase())
-                .putExtraParam("payment_method_types", List.of("card"));
+                .setAutomaticPaymentMethods(
+                        PaymentIntentCreateParams.AutomaticPaymentMethods.builder()
+                                .setEnabled(true)
+                                .build()
+                );
         if (StringUtils.hasText(command.description())) {
             builder.setDescription(command.description());
         }
