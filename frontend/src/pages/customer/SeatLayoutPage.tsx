@@ -506,7 +506,7 @@ export function SeatLayoutPage() {
 
   return (
     <div
-      className="space-y-5"
+      className="mb-20 space-y-5 md:mb-0"
       style={{ paddingBottom: `${footerHeight + 24}px` }}
     >
       <BookingStepper currentStep="seats" />
@@ -708,10 +708,10 @@ export function SeatLayoutPage() {
       <div
         ref={footerRef}
         data-testid="seat-checkout-footer"
-        className="fixed right-0 bottom-0 left-0 z-30 border-t border-border bg-surface/95 px-4 py-3 shadow-lg backdrop-blur"
+        className="fixed right-0 bottom-[76px] left-0 z-40 border-t border-border bg-surface/95 px-4 py-3 shadow-lg backdrop-blur md:bottom-0"
       >
         <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3">
-          <div>
+          <div className="min-w-0 flex-1">
             {selectedSeats.length > 0 ? (
               <>
                 <p className="text-sm font-bold text-text-primary">
@@ -736,7 +736,7 @@ export function SeatLayoutPage() {
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="ml-auto flex shrink-0 items-center gap-2">
             {selectedSeats.length > 0 && (
               <Badge variant="crimson" className="tabular-nums">
                 {formatInr(selectedSubtotal)}

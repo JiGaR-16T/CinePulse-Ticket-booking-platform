@@ -30,10 +30,12 @@ export function TheatreCard({ theater }: TheatreCardProps) {
     <>
       <Card className="flex flex-col justify-between gap-4 transition-all duration-150 hover:border-border-strong hover:shadow-[var(--shadow-elevated)]">
         <div className="space-y-2.5">
-          <div className="flex items-start justify-between gap-2">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5">
-                <h3 className="truncate text-base font-bold text-text-primary">{theater.name}</h3>
+              <div className="flex items-start gap-1.5 sm:items-center">
+                <h3 className="break-words text-base font-bold leading-snug text-text-primary sm:truncate">
+                  {theater.name}
+                </h3>
                 <button
                   type="button"
                   onClick={() => setInfoOpen(true)}
@@ -50,9 +52,11 @@ export function TheatreCard({ theater }: TheatreCardProps) {
                 </p>
               )}
             </div>
-            <Badge variant={theater.allowsCancellation ? 'success' : 'neutral'}>
-              {theater.allowsCancellation ? 'Cancellation Available' : 'Non-Cancellable'}
-            </Badge>
+            <div className="shrink-0 self-start">
+              <Badge variant={theater.allowsCancellation ? 'success' : 'neutral'}>
+                {theater.allowsCancellation ? 'Cancellation Available' : 'Non-Cancellable'}
+              </Badge>
+            </div>
           </div>
 
           <p className="text-xs text-text-secondary">{theater.address}</p>
