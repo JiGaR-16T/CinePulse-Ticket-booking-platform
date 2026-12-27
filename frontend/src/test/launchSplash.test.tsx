@@ -17,7 +17,7 @@ describe('LaunchSplash native SVG animation', () => {
 
     const overlay = screen.getByTestId('launch-splash')
     expect(overlay.className).toContain('fixed inset-0')
-    expect(overlay.className).toContain('opacity-100')
+    expect(overlay.className).not.toContain('cp-exiting')
     expect(container.querySelector('video')).toBeNull()
 
     const svg = container.querySelector('svg')
@@ -30,20 +30,20 @@ describe('LaunchSplash native SVG animation', () => {
     act(() => {
       vi.advanceTimersByTime(3250)
     })
-    expect(screen.getByTestId('launch-splash').className).toContain('opacity-0')
+    expect(screen.getByTestId('launch-splash').className).toContain('cp-exiting')
 
     act(() => {
       vi.advanceTimersByTime(450)
     })
     expect(screen.queryByTestId('launch-splash')).toBeNull()
-    expect(window.sessionStorage.getItem('cinepulse.splash.seen.v4')).toBe('1')
+    expect(window.sessionStorage.getItem('cinepulse.splash.seen.v5')).toBe('1')
   })
 
   it('allows skipping immediately with SKIP INTRO', () => {
     render(<LaunchSplash forcePlay />)
 
     fireEvent.click(screen.getByRole('button', { name: 'SKIP INTRO' }))
-    expect(screen.getByTestId('launch-splash').className).toContain('opacity-0')
+    expect(screen.getByTestId('launch-splash').className).toContain('cp-exiting')
 
     act(() => {
       vi.advanceTimersByTime(450)
