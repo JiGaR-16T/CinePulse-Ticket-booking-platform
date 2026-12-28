@@ -1,5 +1,6 @@
 package com.cinepulse.notification;
 
+import com.cinepulse.common.PasswordResetEmailPort;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,7 +19,9 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.ZoneId;
@@ -40,7 +43,7 @@ import java.util.Map;
  */
 @Service
 @Profile("!foundation-smoke")
-public class BookingConfirmationNotifier {
+public class BookingConfirmationNotifier implements PasswordResetEmailPort {
 
     private static final Logger log = LoggerFactory.getLogger(BookingConfirmationNotifier.class);
 
@@ -88,6 +91,7 @@ public class BookingConfirmationNotifier {
     private final String emailFrom;
     private final String emailOverrideTo;
     private final String resendBaseUrl;
+    private final String publicBaseUrl;
 
     @Autowired
     public BookingConfirmationNotifier(
@@ -101,12 +105,14 @@ public class BookingConfirmationNotifier {
             @Value("${cinepulse.email.resend-api-key:}") String resendApiKey,
             @Value("${cinepulse.email.from:CinePulse <onboarding@resend.dev>}") String emailFrom,
             @Value("${cinepulse.email.override-to:}") String emailOverrideTo,
-            @Value("${cinepulse.email.resend-base-url:https://api.resend.com}") String resendBaseUrl
+            @Value("${cinepulse.email.resend-base-url:https://api.resend.com}") String resendBaseUrl,
+            @Value("${CORS_ALLOWED_ORIGINS:http://localhost:5173}") String corsAllowedOrigins
     ) {
         this(
                 jdbcTemplate, jsonMapper, buildRestClient(),
                 telegramEnabled, telegramBotToken, telegramChatId, telegramBaseUrl,
-                emailEnabled, resendApiKey, emailFrom, emailOverrideTo, resendBaseUrl
+                emailEnabled, resendApiKey, emailFrom, emailOverrideTo, resendBaseUrl,
+                resolvePublicBaseUrl(corsAllowedOrigins)
         );
     }
 
@@ -124,6 +130,29 @@ public class BookingConfirmationNotifier {
             String emailOverrideTo,
             String resendBaseUrl
     ) {
+        this(
+                jdbcTemplate, jsonMapper, restClient,
+                telegramEnabled, telegramBotToken, telegramChatId, telegramBaseUrl,
+                emailEnabled, resendApiKey, emailFrom, emailOverrideTo, resendBaseUrl,
+                "http://localhost:5173"
+        );
+    }
+
+    BookingConfirmationNotifier(
+            JdbcTemplate jdbcTemplate,
+            JsonMapper jsonMapper,
+            RestClient restClient,
+            boolean telegramEnabled,
+            String telegramBotToken,
+            String telegramChatId,
+            String telegramBaseUrl,
+            boolean emailEnabled,
+            String resendApiKey,
+            String emailFrom,
+            String emailOverrideTo,
+            String resendBaseUrl,
+            String publicBaseUrl
+    ) {
         this.jdbcTemplate = jdbcTemplate;
         this.jsonMapper = jsonMapper;
         this.restClient = restClient;
@@ -139,6 +168,8 @@ public class BookingConfirmationNotifier {
         this.emailOverrideTo = emailOverrideTo == null ? "" : emailOverrideTo.trim();
         this.resendBaseUrl = (resendBaseUrl == null || resendBaseUrl.isBlank()
                 ? "https://api.resend.com" : resendBaseUrl.trim()).replaceAll("/+$", "");
+        this.publicBaseUrl = (publicBaseUrl == null || publicBaseUrl.isBlank()
+                ? "http://localhost:5173" : publicBaseUrl.trim()).replaceAll("/+$", "");
     }
 
     private static RestClient buildRestClient() {
@@ -300,6 +331,84 @@ public class BookingConfirmationNotifier {
         } catch (RuntimeException ex) {
             log.warn("Email booking confirmation failed bookingId={}: {}", s.bookingId(), ex.getClass().getSimpleName());
         }
+    }
+
+    @Override
+    public void sendPasswordResetEmail(
+            String recipientEmail,
+            String recipientName,
+            String rawResetToken,
+            long ttlMinutes
+    ) {
+        if (!emailEnabled || !StringUtils.hasText(resendApiKey) || !StringUtils.hasText(rawResetToken)) {
+            return;
+        }
+        String recipient = StringUtils.hasText(emailOverrideTo) ? emailOverrideTo : recipientEmail;
+        if (!StringUtils.hasText(recipient)) {
+            return;
+        }
+        try {
+            String encodedToken = URLEncoder.encode(rawResetToken.trim(), StandardCharsets.UTF_8);
+            String resetUrl = publicBaseUrl + "/reset-password?token=" + encodedToken;
+            String displayName = StringUtils.hasText(recipientName) ? recipientName.trim() : "there";
+            String html = "<div style=\"font-family:Segoe UI,Arial,sans-serif;max-width:560px;margin:0 auto;"
+                    + "background:#0f1221;color:#f5f7ff;border-radius:14px;overflow:hidden;border:1px solid #262b45;\">"
+                    + "<div style=\"background:linear-gradient(135deg,#e11d48,#fb7185);padding:20px 24px;\">"
+                    + "<h2 style=\"margin:0;color:#fff;font-size:20px;\">CinePulse — Reset Your Password</h2>"
+                    + "<p style=\"margin:4px 0 0;color:#ffe4e6;font-size:13px;\">Link expires in " + ttlMinutes + " minutes</p>"
+                    + "</div>"
+                    + "<div style=\"padding:22px 24px;font-size:14px;line-height:1.6;\">"
+                    + "<p style=\"margin:0 0 14px;\">Hi <strong>" + escapeHtml(displayName) + "</strong>,</p>"
+                    + "<p style=\"margin:0 0 18px;color:#e2e8f0;\">We received a request to reset your password for <strong>"
+                    + escapeHtml(recipientEmail) + "</strong>. Click below to choose a new password:</p>"
+                    + "<p style=\"margin:0 0 20px;\"><a href=\"" + escapeHtml(resetUrl) + "\" "
+                    + "style=\"display:inline-block;background:#e11d48;color:#fff;text-decoration:none;"
+                    + "font-weight:700;padding:12px 22px;border-radius:8px;\">Reset Password</a></p>"
+                    + "<p style=\"margin:0 0 8px;color:#94a3b8;font-size:12px;\">Or paste this reset token manually on the Reset Password page:</p>"
+                    + "<div style=\"background:#181c33;border:1px solid #2e3556;border-radius:8px;padding:10px 12px;"
+                    + "font-family:Consolas,monospace;font-size:12px;word-break:break-all;color:#f8fafc;\">"
+                    + escapeHtml(rawResetToken.trim()) + "</div>"
+                    + "<p style=\"margin:18px 0 0;color:#94a3b8;font-size:12px;\">If you did not request a password reset, you can safely ignore this email.</p>"
+                    + "</div></div>";
+
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("from", emailFrom);
+            body.put("to", List.of(recipient));
+            body.put("subject", "Reset your CinePulse password");
+            body.put("html", html);
+
+            Integer status = restClient.post()
+                    .uri(resendBaseUrl + "/emails")
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + resendApiKey)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(jsonMapper.writeValueAsString(body))
+                    .exchange((req, res) -> res.getStatusCode().value());
+            if (status != null && status >= 200 && status < 300) {
+                log.info("Password reset email sent httpStatus={}", status);
+            } else {
+                log.warn("Password reset email rejected httpStatus={}", status);
+            }
+        } catch (RuntimeException ex) {
+            log.warn("Password reset email failed: {}", ex.getClass().getSimpleName());
+        }
+    }
+
+    static String resolvePublicBaseUrl(String corsAllowedOrigins) {
+        if (StringUtils.hasText(corsAllowedOrigins)) {
+            for (String origin : corsAllowedOrigins.split(",")) {
+                String trimmed = origin.trim().replaceAll("/+$", "");
+                if (trimmed.startsWith("https://") && !trimmed.contains("localhost")) {
+                    return trimmed;
+                }
+            }
+            for (String origin : corsAllowedOrigins.split(",")) {
+                String trimmed = origin.trim().replaceAll("/+$", "");
+                if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+                    return trimmed;
+                }
+            }
+        }
+        return "http://localhost:5173";
     }
 
     private static String row(String label, String value) {

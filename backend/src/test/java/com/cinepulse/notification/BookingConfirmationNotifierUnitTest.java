@@ -85,4 +85,26 @@ class BookingConfirmationNotifierUnitTest {
         errNotifier.sendEmailQuietly(sample);
         errServer.verify();
     }
+
+    @Test
+    void sendsPasswordResetEmailWithEncodedLinkAndToken() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(requestTo("https://api.resend.com/emails"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer re_test_key"))
+                .andExpect(content().string(containsString("\"to\":[\"owner@example.com\"]")))
+                .andExpect(content().string(containsString("https://cinepulse-ticket-booking-platform.vercel.app/reset-password?token=tok_abc%2B123")))
+                .andExpect(content().string(containsString("tok_abc+123")))
+                .andRespond(withStatus(HttpStatus.OK).contentType(MediaType.APPLICATION_JSON).body("{\"id\":\"em_rst_1\"}"));
+
+        BookingConfirmationNotifier notifier = new BookingConfirmationNotifier(
+                mock(JdbcTemplate.class), jsonMapper, builder.build(),
+                false, "", "", "https://api.telegram.org",
+                true, "re_test_key", "CinePulse <onboarding@resend.dev>", "owner@example.com", "https://api.resend.com",
+                BookingConfirmationNotifier.resolvePublicBaseUrl("https://cinepulse-ticket-booking-platform.vercel.app,https://localhost")
+        );
+        notifier.sendPasswordResetEmail("student@example.com", "Aditya", "tok_abc+123", 15L);
+        server.verify();
+    }
 }

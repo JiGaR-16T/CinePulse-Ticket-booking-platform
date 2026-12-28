@@ -4,12 +4,14 @@ import com.cinepulse.common.AuditService;
 import com.cinepulse.common.AuthSettings;
 import com.cinepulse.common.ForbiddenException;
 import com.cinepulse.common.GoneException;
+import com.cinepulse.common.PasswordResetEmailPort;
 import com.cinepulse.common.RateLimiter;
 import com.cinepulse.common.RedisKeys;
 import com.cinepulse.common.ServiceUnavailableException;
 import com.cinepulse.common.TicketDeliveryMode;
 import com.cinepulse.common.UnauthorizedException;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
@@ -83,6 +85,7 @@ public class AuthService {
     private final ObjectProvider<StringRedisTemplate> redisTemplateProvider;
     private final AuthSettings authSettings;
     private final Environment environment;
+    private final ObjectProvider<PasswordResetEmailPort> passwordResetEmailPortProvider;
     private final String dummyBcryptHash;
 
     public AuthService(
@@ -96,6 +99,26 @@ public class AuthService {
             ObjectProvider<StringRedisTemplate> redisTemplateProvider,
             AuthSettings authSettings,
             Environment environment) {
+        this(
+                jdbcTemplate, passwordEncoder, jwtService, refreshTokenService,
+                authzCacheService, auditService, rateLimiter, redisTemplateProvider,
+                authSettings, environment, null
+        );
+    }
+
+    @Autowired
+    public AuthService(
+            JdbcTemplate jdbcTemplate,
+            PasswordEncoder passwordEncoder,
+            JwtService jwtService,
+            RefreshTokenService refreshTokenService,
+            AuthzCacheService authzCacheService,
+            AuditService auditService,
+            RateLimiter rateLimiter,
+            ObjectProvider<StringRedisTemplate> redisTemplateProvider,
+            AuthSettings authSettings,
+            Environment environment,
+            ObjectProvider<PasswordResetEmailPort> passwordResetEmailPortProvider) {
         this.jdbcTemplate = jdbcTemplate;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
@@ -106,6 +129,7 @@ public class AuthService {
         this.redisTemplateProvider = redisTemplateProvider;
         this.authSettings = authSettings;
         this.environment = environment;
+        this.passwordResetEmailPortProvider = passwordResetEmailPortProvider;
         this.dummyBcryptHash = passwordEncoder.encode("CinePulseTimingBalance#2026");
     }
 
@@ -267,6 +291,17 @@ public class AuthService {
             }
             auditService.record(
                     user.id(), "PASSWORD_RESET_REQUESTED", "USER", user.id(), Map.of("channel", "WEB"));
+            PasswordResetEmailPort resetEmailPort = passwordResetEmailPortProvider != null
+                    ? passwordResetEmailPortProvider.getIfAvailable()
+                    : null;
+            if (resetEmailPort != null) {
+                resetEmailPort.sendPasswordResetEmail(
+                        user.email(),
+                        user.name(),
+                        rawResetToken,
+                        Math.max(1L, authSettings.passwordResetTtlSeconds() / 60L)
+                );
+            }
             if (isDev) {
                 devToken = rawResetToken;
             }
