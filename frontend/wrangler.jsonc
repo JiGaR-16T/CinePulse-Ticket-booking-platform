@@ -1,0 +1,18 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "cinepulse-frontend",
+  "main": "./worker/index.ts",
+  "compatibility_date": "2026-12-17",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/actuator/health"]
+  },
+  "vars": {
+    "BACKEND_ORIGIN": "https://cinepulse-ticket-booking-platform.vercel.app"
+  },
+  "observability": {
+    "enabled": true
+  }
+}
