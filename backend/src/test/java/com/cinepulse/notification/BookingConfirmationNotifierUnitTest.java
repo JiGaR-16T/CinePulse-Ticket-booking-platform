@@ -1,0 +1,88 @@
+package com.cinepulse.notification;
+
+import com.cinepulse.notification.BookingConfirmationNotifier.BookingSummary;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.RestClient;
+import tools.jackson.databind.json.JsonMapper;
+
+import static org.hamcrest.Matchers.containsString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+
+class BookingConfirmationNotifierUnitTest {
+
+    private final JsonMapper jsonMapper = JsonMapper.builder().build();
+
+    private final BookingSummary sample = new BookingSummary(
+            77L, "CP-20261228-0077", "Aditya", "user@example.com",
+            "Spider-Man: Brand New Day", "CinePulse Grand Mumbai", "Mumbai",
+            "28 Dec 2026", "07:30 PM", "A1, A2", "550.00", "TKT-9988"
+    );
+
+    @Test
+    void doesNothingWhenBothChannelsDisabled() {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        BookingConfirmationNotifier notifier = new BookingConfirmationNotifier(
+                jdbc, jsonMapper, RestClient.builder().build(),
+                false, "", "", "https://api.telegram.org",
+                false, "", "CinePulse <onboarding@resend.dev>", "", "https://api.resend.com"
+        );
+        notifier.onBookingConfirmed(new FirebasePushDispatcher.PushNotificationEvent(
+                1L, 77L, "BOOKING_CONFIRMED", "Title", "Body", "CP-1", "Movie", "Cinema", "/bookings/77/confirmation"
+        ));
+        verifyNoInteractions(jdbc);
+    }
+
+    @Test
+    void sendsTelegramAndResendWithOverrideRecipientAndSwallowsFailures() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+
+        server.expect(requestTo("https://api.telegram.org/botTEST_TOKEN/sendMessage"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(content().string(containsString("\"chat_id\":\"123456\"")))
+                .andExpect(content().string(containsString("CP-20261228-0077")))
+                .andRespond(withSuccess("{\"ok\":true}", MediaType.APPLICATION_JSON));
+
+        server.expect(requestTo("https://api.resend.com/emails"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer re_test_key"))
+                .andExpect(content().string(containsString("\"to\":[\"owner@example.com\"]")))
+                .andExpect(content().string(containsString("TKT-9988")))
+                .andRespond(withStatus(HttpStatus.OK).contentType(MediaType.APPLICATION_JSON).body("{\"id\":\"em_1\"}"));
+
+        BookingConfirmationNotifier notifier = new BookingConfirmationNotifier(
+                mock(JdbcTemplate.class), jsonMapper, builder.build(),
+                true, "TEST_TOKEN", "123456", "https://api.telegram.org",
+                true, "re_test_key", "CinePulse <onboarding@resend.dev>", "owner@example.com", "https://api.resend.com"
+        );
+        notifier.sendTelegramQuietly(sample);
+        notifier.sendEmailQuietly(sample);
+        server.verify();
+
+        // Provider 500 must not throw
+        RestClient.Builder errBuilder = RestClient.builder();
+        MockRestServiceServer errServer = MockRestServiceServer.bindTo(errBuilder).build();
+        errServer.expect(requestTo("https://api.resend.com/emails"))
+                .andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR));
+        BookingConfirmationNotifier errNotifier = new BookingConfirmationNotifier(
+                mock(JdbcTemplate.class), jsonMapper, errBuilder.build(),
+                false, "", "", "https://api.telegram.org",
+                true, "re_test_key", "CinePulse <onboarding@resend.dev>", "", "https://api.resend.com"
+        );
+        errNotifier.sendEmailQuietly(sample);
+        errServer.verify();
+    }
+}

@@ -1,0 +1,335 @@
+package com.cinepulse.notification;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Profile;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.util.StringUtils;
+import org.springframework.web.client.RestClient;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.net.http.HttpClient;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * Free, zero-business-verification booking confirmation notifier supporting:
+ * <ul>
+ *   <li>Telegram Bot API ({@code TELEGRAM_ENABLED=true}, {@code TELEGRAM_BOT_TOKEN}, {@code TELEGRAM_CHAT_ID})</li>
+ *   <li>Resend HTTPS Email API ({@code EMAIL_ENABLED=true}, {@code RESEND_API_KEY}, {@code EMAIL_FROM}, optional {@code RESEND_OVERRIDE_TO})</li>
+ * </ul>
+ * Dispatches synchronously post-commit so Vercel serverless containers complete the HTTP calls
+ * before freezing. Any error is logged and swallowed so paid bookings are never affected.
+ */
+@Service
+@Profile("!foundation-smoke")
+public class BookingConfirmationNotifier {
+
+    private static final Logger log = LoggerFactory.getLogger(BookingConfirmationNotifier.class);
+
+    private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH);
+    private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("hh:mm a", Locale.ENGLISH);
+
+    private static final String BOOKING_DETAIL_SQL = """
+            SELECT b.id AS booking_id,
+                   b.booking_reference,
+                   b.total_price,
+                   u.name AS user_name,
+                   u.email AS user_email,
+                   m.title AS movie_title,
+                   t.name AS theater_name,
+                   c.name AS city_name,
+                   t.timezone AS theater_timezone,
+                   sh.start_at,
+                   (SELECT tk.ticket_code FROM public.tickets tk WHERE tk.booking_id = b.id ORDER BY tk.id DESC LIMIT 1) AS ticket_code
+            FROM public.bookings b
+            INNER JOIN public.users u ON u.id = b.user_id
+            INNER JOIN public.shows sh ON sh.id = b.show_id
+            INNER JOIN public.movies m ON m.id = sh.movie_id
+            INNER JOIN public.screens sc ON sc.id = sh.screen_id
+            INNER JOIN public.theaters t ON t.id = sc.theater_id
+            INNER JOIN public.cities c ON c.id = t.city_id
+            WHERE b.id = ?
+            """;
+
+    private static final String BOOKING_SEATS_SQL = """
+            SELECT seat_number_snapshot
+            FROM public.booking_seats
+            WHERE booking_id = ?
+            ORDER BY seat_id ASC
+            """;
+
+    private final JdbcTemplate jdbcTemplate;
+    private final JsonMapper jsonMapper;
+    private final RestClient restClient;
+    private final boolean telegramEnabled;
+    private final String telegramBotToken;
+    private final String telegramChatId;
+    private final String telegramBaseUrl;
+    private final boolean emailEnabled;
+    private final String resendApiKey;
+    private final String emailFrom;
+    private final String emailOverrideTo;
+    private final String resendBaseUrl;
+
+    @Autowired
+    public BookingConfirmationNotifier(
+            JdbcTemplate jdbcTemplate,
+            JsonMapper jsonMapper,
+            @Value("${cinepulse.telegram.enabled:false}") boolean telegramEnabled,
+            @Value("${cinepulse.telegram.bot-token:}") String telegramBotToken,
+            @Value("${cinepulse.telegram.chat-id:}") String telegramChatId,
+            @Value("${cinepulse.telegram.base-url:https://api.telegram.org}") String telegramBaseUrl,
+            @Value("${cinepulse.email.enabled:false}") boolean emailEnabled,
+            @Value("${cinepulse.email.resend-api-key:}") String resendApiKey,
+            @Value("${cinepulse.email.from:CinePulse <onboarding@resend.dev>}") String emailFrom,
+            @Value("${cinepulse.email.override-to:}") String emailOverrideTo,
+            @Value("${cinepulse.email.resend-base-url:https://api.resend.com}") String resendBaseUrl
+    ) {
+        this(
+                jdbcTemplate, jsonMapper, buildRestClient(),
+                telegramEnabled, telegramBotToken, telegramChatId, telegramBaseUrl,
+                emailEnabled, resendApiKey, emailFrom, emailOverrideTo, resendBaseUrl
+        );
+    }
+
+    BookingConfirmationNotifier(
+            JdbcTemplate jdbcTemplate,
+            JsonMapper jsonMapper,
+            RestClient restClient,
+            boolean telegramEnabled,
+            String telegramBotToken,
+            String telegramChatId,
+            String telegramBaseUrl,
+            boolean emailEnabled,
+            String resendApiKey,
+            String emailFrom,
+            String emailOverrideTo,
+            String resendBaseUrl
+    ) {
+        this.jdbcTemplate = jdbcTemplate;
+        this.jsonMapper = jsonMapper;
+        this.restClient = restClient;
+        this.telegramEnabled = telegramEnabled;
+        this.telegramBotToken = telegramBotToken == null ? "" : telegramBotToken.trim();
+        this.telegramChatId = telegramChatId == null ? "" : telegramChatId.trim();
+        this.telegramBaseUrl = (telegramBaseUrl == null || telegramBaseUrl.isBlank()
+                ? "https://api.telegram.org" : telegramBaseUrl.trim()).replaceAll("/+$", "");
+        this.emailEnabled = emailEnabled;
+        this.resendApiKey = resendApiKey == null ? "" : resendApiKey.trim();
+        this.emailFrom = emailFrom == null || emailFrom.isBlank()
+                ? "CinePulse <onboarding@resend.dev>" : emailFrom.trim();
+        this.emailOverrideTo = emailOverrideTo == null ? "" : emailOverrideTo.trim();
+        this.resendBaseUrl = (resendBaseUrl == null || resendBaseUrl.isBlank()
+                ? "https://api.resend.com" : resendBaseUrl.trim()).replaceAll("/+$", "");
+    }
+
+    private static RestClient buildRestClient() {
+        HttpClient client = HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1)
+                .connectTimeout(Duration.ofSeconds(5))
+                .build();
+        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(client);
+        factory.setReadTimeout(Duration.ofSeconds(10));
+        return RestClient.builder().requestFactory(factory).build();
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onBookingConfirmed(FirebasePushDispatcher.PushNotificationEvent event) {
+        if (event == null || !"BOOKING_CONFIRMED".equals(event.eventType())) {
+            return;
+        }
+        boolean doTelegram = telegramEnabled && StringUtils.hasText(telegramBotToken) && StringUtils.hasText(telegramChatId);
+        boolean doEmail = emailEnabled && StringUtils.hasText(resendApiKey);
+        if (!doTelegram && !doEmail) {
+            return;
+        }
+
+        BookingSummary summary;
+        try {
+            summary = loadBookingSummary(event.bookingId());
+        } catch (RuntimeException ex) {
+            log.warn("Booking confirmation notifier failed to load bookingId={}: {}", event.bookingId(), ex.getMessage());
+            return;
+        }
+        if (summary == null) {
+            return;
+        }
+
+        if (doTelegram) {
+            sendTelegramQuietly(summary);
+        }
+        if (doEmail) {
+            sendEmailQuietly(summary);
+        }
+    }
+
+    BookingSummary loadBookingSummary(long bookingId) {
+        List<BookingSummary> rows = jdbcTemplate.query(
+                BOOKING_DETAIL_SQL,
+                (rs, rowNum) -> {
+                    Timestamp ts = rs.getTimestamp("start_at");
+                    String tz = rs.getString("theater_timezone");
+                    ZoneId zone = StringUtils.hasText(tz) ? ZoneId.of(tz) : ZoneId.of("Asia/Kolkata");
+                    ZonedDateTime local = ts != null ? ts.toInstant().atZone(zone) : ZonedDateTime.now(zone);
+                    BigDecimal total = rs.getBigDecimal("total_price");
+                    String totalStr = total != null ? total.setScale(2, RoundingMode.HALF_UP).toPlainString() : "0.00";
+                    return new BookingSummary(
+                            rs.getLong("booking_id"),
+                            rs.getString("booking_reference"),
+                            rs.getString("user_name"),
+                            rs.getString("user_email"),
+                            rs.getString("movie_title"),
+                            rs.getString("theater_name"),
+                            rs.getString("city_name"),
+                            local.format(DATE_FMT),
+                            local.format(TIME_FMT),
+                            "",
+                            totalStr,
+                            rs.getString("ticket_code")
+                    );
+                },
+                bookingId
+        );
+        if (rows.isEmpty()) {
+            return null;
+        }
+        List<String> seats = jdbcTemplate.queryForList(BOOKING_SEATS_SQL, String.class, bookingId);
+        BookingSummary base = rows.getFirst();
+        return new BookingSummary(
+                base.bookingId(), base.bookingReference(), base.customerName(), base.customerEmail(),
+                base.movieTitle(), base.theaterName(), base.cityName(), base.showDate(), base.showTime(),
+                seats.isEmpty() ? "N/A" : String.join(", ", seats),
+                base.totalAmountInr(), base.ticketCode()
+        );
+    }
+
+    void sendTelegramQuietly(BookingSummary s) {
+        try {
+            String text = "\uD83C\uDFAC *CinePulse Booking Confirmed!*\n\n"
+                    + "*Name:* " + escapeMd(s.customerName()) + "\n"
+                    + "*Movie:* " + escapeMd(s.movieTitle()) + "\n"
+                    + "*Cinema:* " + escapeMd(s.theaterName()) + ", " + escapeMd(s.cityName()) + "\n"
+                    + "*Showtime:* " + escapeMd(s.showDate()) + " at " + escapeMd(s.showTime()) + "\n"
+                    + "*Seats:* " + escapeMd(s.seatsText()) + "\n"
+                    + "*Amount Paid:* INR " + escapeMd(s.totalAmountInr()) + "\n"
+                    + "*Booking ID:* `" + s.bookingReference() + "`"
+                    + (StringUtils.hasText(s.ticketCode()) ? "\n*Ticket Code:* `" + s.ticketCode() + "`" : "")
+                    + "\n\nEnjoy your movie! \uD83C\uDF7F";
+
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("chat_id", telegramChatId);
+            body.put("text", text);
+            body.put("parse_mode", "Markdown");
+
+            String url = telegramBaseUrl + "/bot" + telegramBotToken + "/sendMessage";
+            Integer status = restClient.post()
+                    .uri(url)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(jsonMapper.writeValueAsString(body))
+                    .exchange((req, res) -> res.getStatusCode().value());
+            if (status != null && status >= 200 && status < 300) {
+                log.info("Telegram booking confirmation sent bookingId={} httpStatus={}", s.bookingId(), status);
+            } else {
+                log.warn("Telegram booking confirmation rejected bookingId={} httpStatus={}", s.bookingId(), status);
+            }
+        } catch (RuntimeException ex) {
+            log.warn("Telegram booking confirmation failed bookingId={}: {}", s.bookingId(), ex.getClass().getSimpleName());
+        }
+    }
+
+    void sendEmailQuietly(BookingSummary s) {
+        String recipient = StringUtils.hasText(emailOverrideTo) ? emailOverrideTo : s.customerEmail();
+        if (!StringUtils.hasText(recipient)) {
+            return;
+        }
+        try {
+            String html = "<div style=\"font-family:Segoe UI,Arial,sans-serif;max-width:560px;margin:0 auto;"
+                    + "background:#0f1221;color:#f5f7ff;border-radius:14px;overflow:hidden;border:1px solid #262b45;\">"
+                    + "<div style=\"background:linear-gradient(135deg,#e11d48,#fb7185);padding:20px 24px;\">"
+                    + "<h2 style=\"margin:0;color:#fff;font-size:20px;\">CinePulse — Booking Confirmed</h2>"
+                    + "<p style=\"margin:4px 0 0;color:#ffe4e6;font-size:13px;\">Booking ID: " + escapeHtml(s.bookingReference()) + "</p>"
+                    + "</div>"
+                    + "<div style=\"padding:22px 24px;font-size:14px;line-height:1.6;\">"
+                    + "<p style=\"margin:0 0 14px;\">Hi <strong>" + escapeHtml(s.customerName()) + "</strong>, your movie ticket is confirmed!</p>"
+                    + "<table style=\"width:100%;border-collapse:collapse;color:#e2e8f0;\">"
+                    + row("Movie", s.movieTitle())
+                    + row("Cinema", s.theaterName() + ", " + s.cityName())
+                    + row("Showtime", s.showDate() + " · " + s.showTime())
+                    + row("Seats", s.seatsText())
+                    + row("Amount Paid", "₹" + s.totalAmountInr())
+                    + (StringUtils.hasText(s.ticketCode()) ? row("Ticket Code", s.ticketCode()) : "")
+                    + "</table>"
+                    + "<p style=\"margin:18px 0 0;color:#94a3b8;font-size:12px;\">Your QR digital ticket is ready in My Bookings on CinePulse. Enjoy the show!</p>"
+                    + "</div></div>";
+
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("from", emailFrom);
+            body.put("to", List.of(recipient));
+            body.put("subject", "CinePulse Ticket Confirmed — " + s.movieTitle() + " (" + s.bookingReference() + ")");
+            body.put("html", html);
+
+            Integer status = restClient.post()
+                    .uri(resendBaseUrl + "/emails")
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + resendApiKey)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(jsonMapper.writeValueAsString(body))
+                    .exchange((req, res) -> res.getStatusCode().value());
+            if (status != null && status >= 200 && status < 300) {
+                log.info("Email booking confirmation sent bookingId={} httpStatus={}", s.bookingId(), status);
+            } else {
+                log.warn("Email booking confirmation rejected bookingId={} httpStatus={}", s.bookingId(), status);
+            }
+        } catch (RuntimeException ex) {
+            log.warn("Email booking confirmation failed bookingId={}: {}", s.bookingId(), ex.getClass().getSimpleName());
+        }
+    }
+
+    private static String row(String label, String value) {
+        return "<tr><td style=\"padding:6px 0;color:#94a3b8;width:120px;\">" + escapeHtml(label)
+                + "</td><td style=\"padding:6px 0;font-weight:600;color:#fff;\">" + escapeHtml(value) + "</td></tr>";
+    }
+
+    private static String escapeHtml(String s) {
+        if (s == null) return "";
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
+    }
+
+    private static String escapeMd(String s) {
+        if (s == null) return "";
+        return s.replace("_", "\\_").replace("*", "\\*").replace("`", "'");
+    }
+
+    record BookingSummary(
+            long bookingId,
+            String bookingReference,
+            String customerName,
+            String customerEmail,
+            String movieTitle,
+            String theaterName,
+            String cityName,
+            String showDate,
+            String showTime,
+            String seatsText,
+            String totalAmountInr,
+            String ticketCode
+    ) {
+    }
+}
