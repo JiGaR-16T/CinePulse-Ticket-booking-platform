@@ -21,6 +21,8 @@ services:
         value: "classpath:db/migration/common,classpath:db/migration/demo"
       - key: SPRING_FLYWAY_OUT_OF_ORDER
         value: "true"
+      - key: CINEPULSE_SHOW_AUTO_SCHEDULE_ENABLED
+        value: "false"
       - key: DB_URL
         sync: false
       - key: DB_USER

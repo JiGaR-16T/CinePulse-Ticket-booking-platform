@@ -4,6 +4,8 @@ spring:
     locations: ${SPRING_FLYWAY_LOCATIONS:classpath:db/migration/common}
 
 cinepulse:
+  show:
+    auto-schedule-enabled: ${CINEPULSE_SHOW_AUTO_SCHEDULE_ENABLED:false}
   security:
     cookie-secure: true
 
