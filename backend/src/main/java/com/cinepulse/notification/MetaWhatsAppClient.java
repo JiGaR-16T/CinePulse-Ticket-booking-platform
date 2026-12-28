@@ -3,6 +3,7 @@ package com.cinepulse.notification;
 import com.cinepulse.config.AppProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -34,6 +35,7 @@ import java.util.Map;
  */
 @Service
 @Profile("!foundation-smoke")
+@ConditionalOnProperty(name = "cinepulse.whatsapp.provider", havingValue = "META", matchIfMissing = true)
 public class MetaWhatsAppClient implements WhatsAppClient {
 
     private static final Logger log = LoggerFactory.getLogger(MetaWhatsAppClient.class);

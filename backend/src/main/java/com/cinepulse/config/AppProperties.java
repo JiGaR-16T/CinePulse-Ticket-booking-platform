@@ -212,13 +212,82 @@ public record AppProperties(
             @DefaultValue("30000") @Min(50) @Max(600000) long leaseRecoveryFixedDelayMs,
             @DefaultValue({"1", "5", "15"}) @NotNull List<Integer> retryBackoffMinutes,
             @DefaultValue("262144") @Min(1024) @Max(2097152) int webhookMaxBodyBytes,
-            @DefaultValue("120") @Min(1) @Max(10000) int webhookRateLimitPerMinute
+            @DefaultValue("120") @Min(1) @Max(10000) int webhookRateLimitPerMinute,
+            @DefaultValue("META") @NotBlank String provider,
+            @DefaultValue("") String twilioAccountSid,
+            @DefaultValue("") String twilioAuthToken,
+            @DefaultValue("whatsapp:+14155238886") String twilioWhatsappFrom,
+            @DefaultValue("https://api.twilio.com") @NotBlank String twilioBaseUrl
     ) {
         @ConstructorBinding
         public Whatsapp {
+            provider = provider == null || provider.isBlank() ? "META" : provider.trim();
+            twilioWhatsappFrom = twilioWhatsappFrom == null || twilioWhatsappFrom.isBlank()
+                    ? "whatsapp:+14155238886"
+                    : twilioWhatsappFrom.trim();
+            twilioBaseUrl = twilioBaseUrl == null || twilioBaseUrl.isBlank()
+                    ? "https://api.twilio.com"
+                    : twilioBaseUrl.trim();
             retryBackoffMinutes = retryBackoffMinutes == null || retryBackoffMinutes.isEmpty()
                     ? List.of(1, 5, 15)
                     : List.copyOf(retryBackoffMinutes);
+        }
+
+        public Whatsapp(
+                String mode,
+                boolean testEnabled,
+                boolean liveEnabled,
+                String graphApiVersion,
+                String phoneNumberId,
+                String accessToken,
+                String verifyToken,
+                String appSecret,
+                boolean useTemplate,
+                String templateName,
+                int connectTimeoutMs,
+                int readTimeoutMs,
+                int outboxLeaseSeconds,
+                int writeTimeoutMs,
+                String graphBaseUrl,
+                boolean workerEnabled,
+                long workerFixedDelayMs,
+                int workerBatchSize,
+                boolean leaseRecoveryEnabled,
+                long leaseRecoveryFixedDelayMs,
+                List<Integer> retryBackoffMinutes,
+                int webhookMaxBodyBytes,
+                int webhookRateLimitPerMinute
+        ) {
+            this(
+                    mode,
+                    testEnabled,
+                    liveEnabled,
+                    graphApiVersion,
+                    phoneNumberId,
+                    accessToken,
+                    verifyToken,
+                    appSecret,
+                    useTemplate,
+                    templateName,
+                    connectTimeoutMs,
+                    readTimeoutMs,
+                    outboxLeaseSeconds,
+                    writeTimeoutMs,
+                    graphBaseUrl,
+                    workerEnabled,
+                    workerFixedDelayMs,
+                    workerBatchSize,
+                    leaseRecoveryEnabled,
+                    leaseRecoveryFixedDelayMs,
+                    retryBackoffMinutes,
+                    webhookMaxBodyBytes,
+                    webhookRateLimitPerMinute,
+                    "META",
+                    "",
+                    "",
+                    "whatsapp:+14155238886",
+                    "https://api.twilio.com"
+            );
         }
 
         public Whatsapp(
@@ -316,6 +385,7 @@ public record AppProperties(
         @Override
         public String toString() {
             return "Whatsapp[mode=" + mode
+                    + ", provider=" + provider
                     + ", testEnabled=" + testEnabled
                     + ", liveEnabled=" + liveEnabled
                     + ", graphApiVersion=" + graphApiVersion

@@ -117,6 +117,24 @@ public class FailFastModeValidator {
                         "WHATSAPP_MODE=TEST requires WHATSAPP_TEST_ENABLED=true"
                 );
             }
+            String provider = wa.provider() == null ? "META" : wa.provider().trim().toUpperCase(Locale.ROOT);
+            if ("TWILIO".equals(provider)) {
+                if (!StringUtils.hasText(wa.twilioAccountSid())
+                        || !StringUtils.hasText(wa.twilioAuthToken())
+                        || !StringUtils.hasText(wa.twilioWhatsappFrom())
+                        || !StringUtils.hasText(wa.twilioBaseUrl())) {
+                    throw new IllegalStateException(
+                            "WHATSAPP_MODE=TEST with WHATSAPP_PROVIDER=TWILIO requires non-blank "
+                                    + "TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_WHATSAPP_FROM, and twilioBaseUrl"
+                    );
+                }
+                return;
+            }
+            if (!"META".equals(provider)) {
+                throw new IllegalStateException(
+                        "Unsupported WHATSAPP_PROVIDER '" + sanitizeModeLabel(provider) + "' (expected META or TWILIO)"
+                );
+            }
             if (!StringUtils.hasText(wa.graphApiVersion())
                     || !StringUtils.hasText(wa.graphBaseUrl())
                     || !StringUtils.hasText(wa.phoneNumberId())
