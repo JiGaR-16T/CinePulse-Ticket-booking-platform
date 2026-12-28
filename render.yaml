@@ -4,10 +4,49 @@ services:
     runtime: docker
     rootDir: backend
     plan: free
+    region: singapore
     healthCheckPath: /actuator/health
     envVars:
+      - key: PORT
+        value: "8080"
       - key: SPRING_PROFILES_ACTIVE
-        value: dev
+        value: prod
+      - key: JAVA_OPTS
+        value: "-XX:MaxRAMPercentage=60.0 -XX:MaxMetaspaceSize=128m -XX:+UseSerialGC -Xss256k -XX:TieredStopAtLevel=1"
+      - key: SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE
+        value: "5"
+      - key: SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE
+        value: "1"
+      - key: SPRING_FLYWAY_LOCATIONS
+        value: "classpath:db/migration/common,classpath:db/migration/demo"
+      - key: SPRING_FLYWAY_OUT_OF_ORDER
+        value: "true"
+      - key: DB_URL
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: FLYWAY_USER
+        sync: false
+      - key: FLYWAY_PASSWORD
+        sync: false
+      - key: ROLE_MANAGER_DB_URL
+        sync: false
+      - key: ROLE_MANAGER_DB_USER
+        sync: false
+      - key: ROLE_MANAGER_DB_PASSWORD
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: REFRESH_TOKEN_PEPPER
+        sync: false
+      - key: TICKET_HMAC_SECRET
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS
+        value: "https://cinepulse-frontend.adityapandya4729.workers.dev,https://localhost,capacitor://localhost"
       - key: PAYMENT_MODE
         value: STRIPE
       - key: STRIPE_SECRET_KEY
@@ -24,31 +63,27 @@ services:
         value: "false"
       - key: FIREBASE_ENABLED
         value: "false"
-      - key: CORS_ALLOWED_ORIGINS
-        value: https://cinepulse-ticket-booking-platform-pink.vercel.app,http://localhost:5173
-      - key: JWT_SECRET
-        generateValue: true
-      - key: REFRESH_TOKEN_PEPPER
-        generateValue: true
-      - key: TICKET_HMAC_SECRET
-        generateValue: true
-      - key: DATABASE_URL
-        fromDatabase:
-          name: cinepulse-db
-          property: connectionString
-      - key: REDIS_URL
-        fromService:
-          name: cinepulse-redis
-          type: keyvalue
-          property: connectionString
-
-  - type: keyvalue
-    name: cinepulse-redis
-    plan: free
-    ipAllowList: []
-
-databases:
-  - name: cinepulse-db
-    plan: free
-    databaseName: cinepulse_db
-    user: cinepulse_migrator
+      - key: TELEGRAM_ENABLED
+        value: "true"
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_CHAT_ID
+        sync: false
+      - key: TELEGRAM_BOT_USERNAME
+        value: cinepluse_bot
+      - key: TELEGRAM_WEBHOOK_SECRET
+        sync: false
+      - key: EMAIL_ENABLED
+        value: "true"
+      - key: SMTP_ENABLED
+        value: "true"
+      - key: SMTP_HOST
+        value: smtp.gmail.com
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USERNAME
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_FROM_NAME
+        value: CinePulse
