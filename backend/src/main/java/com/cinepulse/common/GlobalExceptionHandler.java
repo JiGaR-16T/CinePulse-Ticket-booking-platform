@@ -360,7 +360,14 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ProblemDetail> handleGeneric(Exception ex, HttpServletRequest request) {
-        log.error("Unhandled exception type={}", ex.getClass().getSimpleName());
+        Throwable cause = ex.getCause();
+        StackTraceElement[] frames = (cause != null ? cause : ex).getStackTrace();
+        String topFrame = frames != null && frames.length > 0 ? frames[0].toString() : "none";
+        log.error("Unhandled exception type={} cause={} path={} at={}",
+                ex.getClass().getSimpleName(),
+                cause != null ? cause.getClass().getName() : "none",
+                request.getRequestURI(),
+                topFrame);
         ProblemDetail problem = baseProblem(
                 HttpStatus.INTERNAL_SERVER_ERROR,
                 "INTERNAL_ERROR",
