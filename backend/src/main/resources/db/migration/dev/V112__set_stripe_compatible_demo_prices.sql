@@ -19,7 +19,7 @@ UPDATE show_seats ss
 SET price = ROUND(sh.base_price * sc.default_multiplier, 2)
 FROM shows sh
 JOIN seats s ON s.screen_id = sh.screen_id
-JOIN seat_categories sc ON sc.id = s.category_id
+JOIN seat_categories sc ON sc.id = s.seat_category_id
 WHERE ss.show_id = sh.id
   AND ss.seat_id = s.id
   AND sh.status = 'SCHEDULED'
