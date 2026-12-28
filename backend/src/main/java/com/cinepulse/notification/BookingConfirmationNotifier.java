@@ -364,10 +364,6 @@ public class BookingConfirmationNotifier implements PasswordResetEmailPort {
                     + "<p style=\"margin:0 0 20px;\"><a href=\"" + escapeHtml(resetUrl) + "\" "
                     + "style=\"display:inline-block;background:#e11d48;color:#fff;text-decoration:none;"
                     + "font-weight:700;padding:12px 22px;border-radius:8px;\">Reset Password</a></p>"
-                    + "<p style=\"margin:0 0 8px;color:#94a3b8;font-size:12px;\">Or paste this reset token manually on the Reset Password page:</p>"
-                    + "<div style=\"background:#181c33;border:1px solid #2e3556;border-radius:8px;padding:10px 12px;"
-                    + "font-family:Consolas,monospace;font-size:12px;word-break:break-all;color:#f8fafc;\">"
-                    + escapeHtml(rawResetToken.trim()) + "</div>"
                     + "<p style=\"margin:18px 0 0;color:#94a3b8;font-size:12px;\">If you did not request a password reset, you can safely ignore this email.</p>"
                     + "</div></div>";
 

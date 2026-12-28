@@ -95,7 +95,7 @@ class BookingConfirmationNotifierUnitTest {
                 .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer re_test_key"))
                 .andExpect(content().string(containsString("\"to\":[\"owner@example.com\"]")))
                 .andExpect(content().string(containsString("https://cinepulse-ticket-booking-platform.vercel.app/reset-password?token=tok_abc%2B123")))
-                .andExpect(content().string(containsString("tok_abc+123")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("Or paste this reset token manually"))))
                 .andRespond(withStatus(HttpStatus.OK).contentType(MediaType.APPLICATION_JSON).body("{\"id\":\"em_rst_1\"}"));
 
         BookingConfirmationNotifier notifier = new BookingConfirmationNotifier(

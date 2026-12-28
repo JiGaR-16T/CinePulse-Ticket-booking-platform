@@ -53,8 +53,8 @@ export function ForgotPasswordPage() {
       setDevResetToken(res.devResetToken ?? null)
       if (res.devResetToken) {
         setToken(res.devResetToken)
+        setStep('reset')
       }
-      setStep('reset')
     } catch (err) {
       setServerError(isApiError(err) ? err : normalizeApiError(err))
     } finally {
@@ -65,7 +65,16 @@ export function ForgotPasswordPage() {
   const handleResetSubmit = async (e: FormEvent) => {
     e.preventDefault()
     const nextErrors: Record<string, string> = {}
-    if (!token.trim()) nextErrors.token = 'Reset token is required'
+    if (!token.trim()) {
+      setServerError({
+        status: 410,
+        code: 'INVALID_OR_EXPIRED_RESET_TOKEN',
+        title: 'Gone',
+        detail: 'Open the reset link from your email to reset your password.',
+        errors: [],
+      })
+      return
+    }
     const passErr = validatePasswordPolicy(newPassword)
     if (passErr) nextErrors.newPassword = passErr
     if (confirmPassword !== newPassword) {
@@ -106,8 +115,8 @@ export function ForgotPasswordPage() {
         </h1>
         <p className="mt-1 text-sm text-text-secondary">
           {step === 'request'
-            ? 'Enter your email address to generate a 15-minute password reset token.'
-            : 'Enter your reset token and choose a new password.'}
+            ? "Enter your email address and we'll send you a 15-minute password reset link."
+            : 'Choose a new password for your account.'}
         </p>
       </div>
 
@@ -146,7 +155,7 @@ export function ForgotPasswordPage() {
           className="mb-4 rounded-lg border border-danger/30 bg-danger-bg px-3 py-2 text-sm font-medium text-danger"
         >
           {serverError.status === 410 || serverError.code === 'INVALID_OR_EXPIRED_RESET_TOKEN'
-            ? 'Invalid or expired reset token'
+            ? 'Invalid or expired reset link. Please request a new one.'
             : serverError.detail}
         </div>
       )}
@@ -165,33 +174,29 @@ export function ForgotPasswordPage() {
           </FormField>
 
           <Button type="submit" size="lg" loading={submitting} className="w-full">
-            {submitting ? 'Processing...' : 'Send Reset Token'}
+            {submitting ? 'Sending...' : 'Send Reset Link'}
           </Button>
-
-          <button
+        </form>
+      ) : !token.trim() ? (
+        <div className="space-y-4">
+          <p className="rounded-lg border border-border-default bg-bg-elevated px-3 py-3 text-sm text-text-secondary">
+            Please open the password reset link sent to your email to choose a new password.
+          </p>
+          <Button
             type="button"
+            size="lg"
+            className="w-full"
             onClick={() => {
               setServerError(null)
               setClientErrors({})
-              setStep('reset')
+              setStep('request')
             }}
-            className="block w-full text-center text-xs font-semibold text-text-secondary hover:text-crimson"
           >
-            Already have a reset token? Enter it here
-          </button>
-        </form>
+            Request a Reset Link
+          </Button>
+        </div>
       ) : (
         <form onSubmit={handleResetSubmit} className="space-y-4" noValidate>
-          <FormField label="Reset Token" htmlFor="rp-token" required error={mergedErrors.token}>
-            <Input
-              id="rp-token"
-              type="text"
-              value={token}
-              disabled={submitting}
-              onChange={(e) => setToken(e.target.value)}
-              placeholder="Paste your reset token"
-            />
-          </FormField>
 
           <FormField
             label="New Password"
@@ -239,7 +244,7 @@ export function ForgotPasswordPage() {
             }}
             className="block w-full text-center text-xs font-semibold text-text-secondary hover:text-crimson"
           >
-            Request another reset token
+            Request another reset link
           </button>
         </form>
       )}

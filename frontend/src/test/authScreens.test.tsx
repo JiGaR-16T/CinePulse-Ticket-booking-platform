@@ -233,11 +233,12 @@ describe('Auth screens (4.3 Login, 4.4 Register, 4.5 Forgot/Reset)', () => {
     fireEvent.change(await screen.findByLabelText(/Email/i), {
       target: { value: 'aarav@cinepulse.local' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Send Reset Token' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Send Reset Link' }))
     expect(
       await screen.findByText(/If an account exists for that email/i),
     ).toBeInTheDocument()
     expect(screen.queryByText(/Dev only/i)).not.toBeInTheDocument()
+    expect(screen.queryByLabelText(/Reset Token/i)).not.toBeInTheDocument()
     prodView.unmount()
 
     // 2. Dev mode (devResetToken present) + 410 expired token + success
@@ -270,10 +271,10 @@ describe('Auth screens (4.3 Login, 4.4 Register, 4.5 Forgot/Reset)', () => {
     fireEvent.change(await screen.findByLabelText(/Email/i), {
       target: { value: 'aarav@cinepulse.local' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Send Reset Token' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Send Reset Link' }))
 
     expect(await screen.findByText(/Dev only — Simulated Reset Token/i)).toBeInTheDocument()
-    expect(screen.getByLabelText(/Reset Token/i)).toHaveValue('dev-token-abc123')
+    expect(screen.queryByLabelText(/Reset Token/i)).not.toBeInTheDocument()
 
     fireEvent.change(screen.getByLabelText(/^New Password/i, { selector: 'input' }), {
       target: { value: 'NewPass99' },
@@ -284,7 +285,7 @@ describe('Auth screens (4.3 Login, 4.4 Register, 4.5 Forgot/Reset)', () => {
 
     // First attempt -> 410 expired
     fireEvent.click(screen.getByRole('button', { name: 'Reset Password' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Invalid or expired reset token')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Invalid or expired reset link')
 
     // Second attempt -> 200 redirects to /login?reset=1
     fireEvent.click(screen.getByRole('button', { name: 'Reset Password' }))
