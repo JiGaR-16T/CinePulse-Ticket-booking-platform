@@ -107,4 +107,22 @@ class BookingConfirmationNotifierUnitTest {
         notifier.sendPasswordResetEmail("student@example.com", "Aditya", "tok_abc+123", 15L);
         server.verify();
     }
+
+    @Test
+    void prefersSmtpDirectToUserEmailIgnoringResendOverride() {
+        java.util.List<String> sentTo = new java.util.ArrayList<>();
+        BookingConfirmationNotifier notifier = new BookingConfirmationNotifier(
+                mock(JdbcTemplate.class), jsonMapper, RestClient.builder().build(),
+                false, "", "", "https://api.telegram.org",
+                true, "re_unused", "CinePulse <onboarding@resend.dev>", "override@example.com", "https://api.resend.com",
+                "https://cinepulse-ticket-booking-platform.vercel.app",
+                true, "smtp.gmail.com", 587, "sender@gmail.com", "abcd efgh ijkl mnop", "CinePulse",
+                (to, subject, html) -> sentTo.add(to + "|" + subject)
+        );
+        notifier.sendEmailQuietly(sample);
+        notifier.sendPasswordResetEmail("student@example.com", "Aditya", "tok_xyz", 15L);
+        org.assertj.core.api.Assertions.assertThat(sentTo).hasSize(2);
+        org.assertj.core.api.Assertions.assertThat(sentTo.get(0)).startsWith("user@example.com|");
+        org.assertj.core.api.Assertions.assertThat(sentTo.get(1)).startsWith("student@example.com|");
+    }
 }

@@ -1,6 +1,7 @@
 package com.cinepulse.notification;
 
 import com.cinepulse.common.PasswordResetEmailPort;
+import jakarta.mail.internet.MimeMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -10,6 +11,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mail.javamail.JavaMailSenderImpl;
+import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -31,6 +34,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Properties;
 
 /**
  * Free, zero-business-verification booking confirmation notifier supporting:
@@ -92,6 +96,18 @@ public class BookingConfirmationNotifier implements PasswordResetEmailPort {
     private final String emailOverrideTo;
     private final String resendBaseUrl;
     private final String publicBaseUrl;
+    private final boolean smtpEnabled;
+    private final String smtpHost;
+    private final int smtpPort;
+    private final String smtpUsername;
+    private final String smtpPassword;
+    private final String smtpFromName;
+    private final SmtpHtmlSender smtpSender;
+
+    @FunctionalInterface
+    interface SmtpHtmlSender {
+        void send(String to, String subject, String html) throws Exception;
+    }
 
     @Autowired
     public BookingConfirmationNotifier(
@@ -106,13 +122,20 @@ public class BookingConfirmationNotifier implements PasswordResetEmailPort {
             @Value("${cinepulse.email.from:CinePulse <onboarding@resend.dev>}") String emailFrom,
             @Value("${cinepulse.email.override-to:}") String emailOverrideTo,
             @Value("${cinepulse.email.resend-base-url:https://api.resend.com}") String resendBaseUrl,
-            @Value("${CORS_ALLOWED_ORIGINS:http://localhost:5173}") String corsAllowedOrigins
+            @Value("${CORS_ALLOWED_ORIGINS:http://localhost:5173}") String corsAllowedOrigins,
+            @Value("${cinepulse.email.smtp-enabled:false}") boolean smtpEnabled,
+            @Value("${cinepulse.email.smtp-host:smtp.gmail.com}") String smtpHost,
+            @Value("${cinepulse.email.smtp-port:587}") int smtpPort,
+            @Value("${cinepulse.email.smtp-username:}") String smtpUsername,
+            @Value("${cinepulse.email.smtp-password:}") String smtpPassword,
+            @Value("${cinepulse.email.smtp-from-name:CinePulse}") String smtpFromName
     ) {
         this(
                 jdbcTemplate, jsonMapper, buildRestClient(),
                 telegramEnabled, telegramBotToken, telegramChatId, telegramBaseUrl,
                 emailEnabled, resendApiKey, emailFrom, emailOverrideTo, resendBaseUrl,
-                resolvePublicBaseUrl(corsAllowedOrigins)
+                resolvePublicBaseUrl(corsAllowedOrigins),
+                smtpEnabled, smtpHost, smtpPort, smtpUsername, smtpPassword, smtpFromName, null
         );
     }
 
@@ -134,7 +157,8 @@ public class BookingConfirmationNotifier implements PasswordResetEmailPort {
                 jdbcTemplate, jsonMapper, restClient,
                 telegramEnabled, telegramBotToken, telegramChatId, telegramBaseUrl,
                 emailEnabled, resendApiKey, emailFrom, emailOverrideTo, resendBaseUrl,
-                "http://localhost:5173"
+                "http://localhost:5173",
+                false, "smtp.gmail.com", 587, "", "", "CinePulse", null
         );
     }
 
@@ -153,6 +177,37 @@ public class BookingConfirmationNotifier implements PasswordResetEmailPort {
             String resendBaseUrl,
             String publicBaseUrl
     ) {
+        this(
+                jdbcTemplate, jsonMapper, restClient,
+                telegramEnabled, telegramBotToken, telegramChatId, telegramBaseUrl,
+                emailEnabled, resendApiKey, emailFrom, emailOverrideTo, resendBaseUrl,
+                publicBaseUrl,
+                false, "smtp.gmail.com", 587, "", "", "CinePulse", null
+        );
+    }
+
+    BookingConfirmationNotifier(
+            JdbcTemplate jdbcTemplate,
+            JsonMapper jsonMapper,
+            RestClient restClient,
+            boolean telegramEnabled,
+            String telegramBotToken,
+            String telegramChatId,
+            String telegramBaseUrl,
+            boolean emailEnabled,
+            String resendApiKey,
+            String emailFrom,
+            String emailOverrideTo,
+            String resendBaseUrl,
+            String publicBaseUrl,
+            boolean smtpEnabled,
+            String smtpHost,
+            int smtpPort,
+            String smtpUsername,
+            String smtpPassword,
+            String smtpFromName,
+            SmtpHtmlSender smtpSender
+    ) {
         this.jdbcTemplate = jdbcTemplate;
         this.jsonMapper = jsonMapper;
         this.restClient = restClient;
@@ -170,6 +225,46 @@ public class BookingConfirmationNotifier implements PasswordResetEmailPort {
                 ? "https://api.resend.com" : resendBaseUrl.trim()).replaceAll("/+$", "");
         this.publicBaseUrl = (publicBaseUrl == null || publicBaseUrl.isBlank()
                 ? "http://localhost:5173" : publicBaseUrl.trim()).replaceAll("/+$", "");
+        this.smtpEnabled = smtpEnabled;
+        this.smtpHost = smtpHost == null || smtpHost.isBlank() ? "smtp.gmail.com" : smtpHost.trim();
+        this.smtpPort = smtpPort > 0 ? smtpPort : 587;
+        this.smtpUsername = smtpUsername == null ? "" : smtpUsername.trim();
+        // Google displays 16-char App Passwords with spaces; strip spaces for SMTP auth.
+        this.smtpPassword = smtpPassword == null ? "" : smtpPassword.replace(" ", "").trim();
+        this.smtpFromName = smtpFromName == null || smtpFromName.isBlank() ? "CinePulse" : smtpFromName.trim();
+        this.smtpSender = smtpSender != null ? smtpSender : this::defaultSmtpSend;
+    }
+
+    private boolean isSmtpActive() {
+        return smtpEnabled && StringUtils.hasText(smtpUsername) && StringUtils.hasText(smtpPassword);
+    }
+
+    private boolean isResendActive() {
+        return emailEnabled && StringUtils.hasText(resendApiKey);
+    }
+
+    private void defaultSmtpSend(String to, String subject, String html) throws Exception {
+        JavaMailSenderImpl sender = new JavaMailSenderImpl();
+        sender.setHost(smtpHost);
+        sender.setPort(smtpPort);
+        sender.setUsername(smtpUsername);
+        sender.setPassword(smtpPassword);
+        Properties props = sender.getJavaMailProperties();
+        props.put("mail.transport.protocol", "smtp");
+        props.put("mail.smtp.auth", "true");
+        props.put("mail.smtp.starttls.enable", "true");
+        props.put("mail.smtp.starttls.required", "true");
+        props.put("mail.smtp.connectiontimeout", "5000");
+        props.put("mail.smtp.timeout", "10000");
+        props.put("mail.smtp.writetimeout", "10000");
+
+        MimeMessage message = sender.createMimeMessage();
+        MimeMessageHelper helper = new MimeMessageHelper(message, "UTF-8");
+        helper.setFrom(smtpUsername, smtpFromName);
+        helper.setTo(to);
+        helper.setSubject(subject);
+        helper.setText(html, true);
+        sender.send(message);
     }
 
     private static RestClient buildRestClient() {
@@ -188,7 +283,7 @@ public class BookingConfirmationNotifier implements PasswordResetEmailPort {
             return;
         }
         boolean doTelegram = telegramEnabled && StringUtils.hasText(telegramBotToken) && StringUtils.hasText(telegramChatId);
-        boolean doEmail = emailEnabled && StringUtils.hasText(resendApiKey);
+        boolean doEmail = isSmtpActive() || isResendActive();
         if (!doTelegram && !doEmail) {
             return;
         }
@@ -287,50 +382,26 @@ public class BookingConfirmationNotifier implements PasswordResetEmailPort {
     }
 
     void sendEmailQuietly(BookingSummary s) {
-        String recipient = StringUtils.hasText(emailOverrideTo) ? emailOverrideTo : s.customerEmail();
-        if (!StringUtils.hasText(recipient)) {
-            return;
-        }
-        try {
-            String html = "<div style=\"font-family:Segoe UI,Arial,sans-serif;max-width:560px;margin:0 auto;"
-                    + "background:#0f1221;color:#f5f7ff;border-radius:14px;overflow:hidden;border:1px solid #262b45;\">"
-                    + "<div style=\"background:linear-gradient(135deg,#e11d48,#fb7185);padding:20px 24px;\">"
-                    + "<h2 style=\"margin:0;color:#fff;font-size:20px;\">CinePulse — Booking Confirmed</h2>"
-                    + "<p style=\"margin:4px 0 0;color:#ffe4e6;font-size:13px;\">Booking ID: " + escapeHtml(s.bookingReference()) + "</p>"
-                    + "</div>"
-                    + "<div style=\"padding:22px 24px;font-size:14px;line-height:1.6;\">"
-                    + "<p style=\"margin:0 0 14px;\">Hi <strong>" + escapeHtml(s.customerName()) + "</strong>, your movie ticket is confirmed!</p>"
-                    + "<table style=\"width:100%;border-collapse:collapse;color:#e2e8f0;\">"
-                    + row("Movie", s.movieTitle())
-                    + row("Cinema", s.theaterName() + ", " + s.cityName())
-                    + row("Showtime", s.showDate() + " · " + s.showTime())
-                    + row("Seats", s.seatsText())
-                    + row("Amount Paid", "₹" + s.totalAmountInr())
-                    + (StringUtils.hasText(s.ticketCode()) ? row("Ticket Code", s.ticketCode()) : "")
-                    + "</table>"
-                    + "<p style=\"margin:18px 0 0;color:#94a3b8;font-size:12px;\">Your QR digital ticket is ready in My Bookings on CinePulse. Enjoy the show!</p>"
-                    + "</div></div>";
-
-            Map<String, Object> body = new LinkedHashMap<>();
-            body.put("from", emailFrom);
-            body.put("to", List.of(recipient));
-            body.put("subject", "CinePulse Ticket Confirmed — " + s.movieTitle() + " (" + s.bookingReference() + ")");
-            body.put("html", html);
-
-            Integer status = restClient.post()
-                    .uri(resendBaseUrl + "/emails")
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + resendApiKey)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(jsonMapper.writeValueAsString(body))
-                    .exchange((req, res) -> res.getStatusCode().value());
-            if (status != null && status >= 200 && status < 300) {
-                log.info("Email booking confirmation sent bookingId={} httpStatus={}", s.bookingId(), status);
-            } else {
-                log.warn("Email booking confirmation rejected bookingId={} httpStatus={}", s.bookingId(), status);
-            }
-        } catch (RuntimeException ex) {
-            log.warn("Email booking confirmation failed bookingId={}: {}", s.bookingId(), ex.getClass().getSimpleName());
-        }
+        String html = "<div style=\"font-family:Segoe UI,Arial,sans-serif;max-width:560px;margin:0 auto;"
+                + "background:#0f1221;color:#f5f7ff;border-radius:14px;overflow:hidden;border:1px solid #262b45;\">"
+                + "<div style=\"background:linear-gradient(135deg,#e11d48,#fb7185);padding:20px 24px;\">"
+                + "<h2 style=\"margin:0;color:#fff;font-size:20px;\">CinePulse — Booking Confirmed</h2>"
+                + "<p style=\"margin:4px 0 0;color:#ffe4e6;font-size:13px;\">Booking ID: " + escapeHtml(s.bookingReference()) + "</p>"
+                + "</div>"
+                + "<div style=\"padding:22px 24px;font-size:14px;line-height:1.6;\">"
+                + "<p style=\"margin:0 0 14px;\">Hi <strong>" + escapeHtml(s.customerName()) + "</strong>, your movie ticket is confirmed!</p>"
+                + "<table style=\"width:100%;border-collapse:collapse;color:#e2e8f0;\">"
+                + row("Movie", s.movieTitle())
+                + row("Cinema", s.theaterName() + ", " + s.cityName())
+                + row("Showtime", s.showDate() + " · " + s.showTime())
+                + row("Seats", s.seatsText())
+                + row("Amount Paid", "₹" + s.totalAmountInr())
+                + (StringUtils.hasText(s.ticketCode()) ? row("Ticket Code", s.ticketCode()) : "")
+                + "</table>"
+                + "<p style=\"margin:18px 0 0;color:#94a3b8;font-size:12px;\">Your QR digital ticket is ready in My Bookings on CinePulse. Enjoy the show!</p>"
+                + "</div></div>";
+        String subject = "CinePulse Ticket Confirmed — " + s.movieTitle() + " (" + s.bookingReference() + ")";
+        sendHtmlEmail(s.customerEmail(), subject, html, "Email booking confirmation bookingId=" + s.bookingId());
     }
 
     @Override
@@ -340,37 +411,55 @@ public class BookingConfirmationNotifier implements PasswordResetEmailPort {
             String rawResetToken,
             long ttlMinutes
     ) {
-        if (!emailEnabled || !StringUtils.hasText(resendApiKey) || !StringUtils.hasText(rawResetToken)) {
+        if ((!isSmtpActive() && !isResendActive()) || !StringUtils.hasText(rawResetToken)) {
             return;
         }
-        String recipient = StringUtils.hasText(emailOverrideTo) ? emailOverrideTo : recipientEmail;
+        String encodedToken = URLEncoder.encode(rawResetToken.trim(), StandardCharsets.UTF_8);
+        String resetUrl = publicBaseUrl + "/reset-password?token=" + encodedToken;
+        String displayName = StringUtils.hasText(recipientName) ? recipientName.trim() : "there";
+        String html = "<div style=\"font-family:Segoe UI,Arial,sans-serif;max-width:560px;margin:0 auto;"
+                + "background:#0f1221;color:#f5f7ff;border-radius:14px;overflow:hidden;border:1px solid #262b45;\">"
+                + "<div style=\"background:linear-gradient(135deg,#e11d48,#fb7185);padding:20px 24px;\">"
+                + "<h2 style=\"margin:0;color:#fff;font-size:20px;\">CinePulse — Reset Your Password</h2>"
+                + "<p style=\"margin:4px 0 0;color:#ffe4e6;font-size:13px;\">Link expires in " + ttlMinutes + " minutes</p>"
+                + "</div>"
+                + "<div style=\"padding:22px 24px;font-size:14px;line-height:1.6;\">"
+                + "<p style=\"margin:0 0 14px;\">Hi <strong>" + escapeHtml(displayName) + "</strong>,</p>"
+                + "<p style=\"margin:0 0 18px;color:#e2e8f0;\">We received a request to reset your password for <strong>"
+                + escapeHtml(recipientEmail) + "</strong>. Click below to choose a new password:</p>"
+                + "<p style=\"margin:0 0 20px;\"><a href=\"" + escapeHtml(resetUrl) + "\" "
+                + "style=\"display:inline-block;background:#e11d48;color:#fff;text-decoration:none;"
+                + "font-weight:700;padding:12px 22px;border-radius:8px;\">Reset Password</a></p>"
+                + "<p style=\"margin:18px 0 0;color:#94a3b8;font-size:12px;\">If you did not request a password reset, you can safely ignore this email.</p>"
+                + "</div></div>";
+        sendHtmlEmail(recipientEmail, "Reset your CinePulse password", html, "Password reset email");
+    }
+
+    private void sendHtmlEmail(String userEmail, String subject, String html, String logLabel) {
+        if (isSmtpActive()) {
+            if (!StringUtils.hasText(userEmail)) {
+                return;
+            }
+            try {
+                smtpSender.send(userEmail.trim(), subject, html);
+                log.info("{} sent via SMTP", logLabel);
+            } catch (Exception ex) {
+                log.warn("{} SMTP failed: {}", logLabel, ex.getClass().getSimpleName());
+            }
+            return;
+        }
+        if (!isResendActive()) {
+            return;
+        }
+        String recipient = StringUtils.hasText(emailOverrideTo) ? emailOverrideTo : userEmail;
         if (!StringUtils.hasText(recipient)) {
             return;
         }
         try {
-            String encodedToken = URLEncoder.encode(rawResetToken.trim(), StandardCharsets.UTF_8);
-            String resetUrl = publicBaseUrl + "/reset-password?token=" + encodedToken;
-            String displayName = StringUtils.hasText(recipientName) ? recipientName.trim() : "there";
-            String html = "<div style=\"font-family:Segoe UI,Arial,sans-serif;max-width:560px;margin:0 auto;"
-                    + "background:#0f1221;color:#f5f7ff;border-radius:14px;overflow:hidden;border:1px solid #262b45;\">"
-                    + "<div style=\"background:linear-gradient(135deg,#e11d48,#fb7185);padding:20px 24px;\">"
-                    + "<h2 style=\"margin:0;color:#fff;font-size:20px;\">CinePulse — Reset Your Password</h2>"
-                    + "<p style=\"margin:4px 0 0;color:#ffe4e6;font-size:13px;\">Link expires in " + ttlMinutes + " minutes</p>"
-                    + "</div>"
-                    + "<div style=\"padding:22px 24px;font-size:14px;line-height:1.6;\">"
-                    + "<p style=\"margin:0 0 14px;\">Hi <strong>" + escapeHtml(displayName) + "</strong>,</p>"
-                    + "<p style=\"margin:0 0 18px;color:#e2e8f0;\">We received a request to reset your password for <strong>"
-                    + escapeHtml(recipientEmail) + "</strong>. Click below to choose a new password:</p>"
-                    + "<p style=\"margin:0 0 20px;\"><a href=\"" + escapeHtml(resetUrl) + "\" "
-                    + "style=\"display:inline-block;background:#e11d48;color:#fff;text-decoration:none;"
-                    + "font-weight:700;padding:12px 22px;border-radius:8px;\">Reset Password</a></p>"
-                    + "<p style=\"margin:18px 0 0;color:#94a3b8;font-size:12px;\">If you did not request a password reset, you can safely ignore this email.</p>"
-                    + "</div></div>";
-
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("from", emailFrom);
             body.put("to", List.of(recipient));
-            body.put("subject", "Reset your CinePulse password");
+            body.put("subject", subject);
             body.put("html", html);
 
             Integer status = restClient.post()
@@ -380,12 +469,12 @@ public class BookingConfirmationNotifier implements PasswordResetEmailPort {
                     .body(jsonMapper.writeValueAsString(body))
                     .exchange((req, res) -> res.getStatusCode().value());
             if (status != null && status >= 200 && status < 300) {
-                log.info("Password reset email sent httpStatus={}", status);
+                log.info("{} sent via Resend httpStatus={}", logLabel, status);
             } else {
-                log.warn("Password reset email rejected httpStatus={}", status);
+                log.warn("{} Resend rejected httpStatus={}", logLabel, status);
             }
         } catch (RuntimeException ex) {
-            log.warn("Password reset email failed: {}", ex.getClass().getSimpleName());
+            log.warn("{} Resend failed: {}", logLabel, ex.getClass().getSimpleName());
         }
     }
 

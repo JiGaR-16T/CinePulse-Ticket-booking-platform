@@ -81,6 +81,12 @@ cinepulse:
     from: ${EMAIL_FROM:CinePulse <onboarding@resend.dev>}
     override-to: ${RESEND_OVERRIDE_TO:}
     resend-base-url: ${RESEND_BASE_URL:https://api.resend.com}
+    smtp-enabled: ${SMTP_ENABLED:false}
+    smtp-host: ${SMTP_HOST:smtp.gmail.com}
+    smtp-port: ${SMTP_PORT:587}
+    smtp-username: ${SMTP_USERNAME:}
+    smtp-password: ${SMTP_PASSWORD:}
+    smtp-from-name: ${SMTP_FROM_NAME:CinePulse}
   payment:
     mode: ${PAYMENT_MODE:MOCK}
     stripe:
