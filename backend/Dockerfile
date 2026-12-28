@@ -12,7 +12,7 @@ RUN ./mvnw -B -DskipTests package \
     && java -Djarmode=tools -jar target/cinepulse-backend-*.jar extract --layers --destination /workspace/extracted
 
 FROM eclipse-temurin:21-jre-alpine AS runtime
-RUN apk add --no-cache wget \
+RUN apk add --no-cache wget fontconfig ttf-dejavu \
     && addgroup -S cinepulse \
     && adduser -S cinepulse -G cinepulse
 

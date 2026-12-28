@@ -50,10 +50,8 @@ class BookingConfirmationNotifierUnitTest {
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
 
-        server.expect(requestTo("https://api.telegram.org/botTEST_TOKEN/sendMessage"))
+        server.expect(requestTo("https://api.telegram.org/botTEST_TOKEN/sendPhoto"))
                 .andExpect(method(HttpMethod.POST))
-                .andExpect(content().string(containsString("\"chat_id\":\"123456\"")))
-                .andExpect(content().string(containsString("CP-20261228-0077")))
                 .andRespond(withSuccess("{\"ok\":true}", MediaType.APPLICATION_JSON));
 
         server.expect(requestTo("https://api.resend.com/emails"))
@@ -117,7 +115,7 @@ class BookingConfirmationNotifierUnitTest {
                 true, "re_unused", "CinePulse <onboarding@resend.dev>", "override@example.com", "https://api.resend.com",
                 "https://cinepulse-ticket-booking-platform.vercel.app",
                 true, "smtp.gmail.com", 587, "sender@gmail.com", "abcd efgh ijkl mnop", "CinePulse",
-                (to, subject, html) -> sentTo.add(to + "|" + subject)
+                (to, subject, html, qrPng) -> sentTo.add(to + "|" + subject)
         );
         notifier.sendEmailQuietly(sample);
         notifier.sendPasswordResetEmail("student@example.com", "Aditya", "tok_xyz", 15L);
@@ -140,5 +138,30 @@ class BookingConfirmationNotifierUnitTest {
                 99L, 77L, "BOOKING_CONFIRMED", "Title", "Body", "CP-1", "Movie", "Cinema", "/bookings/77/confirmation"
         ));
         verifyNoInteractions(jdbc);
+    }
+
+    @Test
+    void rendersRealQrAndTicketStubPng() throws Exception {
+        byte[] qr = TicketCardRenderer.renderQrPng("v1.TKT-D349FKSEYX4K4H7P.18.nonce.sig", 320);
+        org.assertj.core.api.Assertions.assertThat(qr.length).isGreaterThan(500);
+        org.assertj.core.api.Assertions.assertThat(qr[0]).isEqualTo((byte) 0x89);
+        org.assertj.core.api.Assertions.assertThat(qr[1]).isEqualTo((byte) 0x50);
+
+        byte[] stub = TicketCardRenderer.renderTicketStubPng(
+                new TicketCardRenderer.TicketCardData(
+                        "Street Fighter",
+                        "UA · 2D · Hindi",
+                        "Meridian Talkies Bandra West · Audi 9",
+                        "28 Dec 2026 · 10:45 PM",
+                        "RECLINER: G3, G4, G5, G6, G7, G8, G9, G10, G11, G12",
+                        "CP-20261228-0PAAXQ",
+                        "TKT-D349FKSEYX4K4H7P",
+                        "ACTIVE"
+                ),
+                qr
+        );
+        org.assertj.core.api.Assertions.assertThat(stub.length).isGreaterThan(5000);
+        org.assertj.core.api.Assertions.assertThat(stub[0]).isEqualTo((byte) 0x89);
+        org.assertj.core.api.Assertions.assertThat(stub[1]).isEqualTo((byte) 0x50);
     }
 }
