@@ -125,4 +125,20 @@ class BookingConfirmationNotifierUnitTest {
         org.assertj.core.api.Assertions.assertThat(sentTo.get(0)).startsWith("user@example.com|");
         org.assertj.core.api.Assertions.assertThat(sentTo.get(1)).startsWith("student@example.com|");
     }
+
+    @Test
+    void neverFallsBackToOwnerTelegramChatWhenUserNotLinked() {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        BookingConfirmationNotifier notifier = new BookingConfirmationNotifier(
+                jdbc, jsonMapper, RestClient.builder().build(),
+                true, "BOT_TOK", "5959002067", "https://api.telegram.org",
+                false, "", "CinePulse <onboarding@resend.dev>", "", "https://api.resend.com",
+                "https://cinepulse-ticket-booking-platform.vercel.app",
+                false, "smtp.gmail.com", 587, "", "", "CinePulse", null, null
+        );
+        notifier.onBookingConfirmed(new FirebasePushDispatcher.PushNotificationEvent(
+                99L, 77L, "BOOKING_CONFIRMED", "Title", "Body", "CP-1", "Movie", "Cinema", "/bookings/77/confirmation"
+        ));
+        verifyNoInteractions(jdbc);
+    }
 }

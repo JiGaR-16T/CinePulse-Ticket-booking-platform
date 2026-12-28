@@ -4,9 +4,11 @@ import com.cinepulse.common.PasswordResetEmailPort;
 import jakarta.mail.internet.MimeMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -103,6 +105,7 @@ public class BookingConfirmationNotifier implements PasswordResetEmailPort {
     private final String smtpPassword;
     private final String smtpFromName;
     private final SmtpHtmlSender smtpSender;
+    private final ObjectProvider<StringRedisTemplate> redisProvider;
 
     @FunctionalInterface
     interface SmtpHtmlSender {
@@ -113,6 +116,7 @@ public class BookingConfirmationNotifier implements PasswordResetEmailPort {
     public BookingConfirmationNotifier(
             JdbcTemplate jdbcTemplate,
             JsonMapper jsonMapper,
+            ObjectProvider<StringRedisTemplate> redisProvider,
             @Value("${cinepulse.telegram.enabled:false}") boolean telegramEnabled,
             @Value("${cinepulse.telegram.bot-token:}") String telegramBotToken,
             @Value("${cinepulse.telegram.chat-id:}") String telegramChatId,
@@ -135,7 +139,8 @@ public class BookingConfirmationNotifier implements PasswordResetEmailPort {
                 telegramEnabled, telegramBotToken, telegramChatId, telegramBaseUrl,
                 emailEnabled, resendApiKey, emailFrom, emailOverrideTo, resendBaseUrl,
                 resolvePublicBaseUrl(corsAllowedOrigins),
-                smtpEnabled, smtpHost, smtpPort, smtpUsername, smtpPassword, smtpFromName, null
+                smtpEnabled, smtpHost, smtpPort, smtpUsername, smtpPassword, smtpFromName, null,
+                redisProvider
         );
     }
 
@@ -208,6 +213,39 @@ public class BookingConfirmationNotifier implements PasswordResetEmailPort {
             String smtpFromName,
             SmtpHtmlSender smtpSender
     ) {
+        this(
+                jdbcTemplate, jsonMapper, restClient,
+                telegramEnabled, telegramBotToken, telegramChatId, telegramBaseUrl,
+                emailEnabled, resendApiKey, emailFrom, emailOverrideTo, resendBaseUrl,
+                publicBaseUrl,
+                smtpEnabled, smtpHost, smtpPort, smtpUsername, smtpPassword, smtpFromName, smtpSender,
+                null
+        );
+    }
+
+    BookingConfirmationNotifier(
+            JdbcTemplate jdbcTemplate,
+            JsonMapper jsonMapper,
+            RestClient restClient,
+            boolean telegramEnabled,
+            String telegramBotToken,
+            String telegramChatId,
+            String telegramBaseUrl,
+            boolean emailEnabled,
+            String resendApiKey,
+            String emailFrom,
+            String emailOverrideTo,
+            String resendBaseUrl,
+            String publicBaseUrl,
+            boolean smtpEnabled,
+            String smtpHost,
+            int smtpPort,
+            String smtpUsername,
+            String smtpPassword,
+            String smtpFromName,
+            SmtpHtmlSender smtpSender,
+            ObjectProvider<StringRedisTemplate> redisProvider
+    ) {
         this.jdbcTemplate = jdbcTemplate;
         this.jsonMapper = jsonMapper;
         this.restClient = restClient;
@@ -233,6 +271,29 @@ public class BookingConfirmationNotifier implements PasswordResetEmailPort {
         this.smtpPassword = smtpPassword == null ? "" : smtpPassword.replace(" ", "").trim();
         this.smtpFromName = smtpFromName == null || smtpFromName.isBlank() ? "CinePulse" : smtpFromName.trim();
         this.smtpSender = smtpSender != null ? smtpSender : this::defaultSmtpSend;
+        this.redisProvider = redisProvider;
+    }
+
+    public static String telegramUserKey(long userId) {
+        return "cinepulse:telegram:user:" + userId;
+    }
+
+    public static String telegramLinkKey(String token) {
+        return "cinepulse:telegram:link:" + token;
+    }
+
+    String lookupUserTelegramChatId(long userId) {
+        StringRedisTemplate redis = redisProvider != null ? redisProvider.getIfAvailable() : null;
+        if (redis == null) {
+            return null;
+        }
+        try {
+            String val = redis.opsForValue().get(telegramUserKey(userId));
+            return StringUtils.hasText(val) ? val.trim() : null;
+        } catch (RuntimeException ex) {
+            log.debug("Telegram user chat lookup skipped for userId={}: {}", userId, ex.getClass().getSimpleName());
+            return null;
+        }
     }
 
     private boolean isSmtpActive() {
@@ -282,7 +343,10 @@ public class BookingConfirmationNotifier implements PasswordResetEmailPort {
         if (event == null || !"BOOKING_CONFIRMED".equals(event.eventType())) {
             return;
         }
-        boolean doTelegram = telegramEnabled && StringUtils.hasText(telegramBotToken) && StringUtils.hasText(telegramChatId);
+        String userTelegramChatId = (telegramEnabled && StringUtils.hasText(telegramBotToken))
+                ? lookupUserTelegramChatId(event.userId())
+                : null;
+        boolean doTelegram = StringUtils.hasText(userTelegramChatId);
         boolean doEmail = isSmtpActive() || isResendActive();
         if (!doTelegram && !doEmail) {
             return;
@@ -299,8 +363,9 @@ public class BookingConfirmationNotifier implements PasswordResetEmailPort {
             return;
         }
 
+        // Send strictly to THIS user's linked Telegram chat (never to a global/owner chat).
         if (doTelegram) {
-            sendTelegramQuietly(summary);
+            sendTelegramToChat(summary, userTelegramChatId);
         }
         if (doEmail) {
             sendEmailQuietly(summary);
@@ -348,6 +413,46 @@ public class BookingConfirmationNotifier implements PasswordResetEmailPort {
     }
 
     void sendTelegramQuietly(BookingSummary s) {
+        sendTelegramToChat(s, telegramChatId);
+    }
+
+    public void sendBookingConfirmationToTelegramChat(long bookingId, String chatId) {
+        if (!telegramEnabled || !StringUtils.hasText(telegramBotToken) || !StringUtils.hasText(chatId)) {
+            return;
+        }
+        try {
+            BookingSummary summary = loadBookingSummary(bookingId);
+            if (summary != null) {
+                sendTelegramToChat(summary, chatId);
+            }
+        } catch (RuntimeException ex) {
+            log.warn("Telegram replay send failed bookingId={}: {}", bookingId, ex.getClass().getSimpleName());
+        }
+    }
+
+    public void sendTelegramTextMessage(String chatId, String text) {
+        if (!telegramEnabled || !StringUtils.hasText(telegramBotToken) || !StringUtils.hasText(chatId)) {
+            return;
+        }
+        try {
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("chat_id", chatId);
+            body.put("text", text);
+            String url = telegramBaseUrl + "/bot" + telegramBotToken + "/sendMessage";
+            restClient.post()
+                    .uri(url)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(jsonMapper.writeValueAsString(body))
+                    .exchange((req, res) -> res.getStatusCode().value());
+        } catch (RuntimeException ex) {
+            log.warn("Telegram text message failed: {}", ex.getClass().getSimpleName());
+        }
+    }
+
+    void sendTelegramToChat(BookingSummary s, String targetChatId) {
+        if (!StringUtils.hasText(targetChatId)) {
+            return;
+        }
         try {
             String text = "\uD83C\uDFAC *CinePulse Booking Confirmed!*\n\n"
                     + "*Name:* " + escapeMd(s.customerName()) + "\n"
@@ -361,7 +466,7 @@ public class BookingConfirmationNotifier implements PasswordResetEmailPort {
                     + "\n\nEnjoy your movie! \uD83C\uDF7F";
 
             Map<String, Object> body = new LinkedHashMap<>();
-            body.put("chat_id", telegramChatId);
+            body.put("chat_id", targetChatId);
             body.put("text", text);
             body.put("parse_mode", "Markdown");
 

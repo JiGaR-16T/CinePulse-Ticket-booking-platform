@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { getBookingDetail, getBookingTicket, getMyNotifications } from '../../api'
+import { getBookingDetail, getBookingTicket, getMyNotifications, getTelegramLink } from '../../api'
 import { useToast } from '../../app/toast-context'
 import { ErrorState } from '../../components/common/ErrorState'
 import { Badge } from '../../components/ui/Badge'
@@ -35,6 +35,39 @@ export function BookingConfirmationPage() {
 
   const [notifications, setNotifications] = useState<NotificationDto[]>([])
   const [waPollCount, setWaPollCount] = useState(0)
+  const [tgLoading, setTgLoading] = useState(false)
+
+  const handleSendToTelegram = async () => {
+    if (!validBookingId) return
+    setTgLoading(true)
+    try {
+      const res = await getTelegramLink(parsedBookingId)
+      if (!res.enabled || !res.deepLink) {
+        showToast({
+          title: 'Telegram unavailable',
+          description: 'Telegram bot notifications are not enabled right now.',
+          variant: 'danger',
+        })
+        return
+      }
+      window.open(res.deepLink, '_blank', 'noopener,noreferrer')
+      showToast({
+        title: res.linked ? 'Sent to your Telegram' : 'Tap Start in Telegram',
+        description: res.linked
+          ? 'Open Telegram to view your ticket (tap Start to refresh the link).'
+          : 'Tap Start in @' + res.botUsername + ' to receive this ticket and all future ones.',
+        variant: 'success',
+      })
+    } catch {
+      showToast({
+        title: 'Unable to open Telegram link',
+        description: 'Please try again in a moment.',
+        variant: 'danger',
+      })
+    } finally {
+      setTgLoading(false)
+    }
+  }
 
   useEffect(() => {
     clearGuestSeatSelection()
@@ -189,6 +222,9 @@ export function BookingConfirmationPage() {
         >
           Open Fullscreen QR Ticket
         </Link>
+        <Button variant="secondary" onClick={() => void handleSendToTelegram()} loading={tgLoading}>
+          Get Ticket on Telegram
+        </Button>
         <Button variant="secondary" onClick={() => window.print()}>
           Print Receipt
         </Button>

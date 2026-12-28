@@ -51,6 +51,23 @@ export async function getMyNotifications(
   return data
 }
 
+export interface TelegramLinkResponseDto {
+  enabled: boolean
+  linked: boolean
+  botUsername: string
+  deepLink: string | null
+}
+
+export async function getTelegramLink(
+  bookingId?: number,
+): Promise<TelegramLinkResponseDto> {
+  const { data } = await apiClient.get<TelegramLinkResponseDto>(
+    '/notifications/telegram/link',
+    { params: compactParams({ bookingId }) },
+  )
+  return data
+}
+
 export async function markNotificationRead(
   notificationId: number,
 ): Promise<MarkReadResponse> {
