@@ -2,51 +2,55 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LaunchSplash } from '../components/common/LaunchSplash'
 
-describe('LaunchSplash native SVG animation', () => {
+describe('LaunchSplash video splash', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     window.sessionStorage.clear()
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
   })
 
   afterEach(() => {
     vi.useRealTimers()
+    vi.restoreAllMocks()
   })
 
-  it('renders native responsive SVG ticket + ring + heartbeat pulse without any video element and transitions smoothly', () => {
+  it('renders muted autoplay playsInline video with responsive aspect-ratio classes and transitions smoothly on end', () => {
     const { container } = render(<LaunchSplash forcePlay />)
 
     const overlay = screen.getByTestId('launch-splash')
     expect(overlay.className).toContain('fixed inset-0')
-    expect(overlay.className).not.toContain('cp-exiting')
-    expect(container.querySelector('video')).toBeNull()
+    expect(overlay.className).toContain('opacity-100')
 
-    const svg = container.querySelector('svg')
-    expect(svg).not.toBeNull()
-    expect(svg?.getAttribute('viewBox')).toBe('0 0 360 360')
-    expect(svg?.querySelector('circle.cp-ring-stroke')).not.toBeNull()
-    expect(svg?.querySelector('path.cp-ticket-outline')).not.toBeNull()
-    expect(svg?.querySelector('path.cp-pulse-path')).not.toBeNull()
+    const video = container.querySelector('video')
+    expect(video).not.toBeNull()
+    expect(video?.getAttribute('src')).toBe('/cinepulse-splash.mp4')
+    expect(video?.muted).toBe(true)
+    expect(video?.autoplay).toBe(true)
+    expect(video?.playsInline).toBe(true)
+    expect(video?.className).toContain('object-contain')
+    expect(video?.className).toContain('max-h-[70dvh]')
+    expect(video?.className).toContain('max-w-[420px]')
+    expect(video?.className).toContain('lg:max-w-[840px]')
+
+    fireEvent.ended(video!)
+    expect(overlay.className).toContain('opacity-0')
 
     act(() => {
-      vi.advanceTimersByTime(3250)
-    })
-    expect(screen.getByTestId('launch-splash').className).toContain('cp-exiting')
-
-    act(() => {
-      vi.advanceTimersByTime(450)
+      vi.advanceTimersByTime(400)
     })
     expect(screen.queryByTestId('launch-splash')).toBeNull()
-    expect(window.sessionStorage.getItem('cinepulse.splash.seen.v5')).toBe('1')
+    expect(window.sessionStorage.getItem('cinepulse.splash.seen.v3')).toBe('1')
   })
 
   it('allows skipping immediately with SKIP INTRO', () => {
     render(<LaunchSplash forcePlay />)
 
-    fireEvent.click(screen.getByRole('button', { name: 'SKIP INTRO' }))
-    expect(screen.getByTestId('launch-splash').className).toContain('cp-exiting')
+    const skipBtn = screen.getByRole('button', { name: 'SKIP INTRO' })
+    fireEvent.click(skipBtn)
+    expect(screen.getByTestId('launch-splash').className).toContain('opacity-0')
 
     act(() => {
-      vi.advanceTimersByTime(450)
+      vi.advanceTimersByTime(400)
     })
     expect(screen.queryByTestId('launch-splash')).toBeNull()
   })
