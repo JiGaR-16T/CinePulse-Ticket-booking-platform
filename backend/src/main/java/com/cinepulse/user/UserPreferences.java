@@ -16,7 +16,7 @@ public class UserPreferences {
     private Long userId;
 
     @Column(name = "theme_id", nullable = false, length = 40)
-    private String themeId = "midnight-cinema";
+    private String themeId = "cinematic-dark";
 
     @Column(name = "preferred_genres", columnDefinition = "text")
     private String preferredGenres;

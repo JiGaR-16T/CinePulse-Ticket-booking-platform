@@ -22,16 +22,10 @@ import java.util.Set;
 @Profile("!foundation-smoke")
 public class UserPreferenceService {
 
-    private static final String DEFAULT_THEME_ID = "midnight-cinema";
+    private static final String DEFAULT_THEME_ID = "cinematic-dark";
     private static final Set<String> VALID_THEME_IDS = Set.of(
-            "midnight-cinema",
-            "cinema-red",
-            "electric-purple",
-            "ocean-blue",
-            "emerald-night",
-            "sunset-glow",
-            "pure-light",
-            "royal-gold"
+            "cinematic-dark",
+            "pure-light"
     );
 
     private final JdbcTemplate jdbcTemplate;
