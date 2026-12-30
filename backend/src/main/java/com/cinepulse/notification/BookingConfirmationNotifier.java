@@ -36,6 +36,7 @@ import java.time.Duration;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -127,6 +128,10 @@ public class BookingConfirmationNotifier implements PasswordResetEmailPort {
     private final SmtpHtmlSender smtpSender;
     private final ObjectProvider<StringRedisTemplate> redisProvider;
     private ObjectProvider<QrTokenService> qrTokenServiceProvider;
+    private boolean gmailScriptEnabled;
+    private String gmailScriptUrl = "";
+    private String gmailScriptSecret = "";
+    private RestClient gmailScriptRestClient;
 
     @FunctionalInterface
     interface SmtpHtmlSender {
@@ -158,7 +163,10 @@ public class BookingConfirmationNotifier implements PasswordResetEmailPort {
             @Value("${cinepulse.email.smtp-port:587}") int smtpPort,
             @Value("${cinepulse.email.smtp-username:}") String smtpUsername,
             @Value("${cinepulse.email.smtp-password:}") String smtpPassword,
-            @Value("${cinepulse.email.smtp-from-name:CinePulse}") String smtpFromName
+            @Value("${cinepulse.email.smtp-from-name:CinePulse}") String smtpFromName,
+            @Value("${cinepulse.email.gmail-script-enabled:false}") boolean gmailScriptEnabled,
+            @Value("${cinepulse.email.gmail-script-url:}") String gmailScriptUrl,
+            @Value("${cinepulse.email.gmail-script-secret:}") String gmailScriptSecret
     ) {
         this(
                 jdbcTemplate, jsonMapper, buildRestClient(),
@@ -169,6 +177,14 @@ public class BookingConfirmationNotifier implements PasswordResetEmailPort {
                 redisProvider
         );
         this.qrTokenServiceProvider = qrTokenServiceProvider;
+        configureGmailScript(gmailScriptEnabled, gmailScriptUrl, gmailScriptSecret, buildRedirectRestClient());
+    }
+
+    void configureGmailScript(boolean enabled, String url, String secret, RestClient client) {
+        this.gmailScriptEnabled = enabled;
+        this.gmailScriptUrl = url == null ? "" : url.trim();
+        this.gmailScriptSecret = secret == null ? "" : secret.trim();
+        this.gmailScriptRestClient = client != null ? client : buildRedirectRestClient();
     }
 
     BookingConfirmationNotifier(
@@ -323,12 +339,52 @@ public class BookingConfirmationNotifier implements PasswordResetEmailPort {
         }
     }
 
+    private boolean isGmailScriptActive() {
+        return gmailScriptEnabled && StringUtils.hasText(gmailScriptUrl) && StringUtils.hasText(gmailScriptSecret);
+    }
+
     private boolean isSmtpActive() {
         return smtpEnabled && StringUtils.hasText(smtpUsername) && StringUtils.hasText(smtpPassword);
     }
 
     private boolean isResendActive() {
         return emailEnabled && StringUtils.hasText(resendApiKey);
+    }
+
+    private boolean isAnyEmailChannelActive() {
+        return isGmailScriptActive() || isSmtpActive() || isResendActive();
+    }
+
+    private void sendViaGmailScript(String to, String subject, String html, byte[] inlineQrPng, String logLabel) {
+        try {
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("secret", gmailScriptSecret);
+            payload.put("to", to);
+            payload.put("subject", subject);
+            payload.put("html", html);
+            payload.put("name", smtpFromName);
+            if (inlineQrPng != null && inlineQrPng.length > 0) {
+                payload.put("qrBase64", Base64.getEncoder().encodeToString(inlineQrPng));
+            }
+            RestClient client = gmailScriptRestClient != null ? gmailScriptRestClient : restClient;
+            String[] responseHolder = new String[1];
+            Integer status = client.post()
+                    .uri(gmailScriptUrl)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(jsonMapper.writeValueAsString(payload))
+                    .exchange((req, res) -> {
+                        responseHolder[0] = res.bodyTo(String.class);
+                        return res.getStatusCode().value();
+                    });
+            String body = responseHolder[0] == null ? "" : responseHolder[0];
+            if (status != null && status >= 200 && status < 300 && body.contains("\"ok\":true")) {
+                log.info("{} sent via Gmail Script httpStatus={}", logLabel, status);
+            } else {
+                log.warn("{} Gmail Script rejected httpStatus={}", logLabel, status);
+            }
+        } catch (Exception ex) {
+            log.warn("{} Gmail Script failed: {}", logLabel, ex.getClass().getSimpleName());
+        }
     }
 
     private void defaultSmtpSend(String to, String subject, String html, byte[] inlineQrPng) throws Exception {
@@ -369,6 +425,17 @@ public class BookingConfirmationNotifier implements PasswordResetEmailPort {
         return RestClient.builder().requestFactory(factory).build();
     }
 
+    private static RestClient buildRedirectRestClient() {
+        HttpClient client = HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1)
+                .followRedirects(HttpClient.Redirect.NORMAL)
+                .connectTimeout(Duration.ofSeconds(5))
+                .build();
+        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(client);
+        factory.setReadTimeout(Duration.ofSeconds(15));
+        return RestClient.builder().requestFactory(factory).build();
+    }
+
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onBookingConfirmed(FirebasePushDispatcher.PushNotificationEvent event) {
         if (event == null || !"BOOKING_CONFIRMED".equals(event.eventType())) {
@@ -378,7 +445,7 @@ public class BookingConfirmationNotifier implements PasswordResetEmailPort {
                 ? lookupUserTelegramChatId(event.userId())
                 : null;
         boolean doTelegram = StringUtils.hasText(userTelegramChatId);
-        boolean doEmail = isSmtpActive() || isResendActive();
+        boolean doEmail = isAnyEmailChannelActive();
         if (!doTelegram && !doEmail) {
             return;
         }
@@ -678,7 +745,7 @@ public class BookingConfirmationNotifier implements PasswordResetEmailPort {
             String rawResetToken,
             long ttlMinutes
     ) {
-        if ((!isSmtpActive() && !isResendActive()) || !StringUtils.hasText(rawResetToken)) {
+        if (!isAnyEmailChannelActive() || !StringUtils.hasText(rawResetToken)) {
             return;
         }
         String encodedToken = URLEncoder.encode(rawResetToken.trim(), StandardCharsets.UTF_8);
@@ -703,6 +770,13 @@ public class BookingConfirmationNotifier implements PasswordResetEmailPort {
     }
 
     private void sendHtmlEmail(String userEmail, String subject, String html, byte[] inlineQrPng, String logLabel) {
+        if (isGmailScriptActive()) {
+            if (!StringUtils.hasText(userEmail)) {
+                return;
+            }
+            sendViaGmailScript(userEmail.trim(), subject, html, inlineQrPng, logLabel);
+            return;
+        }
         if (isSmtpActive()) {
             if (!StringUtils.hasText(userEmail)) {
                 return;

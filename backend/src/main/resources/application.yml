@@ -89,6 +89,9 @@ cinepulse:
     smtp-username: ${SMTP_USERNAME:}
     smtp-password: ${SMTP_PASSWORD:}
     smtp-from-name: ${SMTP_FROM_NAME:CinePulse}
+    gmail-script-enabled: ${GMAIL_SCRIPT_ENABLED:false}
+    gmail-script-url: ${GMAIL_SCRIPT_URL:}
+    gmail-script-secret: ${GMAIL_SCRIPT_SECRET:}
   payment:
     mode: ${PAYMENT_MODE:MOCK}
     stripe:

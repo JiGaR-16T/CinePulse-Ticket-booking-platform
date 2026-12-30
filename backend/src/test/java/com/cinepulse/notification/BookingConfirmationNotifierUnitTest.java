@@ -164,4 +164,41 @@ class BookingConfirmationNotifierUnitTest {
         org.assertj.core.api.Assertions.assertThat(stub[0]).isEqualTo((byte) 0x89);
         org.assertj.core.api.Assertions.assertThat(stub[1]).isEqualTo((byte) 0x50);
     }
+
+    @Test
+    void prefersGmailScriptRelayOverHttpsWithInlineQrAndSwallowsErrors() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        String url = "https://script.google.com/macros/s/TEST_DEPLOY/exec";
+
+        server.expect(requestTo(url))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(content().string(containsString("\"secret\":\"s3cr3t\"")))
+                .andExpect(content().string(containsString("\"to\":\"user@example.com\"")))
+                .andExpect(content().string(containsString("\"qrBase64\":\"")))
+                .andRespond(withSuccess("{\"ok\":true}", MediaType.APPLICATION_JSON));
+
+        server.expect(requestTo(url))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(content().string(containsString("\"to\":\"student@example.com\"")))
+                .andExpect(content().string(containsString("https://cinepulse-frontend.adityapandya4729.workers.dev/reset-password?token=tok_abc%2B123")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("\"qrBase64\""))))
+                .andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR));
+
+        BookingConfirmationNotifier notifier = new BookingConfirmationNotifier(
+                mock(JdbcTemplate.class), jsonMapper, RestClient.builder().build(),
+                false, "", "", "https://api.telegram.org",
+                true, "re_unused", "CinePulse <onboarding@resend.dev>", "override@example.com", "https://api.resend.com",
+                "https://cinepulse-frontend.adityapandya4729.workers.dev",
+                true, "smtp.gmail.com", 587, "unused@gmail.com", "abcd", "CinePulse",
+                (to, subject, html, qrPng) -> {
+                    throw new AssertionError("SMTP must not be called when Gmail Script relay is active");
+                }
+        );
+        notifier.configureGmailScript(true, url, "s3cr3t", builder.build());
+
+        notifier.sendEmailQuietly(sample);
+        notifier.sendPasswordResetEmail("student@example.com", "Aditya", "tok_abc+123", 15L);
+        server.verify();
+    }
 }
