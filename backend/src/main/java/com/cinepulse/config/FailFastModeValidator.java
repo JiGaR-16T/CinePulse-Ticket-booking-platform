@@ -44,7 +44,35 @@ public class FailFastModeValidator {
         validatePaymentMode();
         validateWhatsappMode();
         validateSecuritySecrets();
+        validateOptionalNotificationChannels();
         validateProdFlywayIsolation();
+    }
+
+    private void validateOptionalNotificationChannels() {
+        if (environment.getProperty("cinepulse.telegram.enabled", Boolean.class, false)) {
+            if (!StringUtils.hasText(environment.getProperty("cinepulse.telegram.bot-token"))) {
+                throw new IllegalStateException("TELEGRAM_ENABLED=true requires non-blank TELEGRAM_BOT_TOKEN");
+            }
+            if (!StringUtils.hasText(environment.getProperty("cinepulse.telegram.webhook-secret"))) {
+                throw new IllegalStateException("TELEGRAM_ENABLED=true requires non-blank TELEGRAM_WEBHOOK_SECRET");
+            }
+        }
+        if (environment.getProperty("cinepulse.email.gmail-script-enabled", Boolean.class, false)) {
+            String url = environment.getProperty("cinepulse.email.gmail-script-url", "");
+            String secret = environment.getProperty("cinepulse.email.gmail-script-secret", "");
+            if (!StringUtils.hasText(url) || !url.trim().startsWith("https://")) {
+                throw new IllegalStateException("GMAIL_SCRIPT_ENABLED=true requires an https:// GMAIL_SCRIPT_URL");
+            }
+            if (!StringUtils.hasText(secret) || secret.trim().length() < 16) {
+                throw new IllegalStateException("GMAIL_SCRIPT_ENABLED=true requires GMAIL_SCRIPT_SECRET (min 16 chars)");
+            }
+        }
+        if (environment.getProperty("cinepulse.email.smtp-enabled", Boolean.class, false)) {
+            if (!StringUtils.hasText(environment.getProperty("cinepulse.email.smtp-username"))
+                    || !StringUtils.hasText(environment.getProperty("cinepulse.email.smtp-password"))) {
+                throw new IllegalStateException("SMTP_ENABLED=true requires non-blank SMTP_USERNAME and SMTP_PASSWORD");
+            }
+        }
     }
 
     private void validatePaymentMode() {

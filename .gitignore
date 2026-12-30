@@ -18,6 +18,7 @@ frontend/test-results/
 .env
 .env.*
 !.env.example
+!**/.env.example
 infra/.env
 !infra/.env.example
 infra/secrets/*
@@ -54,4 +55,3 @@ frontend/android/app/google-services.json
 Thumbs.db
 
 .vercel
-.env*

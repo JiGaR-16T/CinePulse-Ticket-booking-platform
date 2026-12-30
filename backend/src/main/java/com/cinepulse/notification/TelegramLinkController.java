@@ -104,12 +104,14 @@ public class TelegramLinkController {
             @RequestHeader(name = "X-Telegram-Bot-Api-Secret-Token", required = false) String secretHeader,
             HttpServletRequest request
     ) {
-        if (StringUtils.hasText(webhookSecret)) {
-            byte[] expected = webhookSecret.getBytes(StandardCharsets.UTF_8);
-            byte[] actual = (secretHeader == null ? "" : secretHeader.trim()).getBytes(StandardCharsets.UTF_8);
-            if (!MessageDigest.isEqual(expected, actual)) {
-                throw new ForbiddenException("INVALID_TELEGRAM_SECRET", "Invalid Telegram webhook secret token");
-            }
+        if (!StringUtils.hasText(webhookSecret)) {
+            log.warn("Rejected Telegram webhook: TELEGRAM_WEBHOOK_SECRET is not configured");
+            throw new ForbiddenException("INVALID_TELEGRAM_SECRET", "Telegram webhook secret token is not configured");
+        }
+        byte[] expected = webhookSecret.getBytes(StandardCharsets.UTF_8);
+        byte[] actual = (secretHeader == null ? "" : secretHeader.trim()).getBytes(StandardCharsets.UTF_8);
+        if (!MessageDigest.isEqual(expected, actual)) {
+            throw new ForbiddenException("INVALID_TELEGRAM_SECRET", "Invalid Telegram webhook secret token");
         }
         byte[] raw = WebhookRawBodyFilter.getRawBody(request);
         if (raw == null || raw.length == 0) {

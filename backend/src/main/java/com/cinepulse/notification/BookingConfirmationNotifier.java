@@ -454,7 +454,7 @@ public class BookingConfirmationNotifier implements PasswordResetEmailPort {
         try {
             summary = loadBookingSummary(event.bookingId());
         } catch (RuntimeException ex) {
-            log.warn("Booking confirmation notifier failed to load bookingId={}: {}", event.bookingId(), ex.getMessage());
+            log.warn("Booking confirmation notifier failed to load bookingId={}: {}", event.bookingId(), ex.getClass().getSimpleName());
             return;
         }
         if (summary == null) {
