@@ -87,7 +87,7 @@ public class ShowCancellationService implements ShowCancellationPort {
                     }
                 }
             } catch (RuntimeException ex) {
-                log.warn("Show cancellation failed for show {} booking {}: {}", showId, bookingId, ex.getMessage());
+                log.warn("Show cancellation failed for show {} booking {}: {}", showId, bookingId, ex.getClass().getSimpleName());
                 String code = ex instanceof ApiException apiEx ? apiEx.getCode() : "BOOKING_CANCEL_FAILED";
                 String message = ex instanceof ApiException
                         ? ex.getMessage()

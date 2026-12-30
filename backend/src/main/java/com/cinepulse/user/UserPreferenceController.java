@@ -3,6 +3,7 @@ package com.cinepulse.user;
 import com.cinepulse.common.AuthenticatedUser;
 import com.cinepulse.user.UserPreferenceDtos.UpdatePreferencesRequest;
 import com.cinepulse.user.UserPreferenceDtos.UserPreferencesDto;
+import jakarta.validation.Valid;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -36,7 +37,7 @@ public class UserPreferenceController {
     @PutMapping
     public ResponseEntity<UserPreferencesDto> updateMyPreferences(
             @AuthenticationPrincipal AuthenticatedUser principal,
-            @RequestBody(required = false) UpdatePreferencesRequest request
+            @Valid @RequestBody(required = false) UpdatePreferencesRequest request
     ) {
         return ResponseEntity.ok(preferenceService.upsertPreferences(principal.uid(), request));
     }

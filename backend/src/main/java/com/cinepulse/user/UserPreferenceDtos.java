@@ -1,5 +1,6 @@
 package com.cinepulse.user;
 
+import jakarta.validation.constraints.Size;
 import java.util.List;
 
 /**
@@ -18,9 +19,12 @@ public final class UserPreferenceDtos {
     }
 
     public record UpdatePreferencesRequest(
+            @Size(max = 40, message = "themeId must not exceed 40 characters")
             String themeId,
-            List<String> preferredGenres,
-            List<String> preferredLanguages
+            @Size(max = 25, message = "preferredGenres must not exceed 25 items")
+            List<@Size(max = 60, message = "Each genre must not exceed 60 characters") String> preferredGenres,
+            @Size(max = 25, message = "preferredLanguages must not exceed 25 items")
+            List<@Size(max = 60, message = "Each language must not exceed 60 characters") String> preferredLanguages
     ) {
     }
 
