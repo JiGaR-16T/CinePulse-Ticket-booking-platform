@@ -13,6 +13,7 @@ import { formatUtcInstant } from '../../lib/date'
 import {
   disableThisDevicePush,
   getOrCreateDeviceIdentifier,
+  isNativePushConfigured,
   isPushOptedOut,
   isWebPushConfigured,
   isWebPushSupported,
@@ -85,13 +86,21 @@ export function PushNotificationSettingsCard() {
 
   const currentDeviceId = getOrCreateDeviceIdentifier()
   const thisDeviceRegistered = devices.some((d) => d.deviceIdentifier === currentDeviceId && d.active)
-  const webConfigured = isNative || isWebPushConfigured()
+  const webConfigured = isNative ? isNativePushConfigured() : isWebPushConfigured()
 
   const handleEnableThisDevice = async () => {
     setBusy(true)
     setPushOptedOut(false)
     try {
       if (isNative) {
+        if (!isNativePushConfigured()) {
+          showToast({
+            title: 'Android push not configured',
+            description: 'Add google-services.json and rebuild to enable native push alerts.',
+            variant: 'info',
+          })
+          return
+        }
         let perm = await PushNotifications.checkPermissions()
         if (perm.receive !== 'granted') {
           perm = await PushNotifications.requestPermissions()
@@ -216,7 +225,9 @@ export function PushNotificationSettingsCard() {
 
       {!webConfigured && (
         <p className="mt-3 rounded-lg border border-border-default bg-bg-subtle px-3 py-2 text-xs text-text-secondary">
-          Web push configuration (VITE_FIREBASE_* and VAPID key) is not set in this environment.
+          {isNative
+            ? 'Android push notifications are disabled in this demo build (no Firebase google-services.json bundled).'
+            : 'Web push configuration (VITE_FIREBASE_* and VAPID key) is not set in this environment.'}
         </p>
       )}
 

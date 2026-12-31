@@ -30,6 +30,7 @@ import {
   getCheckoutDraft,
 } from '../../lib/checkoutDraftStore'
 import { isApiError, normalizeApiError } from '../../lib/errors'
+import { isNative } from '../../platform'
 import { clearGuestSeatSelection } from '../../lib/guestSeatSelection'
 import {
   clearActionIdempotencyKey,
@@ -246,7 +247,7 @@ export function PaymentPage() {
           bookingId: booking.bookingId,
           couponCode: activeCoupon,
           deliveryMode,
-          returnBaseUrl: window.location.origin,
+          returnBaseUrl: isNative() ? undefined : window.location.origin,
         },
         idempotencyKey,
       )

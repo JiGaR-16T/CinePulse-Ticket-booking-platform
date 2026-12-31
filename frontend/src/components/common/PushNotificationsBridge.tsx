@@ -9,6 +9,7 @@ import {
   getOrCreateDeviceIdentifier,
   isPushOptedOut,
   isPushPromptDismissed,
+  isNativePushConfigured,
   isWebPushConfigured,
   isWebPushSupported,
   registerWebPushDevice,
@@ -126,7 +127,7 @@ export function PushNotificationsBridge() {
         )
         handles.push(fgHandle)
 
-        if (!isAuthenticated || isPushOptedOut()) {
+        if (!isAuthenticated || isPushOptedOut() || !isNativePushConfigured()) {
           return
         }
 
@@ -203,6 +204,9 @@ export function PushNotificationsBridge() {
     setShowPrePrompt(false)
     setPushPromptDismissed(true)
     if (Capacitor.isNativePlatform()) {
+      if (!isNativePushConfigured()) {
+        return
+      }
       try {
         const perm = await PushNotifications.requestPermissions()
         if (perm.receive === 'granted') {

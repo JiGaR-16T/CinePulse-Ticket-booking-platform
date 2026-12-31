@@ -40,6 +40,10 @@ export function getFirebaseWebConfig(): FirebaseWebConfig {
   }
 }
 
+export function isNativePushConfigured(): boolean {
+  return String(import.meta.env.VITE_ANDROID_PUSH_ENABLED ?? '').toLowerCase() === 'true'
+}
+
 export function isWebPushConfigured(): boolean {
   const cfg = getFirebaseWebConfig()
   return Boolean(

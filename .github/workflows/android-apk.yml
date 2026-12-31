@@ -6,7 +6,7 @@ on:
       api_base_url:
         description: "Backend API base URL (HTTPS)"
         required: true
-        default: "https://cinepulse-ticket-booking-platform.vercel.app/api/v1"
+        default: "https://cinepulse-backend-awba.onrender.com/api/v1"
 
 jobs:
   build-apk:
@@ -43,7 +43,13 @@ jobs:
         env:
           CAP_ENV: debug
           VITE_API_BASE_URL: ${{ inputs.api_base_url }}
-        run: npm run build
+        run: |
+          if [ -f "android/app/google-services.json" ]; then
+            export VITE_ANDROID_PUSH_ENABLED=true
+          else
+            export VITE_ANDROID_PUSH_ENABLED=false
+          fi
+          npm run build
 
       - name: Sync Capacitor Android project
         working-directory: frontend
