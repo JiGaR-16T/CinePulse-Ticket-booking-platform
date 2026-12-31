@@ -6,6 +6,7 @@ const config: CapacitorConfig = {
   appId: 'com.cinepulse.app',
   appName: 'CinePulse',
   webDir: 'dist',
+  backgroundColor: '#0A0F1E',
   server: {
     androidScheme: 'https',
     cleartext: isDebugBuild,

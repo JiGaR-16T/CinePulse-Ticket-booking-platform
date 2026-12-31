@@ -2,7 +2,26 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 const SPLASH_SEEN_KEY = 'cinepulse.splash.seen.v3'
 const FADE_DURATION_MS = 350
+const READY_TIMEOUT_MS = 3000
 const MAX_SPLASH_MS = 8000
+const TRANSPARENT_POSTER_DATA_URI =
+  'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
+
+declare global {
+  interface Window {
+    AndroidSplash?: {
+      markReady?: () => void
+    }
+  }
+}
+
+function markNativeSplashReady(): void {
+  try {
+    window.AndroidSplash?.markReady?.()
+  } catch {
+    // Native bridge unavailable (web browser / tests)
+  }
+}
 
 function shouldPlaySplash(): boolean {
   if (typeof window === 'undefined') return false
@@ -27,10 +46,18 @@ export interface LaunchSplashProps {
 export function LaunchSplash({ forcePlay }: LaunchSplashProps = {}) {
   const [visible, setVisible] = useState<boolean>(() => forcePlay ?? shouldPlaySplash())
   const [exiting, setExiting] = useState(false)
+  const [videoPlaying, setVideoPlaying] = useState(false)
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const exitTimerRef = useRef<number | null>(null)
+  const readyTimerRef = useRef<number | null>(null)
+  const hasPlayedRef = useRef(false)
 
   const finishSplash = useCallback(() => {
+    markNativeSplashReady()
+    if (readyTimerRef.current !== null) {
+      window.clearTimeout(readyTimerRef.current)
+      readyTimerRef.current = null
+    }
     setExiting((alreadyExiting) => {
       if (alreadyExiting) return true
       exitTimerRef.current = window.setTimeout(() => {
@@ -40,8 +67,21 @@ export function LaunchSplash({ forcePlay }: LaunchSplashProps = {}) {
     })
   }, [])
 
+  const handleVideoPlaying = useCallback(() => {
+    hasPlayedRef.current = true
+    if (readyTimerRef.current !== null) {
+      window.clearTimeout(readyTimerRef.current)
+      readyTimerRef.current = null
+    }
+    setVideoPlaying(true)
+    markNativeSplashReady()
+  }, [])
+
   useEffect(() => {
-    if (!visible) return
+    if (!visible) {
+      markNativeSplashReady()
+      return
+    }
     const prevHtmlOverflow = document.documentElement.style.overflow
     const prevBodyOverflow = document.body.style.overflow
     document.documentElement.style.overflow = 'hidden'
@@ -58,11 +98,18 @@ export function LaunchSplash({ forcePlay }: LaunchSplashProps = {}) {
       const playPromise = videoEl.play()
       if (playPromise && typeof playPromise.catch === 'function') {
         playPromise.catch(() => {
-          // If autoplay is blocked by the browser/WebView, don't trap the user
+          // If autoplay is blocked by the browser/WebView, skip directly to Home
           finishSplash()
         })
       }
     }
+
+    // If the video has not started playing within 3s, drop the splash and show Home
+    readyTimerRef.current = window.setTimeout(() => {
+      if (!hasPlayedRef.current) {
+        finishSplash()
+      }
+    }, READY_TIMEOUT_MS)
 
     const fallbackTimer = window.setTimeout(finishSplash, MAX_SPLASH_MS)
 
@@ -70,6 +117,10 @@ export function LaunchSplash({ forcePlay }: LaunchSplashProps = {}) {
       document.documentElement.style.overflow = prevHtmlOverflow
       document.body.style.overflow = prevBodyOverflow
       window.clearTimeout(fallbackTimer)
+      if (readyTimerRef.current !== null) {
+        window.clearTimeout(readyTimerRef.current)
+        readyTimerRef.current = null
+      }
       if (exitTimerRef.current !== null) {
         window.clearTimeout(exitTimerRef.current)
         exitTimerRef.current = null
@@ -97,12 +148,14 @@ export function LaunchSplash({ forcePlay }: LaunchSplashProps = {}) {
       <video
         ref={videoRef}
         src="/cinepulse-splash.mp4"
+        poster={TRANSPARENT_POSTER_DATA_URI}
         autoPlay
         muted
         playsInline
         preload="auto"
         disablePictureInPicture
         aria-hidden="true"
+        onPlaying={handleVideoPlaying}
         onEnded={finishSplash}
         onError={finishSplash}
         style={{
@@ -111,7 +164,9 @@ export function LaunchSplash({ forcePlay }: LaunchSplashProps = {}) {
           maskImage:
             'linear-gradient(to right, transparent 0%, black 12%, black 88%, transparent 100%)',
         }}
-        className="relative h-auto max-h-[70dvh] w-full max-w-[420px] object-contain sm:max-h-[92dvh] sm:max-w-[560px] md:max-h-[98dvh] md:max-w-[720px] lg:max-h-[100dvh] lg:max-w-[840px]"
+        className={`relative h-auto max-h-[70dvh] w-full max-w-[420px] object-contain transition-opacity duration-200 sm:max-h-[92dvh] sm:max-w-[560px] md:max-h-[98dvh] md:max-w-[720px] lg:max-h-[100dvh] lg:max-w-[840px] ${
+          videoPlaying ? 'opacity-100' : 'opacity-0'
+        }`}
       />
 
       <button
