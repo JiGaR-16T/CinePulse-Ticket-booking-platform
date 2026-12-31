@@ -7,6 +7,13 @@ on:
         description: "Backend API base URL (HTTPS)"
         required: true
         default: "https://cinepulse-backend-awba.onrender.com/api/v1"
+      release_tag:
+        description: "Optional GitHub Release tag to publish APK (e.g. v0.2.1-demo)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
 
 jobs:
   build-apk:
@@ -70,3 +77,20 @@ jobs:
           name: cinepulse-android-debug-apk
           path: frontend/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: ${{ inputs.release_tag != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag }}
+        run: |
+          APK_NAME="CinePulse-${TAG}.apk"
+          cp frontend/android/app/build/outputs/apk/debug/app-debug.apk "$APK_NAME"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK_NAME" --clobber
+          else
+            gh release create "$TAG" "$APK_NAME" \
+              --target "$GITHUB_SHA" \
+              --title "CinePulse ${TAG} (Android Crash Fix)" \
+              --notes "Android APK built directly against ${{ inputs.api_base_url }} (fixes Firebase launch crash when google-services.json is absent, fixes Stripe Checkout return URL on Android, and includes latest UI/A11y polish)."
+          fi
