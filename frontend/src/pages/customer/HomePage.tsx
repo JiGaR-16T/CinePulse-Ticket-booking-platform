@@ -304,7 +304,7 @@ export function HomePage() {
         {loading ? (
           <Skeleton className="h-[74vh] min-h-[480px] w-full rounded-none" />
         ) : activeFeatured ? (
-          <div className="relative flex min-h-[76vh] flex-col justify-end overflow-hidden bg-[#08080c] text-white sm:min-h-[82vh]">
+          <div className="relative flex min-h-[min(76vh,540px)] flex-col justify-end overflow-hidden bg-[#08080c] text-white sm:min-h-[min(82vh,580px)]">
             {(activeFeatured.backdropUrl || activeFeatured.posterUrl) && (
               <img
                 key={activeFeatured.id}
@@ -319,7 +319,7 @@ export function HomePage() {
             )}
             <div aria-hidden="true" className="cp-hero-vignette pointer-events-none absolute inset-0" />
 
-            <div className="relative z-10 mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 pb-10 pt-28 sm:px-6 lg:px-8">
+            <div className="relative z-10 mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 pb-8 pt-20 sm:px-6 sm:pb-10 sm:pt-24 lg:px-8">
               <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end">
                 <div className="max-w-2xl space-y-4">
                   <div className="flex flex-wrap items-center gap-2">

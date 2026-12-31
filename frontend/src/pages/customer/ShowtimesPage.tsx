@@ -221,6 +221,8 @@ export function ShowtimesPage() {
             <div className="flex flex-wrap items-center gap-3 border-t border-border pt-3">
               <div className="w-36">
                 <Select
+                  id="showtime-filter-format"
+                  name="formatId"
                   aria-label="Filter by format"
                   value={formatId ?? ''}
                   onChange={(e) =>
@@ -238,6 +240,8 @@ export function ShowtimesPage() {
 
               <div className="w-40">
                 <Select
+                  id="showtime-filter-language"
+                  name="languageId"
                   aria-label="Filter by language"
                   value={languageId ?? ''}
                   onChange={(e) =>
@@ -255,6 +259,8 @@ export function ShowtimesPage() {
 
               <div className="w-36">
                 <Select
+                  id="showtime-filter-max-price"
+                  name="maxPrice"
                   aria-label="Filter by price range"
                   value={maxPriceRaw}
                   onChange={(e) => setMaxPriceRaw(e.target.value)}

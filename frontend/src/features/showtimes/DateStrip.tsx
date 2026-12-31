@@ -60,7 +60,7 @@ export function DateStrip({
         ref={scrollerRef}
         role="group"
         aria-label="Select show date"
-        className="flex flex-1 snap-x snap-mandatory gap-2 overflow-x-auto pb-1"
+        className="no-scrollbar flex flex-1 snap-x snap-mandatory gap-2 overflow-x-auto pb-1"
       >
         {dates.map((item, idx) => {
           const isSelected = item.dateIso === selectedDate

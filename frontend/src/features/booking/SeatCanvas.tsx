@@ -132,7 +132,7 @@ export function SeatTierSection({
         </Badge>
       </div>
 
-      <div className="space-y-2">
+      <div className="mx-auto w-fit space-y-2">
         {orderedRows.map(([rowLabel, rowSeats]) => (
           <div key={rowLabel} className="flex items-center gap-2">
             <span

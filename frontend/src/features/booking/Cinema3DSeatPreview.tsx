@@ -1261,7 +1261,7 @@ export function Cinema3DSeatPreview({
     resizeObs?.observe(container)
 
     let rafId = 0
-    const clock = new THREE.Clock()
+    const timer = new THREE.Timer()
     const lookTarget = new THREE.Vector3()
     // 0 = house lights fully up, 1 = fully dimmed for the show
     let dimLevel = stateRef.current.houseLightsDim ? 1 : 0
@@ -1288,8 +1288,9 @@ export function Cinema3DSeatPreview({
     cssRenderer.render(cssScene, camera)
 
     rafId = window.requestAnimationFrame(renderLoop)
-      const dt = Math.min(clock.getDelta(), 0.05)
-      const elapsed = clock.elapsedTime
+      timer.update()
+      const dt = Math.min(timer.getDelta(), 0.05)
+      const elapsed = timer.getElapsed()
       const { selectedIds: sel, bestViewIds: best, trailerPlaying: playing, houseLightsDim: dim } =
         stateRef.current
 
@@ -1528,6 +1529,7 @@ export function Cinema3DSeatPreview({
 
     return () => {
       window.cancelAnimationFrame(rafId)
+      timer.dispose()
       resizeObs?.disconnect()
       renderer.domElement.removeEventListener('pointerdown', onPointerDown)
       renderer.domElement.removeEventListener('pointermove', onPointerMove)

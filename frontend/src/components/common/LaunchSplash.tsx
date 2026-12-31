@@ -42,6 +42,10 @@ export function LaunchSplash({ forcePlay }: LaunchSplashProps = {}) {
 
   useEffect(() => {
     if (!visible) return
+    const prevHtmlOverflow = document.documentElement.style.overflow
+    const prevBodyOverflow = document.body.style.overflow
+    document.documentElement.style.overflow = 'hidden'
+    document.body.style.overflow = 'hidden'
     try {
       window.sessionStorage.setItem(SPLASH_SEEN_KEY, '1')
     } catch {
@@ -63,6 +67,8 @@ export function LaunchSplash({ forcePlay }: LaunchSplashProps = {}) {
     const fallbackTimer = window.setTimeout(finishSplash, MAX_SPLASH_MS)
 
     return () => {
+      document.documentElement.style.overflow = prevHtmlOverflow
+      document.body.style.overflow = prevBodyOverflow
       window.clearTimeout(fallbackTimer)
       if (exitTimerRef.current !== null) {
         window.clearTimeout(exitTimerRef.current)
@@ -101,9 +107,9 @@ export function LaunchSplash({ forcePlay }: LaunchSplashProps = {}) {
         onError={finishSplash}
         style={{
           WebkitMaskImage:
-            'linear-gradient(to right, transparent 0%, black 6%, black 94%, transparent 100%)',
+            'linear-gradient(to right, transparent 0%, black 12%, black 88%, transparent 100%)',
           maskImage:
-            'linear-gradient(to right, transparent 0%, black 6%, black 94%, transparent 100%)',
+            'linear-gradient(to right, transparent 0%, black 12%, black 88%, transparent 100%)',
         }}
         className="relative h-auto max-h-[70dvh] w-full max-w-[420px] object-contain sm:max-h-[92dvh] sm:max-w-[560px] md:max-h-[98dvh] md:max-w-[720px] lg:max-h-[100dvh] lg:max-w-[840px]"
       />

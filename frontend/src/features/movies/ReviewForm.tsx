@@ -67,9 +67,23 @@ export function ReviewForm({
       )}
 
       <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-        <FormField label="Your Rating (1–10)" required error={clientError ?? undefined}>
+        <fieldset
+          className="space-y-1.5"
+          aria-describedby={clientError ? 'review-rating-error' : undefined}
+        >
+          <legend className="block text-sm font-medium text-text-primary">
+            Your Rating (1–10)
+            <span aria-hidden="true" className="ml-0.5 text-crimson">
+              *
+            </span>
+          </legend>
           <RatingInput value={rating} onChange={setRating} disabled={submitting} />
-        </FormField>
+          {clientError && (
+            <p id="review-rating-error" role="alert" className="text-xs font-medium text-danger">
+              {clientError}
+            </p>
+          )}
+        </fieldset>
 
         <FormField
           label="Comment (optional)"
