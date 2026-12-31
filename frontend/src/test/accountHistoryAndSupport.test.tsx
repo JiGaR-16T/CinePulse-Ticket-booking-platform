@@ -257,7 +257,7 @@ describe('Bookings History, Details, Cancel, Profile, Offers, Notifications & He
       screen.getByLabelText(/Receive WhatsApp booking confirmations/i),
     )
     fireEvent.click(screen.getByRole('button', { name: /Save Profile/i }))
-    expect(await screen.findByText(/Invalid E\.164 WhatsApp number format/)).toBeInTheDocument()
+    expect(await screen.findByText(/Enter a valid WhatsApp number with country code/)).toBeInTheDocument()
 
     // Valid E.164 saves without forbidden fields
     fireEvent.change(screen.getByLabelText(/WhatsApp Number/i), {

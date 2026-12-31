@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { cn } from '../../lib/classNames'
 
 export type BookingStepId =
@@ -14,7 +15,7 @@ const BOOKING_STEPS: ReadonlyArray<{ id: BookingStepId; label: string }> = [
   { id: 'seats', label: 'Seats' },
   { id: 'food', label: 'Grab a Bite' },
   { id: 'review', label: 'Review & Offer' },
-  { id: 'payment', label: 'Mock Payment' },
+  { id: 'payment', label: 'Payment' },
   { id: 'confirmation', label: 'Confirmation' },
   { id: 'ticket', label: 'Ticket' },
 ]
@@ -26,6 +27,14 @@ export interface BookingStepperProps {
 
 export function BookingStepper({ currentStep, className }: BookingStepperProps) {
   const activeIndex = BOOKING_STEPS.findIndex((s) => s.id === currentStep)
+  const activeStepRef = useRef<HTMLLIElement | null>(null)
+
+  useEffect(() => {
+    const el = activeStepRef.current
+    if (el && typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })
+    }
+  }, [currentStep])
 
   return (
     <nav
@@ -43,6 +52,7 @@ export function BookingStepper({ currentStep, className }: BookingStepperProps) 
           return (
             <li
               key={step.id}
+              ref={isActive ? activeStepRef : null}
               aria-current={isActive ? 'step' : undefined}
               className="flex items-center gap-2"
             >

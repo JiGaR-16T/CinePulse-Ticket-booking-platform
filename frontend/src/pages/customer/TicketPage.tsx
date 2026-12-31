@@ -199,12 +199,20 @@ export function TicketPage() {
           </Button>
         )}
 
-        <Link
-          to="/bookings"
-          className="inline-flex h-10 items-center justify-center rounded-lg border border-border-strong bg-surface px-4 text-sm font-semibold text-text-primary hover:bg-surface-subtle"
-        >
-          Back to Bookings
-        </Link>
+        <div className="grid grid-cols-2 gap-2">
+          <Link
+            to="/bookings"
+            className="inline-flex h-10 items-center justify-center rounded-lg border border-border-strong bg-surface px-4 text-sm font-semibold text-text-primary hover:bg-surface-subtle"
+          >
+            My Bookings
+          </Link>
+          <Link
+            to="/"
+            className="inline-flex h-10 items-center justify-center rounded-lg bg-crimson px-4 text-sm font-semibold text-text-inverse hover:bg-crimson-hover"
+          >
+            Home
+          </Link>
+        </div>
       </div>
 
       {detail && (

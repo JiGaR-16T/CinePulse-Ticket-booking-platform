@@ -37,7 +37,7 @@ export function PriceBreakdownCard({
           <dt className="text-text-secondary">
             <span className="block font-medium text-text-primary">Convenience Fee</span>
             <span className="block text-xs text-text-muted">
-              CinePulse demo rule: 10% of ticket_subtotal rounded HALF_UP, max ₹150.00/booking
+              10% of ticket subtotal, up to ₹150.00 per booking
             </span>
           </dt>
           <dd className="shrink-0 font-semibold text-text-primary tabular-nums">

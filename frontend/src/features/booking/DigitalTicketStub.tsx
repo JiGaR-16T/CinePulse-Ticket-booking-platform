@@ -184,7 +184,7 @@ export function DigitalTicketStub({
 
         <div className="space-y-1.5 rounded-xl border border-warning/30 bg-warning-bg/40 px-3 py-2.5 text-center text-[11px] font-medium text-text-secondary">
           <p className="font-semibold text-text-primary">
-            Demo ticket. Mock payment. QR is not a valid admission credential.
+            Demo ticket. Stripe test mode, no real money is charged. QR is not a valid admission credential.
           </p>
           {ticket.demoNotice && <p>{ticket.demoNotice}</p>}
         </div>

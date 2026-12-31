@@ -58,6 +58,7 @@ function getStripePromise(publishableKey: string): Promise<Stripe | null> {
 
 interface StripeCheckoutFormProps {
   amount: number
+  bookingId: number
   disabled: boolean
   onConfirmSuccess: () => void
   onDecline: (message: string) => void
@@ -66,6 +67,7 @@ interface StripeCheckoutFormProps {
 
 function StripeCheckoutForm({
   amount,
+  bookingId,
   disabled,
   onConfirmSuccess,
   onDecline,
@@ -83,9 +85,15 @@ function StripeCheckoutForm({
     setSubmitting(true)
     onProcessingChange(true)
     try {
+      const returnOrigin = isNative()
+        ? 'https://cinepulse-frontend.adityapandya4729.workers.dev'
+        : window.location.origin
       const result = await stripe.confirmPayment({
         elements,
         redirect: 'if_required',
+        confirmParams: {
+          return_url: `${returnOrigin}/bookings/${bookingId}/confirmation`,
+        },
       })
 
       if (result.error) {
@@ -93,6 +101,16 @@ function StripeCheckoutForm({
           result.error.message ||
           'Your card was declined. Please check your details and try again.'
         onDecline(msg)
+        return
+      }
+
+      const status = result.paymentIntent?.status
+      if (status === 'canceled') {
+        onDecline('Payment was cancelled. Your seats are still on hold — you can retry.')
+        return
+      }
+      if (status === 'requires_payment_method') {
+        onDecline('Authentication failed or was cancelled. Please try again or use another card.')
         return
       }
 
@@ -502,34 +520,40 @@ export function PaymentPage() {
         : booking.pricing.totalPrice
 
   return (
-    <div className="mx-auto max-w-4xl space-y-5">
+    <div className="mx-auto min-w-0 max-w-4xl space-y-5 pb-[calc(2rem+env(safe-area-inset-bottom,0px))]">
       <BookingStepper currentStep="payment" />
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className="text-2xl font-extrabold text-text-primary">Card Payment</h1>
-          <Badge variant="info">{isMockMode ? 'Demo mock mode' : 'Stripe test mode'}</Badge>
-        </div>
+      <div className="flex flex-wrap items-center gap-3 text-xs font-semibold">
         <Link
           to={`/checkout/${booking.bookingId}`}
-          className="text-sm font-semibold text-crimson hover:underline"
+          className="text-crimson hover:underline"
         >
           ‹ Back to Booking Summary
         </Link>
+        <Link to="/" className="text-text-secondary hover:text-text-primary">
+          Home
+        </Link>
+        <Link to="/bookings" className="text-text-secondary hover:text-text-primary">
+          My Bookings
+        </Link>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h1 className="text-2xl font-extrabold text-text-primary">Card Payment</h1>
+          <Badge variant="info">Stripe test mode</Badge>
+        </div>
       </div>
 
       <div
         role="note"
         className="rounded-xl border border-info/35 bg-info-bg px-4 py-3 text-sm font-semibold text-info"
       >
-        {isMockMode
-          ? 'Demo mock payment mode is active — no real payment is processed.'
-          : 'Stripe test mode — no real money is charged. Card details go directly to Stripe.'}
+        Stripe test mode, no real money is charged. Card details go directly to Stripe.
       </div>
 
       <HoldCountdownBanner remainingSeconds={remainingSeconds} expired={isExpired} />
 
-      <div className="grid gap-6 lg:grid-cols-12">
-        <Card className="space-y-4 lg:col-span-7">
+      <div className="grid min-w-0 gap-6 lg:grid-cols-12">
+        <Card className="min-w-0 space-y-4 lg:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-bold text-text-primary">
               Enter Card Details
@@ -630,9 +654,7 @@ export function PaymentPage() {
           {!configError && isMockMode && (
             <div className="space-y-3 rounded-xl border border-border bg-surface-subtle p-4">
               <p className="text-sm text-text-secondary">
-                Backend is running in <span className="font-semibold">PAYMENT_MODE=MOCK</span>{' '}
-                backup demo mode. Confirming below settles this booking using the simulated
-                gateway.
+                Test checkout mode is active — no real money is charged.
               </p>
               <Button
                 type="button"
@@ -643,7 +665,7 @@ export function PaymentPage() {
                 disabled={isExpired || mockSubmitting}
                 onClick={handleMockDemoPay}
               >
-                Complete Mock Payment ({formatInr(displayTotal)})
+                Pay {formatInr(displayTotal)}
               </Button>
             </div>
           )}
@@ -658,11 +680,18 @@ export function PaymentPage() {
                 stripe={stripePromise}
                 options={{
                   clientSecret: intentData.clientSecret,
-                  appearance: { theme: 'stripe' },
+                  appearance: {
+                    theme:
+                      typeof document !== 'undefined' &&
+                      document.documentElement.getAttribute('data-theme') === 'pure-light'
+                        ? 'stripe'
+                        : 'night',
+                  },
                 }}
               >
                 <StripeCheckoutForm
                   amount={intentData.amount}
+                  bookingId={booking.bookingId}
                   disabled={isExpired || processing}
                   onProcessingChange={setProcessing}
                   onDecline={(msg) => setDeclineMessage(msg)}
@@ -675,7 +704,7 @@ export function PaymentPage() {
             )}
         </Card>
 
-        <div className="space-y-4 lg:col-span-5">
+        <div className="min-w-0 space-y-4 lg:col-span-5">
           <PriceBreakdownCard
             ticketSubtotal={booking.pricing.ticketSubtotal}
             convenienceFee={booking.pricing.convenienceFee}

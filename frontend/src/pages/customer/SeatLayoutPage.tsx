@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { createBookingHold, getMovieDetail, getShowSeatLayout, getTheaterShowsGrouped } from '../../api'
 import { useAuth } from '../../app/auth-context'
@@ -16,8 +16,13 @@ import {
   SeatLegend,
   SeatTierSection,
 } from '../../features/booking/SeatCanvas'
-import { Cinema3DSeatPreview } from '../../features/booking/Cinema3DSeatPreview'
 import { VenueTermsModal } from '../../features/booking/VenueTermsModal'
+
+const LazyCinema3DSeatPreview = lazy(() =>
+  import('../../features/booking/Cinema3DSeatPreview').then((m) => ({
+    default: m.Cinema3DSeatPreview,
+  })),
+)
 import { startSeatSelection } from '../../features/showtimes/seatSelection'
 import { formatShowDateAndTime } from '../../lib/date'
 import { isApiError, normalizeApiError } from '../../lib/errors'
@@ -106,6 +111,7 @@ export function SeatLayoutPage() {
   const [loadError, setLoadError] = useState<ApiError | null>(null)
   const [selectedIds, setSelectedIds] = useState<number[]>([])
   const [autoSelectContiguous, setAutoSelectContiguous] = useState(true)
+  const [show3DPreview, setShow3DPreview] = useState(false)
   const [zoom, setZoom] = useState(1)
   const [termsOpen, setTermsOpen] = useState(false)
   const [reserving, setReserving] = useState(false)
@@ -514,12 +520,20 @@ export function SeatLayoutPage() {
       <div className="rounded-2xl bg-slate-header p-5 text-text-inverse shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
-            <Link
-              to={`/movies/${layout.movieId}/showtimes`}
-              className="text-xs font-semibold text-text-inverse/80 hover:text-text-inverse"
-            >
-              ‹ Back to Showtimes
-            </Link>
+            <div className="flex flex-wrap items-center gap-3 text-xs font-semibold">
+              <Link
+                to={`/movies/${layout.movieId}/showtimes`}
+                className="text-text-inverse/85 hover:text-text-inverse"
+              >
+                ‹ Back to Showtimes
+              </Link>
+              <Link to="/" className="text-text-inverse/75 hover:text-text-inverse">
+                Home
+              </Link>
+              <Link to="/bookings" className="text-text-inverse/75 hover:text-text-inverse">
+                My Bookings
+              </Link>
+            </div>
             <h1 className="text-xl font-extrabold sm:text-2xl">{layout.movieTitle}</h1>
             <p className="text-sm text-text-inverse/85">
               {layout.theaterName} · {layout.screenName} · {layout.formatCode} ·{' '}
@@ -653,28 +667,21 @@ export function SeatLayoutPage() {
           selectedSeats.length > 0 ? selectedSeats[selectedSeats.length - 1] : null
         return (
           <div className="space-y-5">
-            <Cinema3DSeatPreview
-              movieTitle={layout.movieTitle}
-              theaterName={layout.theaterName}
-              screenName={layout.screenName}
-              formatCode={layout.formatCode}
-              seats={allSeats}
-              selectedIds={selectedSet}
-              bestViewIds={bestViewIds}
-              activeSeat={activeSelectedSeat}
-              rowsOrder={rowsOrder}
-              maxColumn={maxColumn}
-              posterUrl={movieDetail?.posterUrl}
-              backdropUrl={movieDetail?.backdropUrl}
-              trailerUrl={movieDetail?.trailerUrl}
-              trailerWatchUrl={movieDetail?.trailerWatchUrl}
-              onSelectSeat={(s) => {
-                handleToggleSeat(s)
-              }}
-              disabled={reserving}
-            />
-
             <Card className="overflow-hidden p-4 sm:p-6">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-text-secondary">
+                  Tap seats below to select
+                </span>
+                <Button
+                  type="button"
+                  variant={show3DPreview ? 'primary' : 'secondary'}
+                  size="sm"
+                  onClick={() => setShow3DPreview((prev) => !prev)}
+                >
+                  {show3DPreview ? 'Hide 3D View' : 'View in 3D'}
+                </Button>
+              </div>
+
               <ScreenCurveIndicator />
 
               <div className="mt-4 overflow-x-auto pb-2" tabIndex={0} aria-label="Auditorium seat map">
@@ -700,6 +707,37 @@ export function SeatLayoutPage() {
                 </div>
               </div>
             </Card>
+
+            {show3DPreview && (
+              <Suspense
+                fallback={
+                  <Card className="flex h-64 items-center justify-center text-sm text-text-secondary">
+                    Loading 3D seat preview…
+                  </Card>
+                }
+              >
+                <LazyCinema3DSeatPreview
+                  movieTitle={layout.movieTitle}
+                  theaterName={layout.theaterName}
+                  screenName={layout.screenName}
+                  formatCode={layout.formatCode}
+                  seats={allSeats}
+                  selectedIds={selectedSet}
+                  bestViewIds={bestViewIds}
+                  activeSeat={activeSelectedSeat}
+                  rowsOrder={rowsOrder}
+                  maxColumn={maxColumn}
+                  posterUrl={movieDetail?.posterUrl}
+                  backdropUrl={movieDetail?.backdropUrl}
+                  trailerUrl={movieDetail?.trailerUrl}
+                  trailerWatchUrl={movieDetail?.trailerWatchUrl}
+                  onSelectSeat={(s) => {
+                    handleToggleSeat(s)
+                  }}
+                  disabled={reserving}
+                />
+              </Suspense>
+            )}
           </div>
         )
       })()}
@@ -708,7 +746,7 @@ export function SeatLayoutPage() {
       <div
         ref={footerRef}
         data-testid="seat-checkout-footer"
-        className="fixed right-0 bottom-[76px] left-0 z-40 border-t border-border bg-surface/95 px-4 py-3 shadow-lg backdrop-blur md:bottom-0"
+        className="fixed right-0 bottom-0 left-0 z-40 border-t border-border bg-surface/95 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] shadow-lg backdrop-blur"
       >
         <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3">
           <div className="min-w-0 flex-1">

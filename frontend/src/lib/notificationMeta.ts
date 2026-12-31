@@ -21,7 +21,7 @@ export const NOTIFICATION_STATUS_META: Record<NotificationStatus, NotificationSt
   MOCK_GENERATED: {
     label: 'Demo Preview',
     variant: 'info',
-    description: 'Generated locally in MOCK mode — not transmitted over WhatsApp.',
+    description: 'Generated as an in-app preview — not sent over WhatsApp.',
   },
   QUEUED: {
     label: 'Queued',

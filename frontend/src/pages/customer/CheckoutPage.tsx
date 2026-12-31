@@ -272,12 +272,26 @@ export function CheckoutPage() {
   const attendeePhone = profile?.phone ?? 'Not provided'
 
   return (
-    <div className="space-y-6 pb-20 md:pb-6">
+    <div className="min-w-0 space-y-5 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] md:pb-6">
       <BookingStepper currentStep="review" />
+      <div className="flex flex-wrap items-center gap-3 text-xs font-semibold">
+        <Link
+          to={`/shows/${booking.show.showId}/seats`}
+          className="text-crimson hover:underline"
+        >
+          ‹ Back to Seats
+        </Link>
+        <Link to="/" className="text-text-secondary hover:text-text-primary">
+          Home
+        </Link>
+        <Link to="/bookings" className="text-text-secondary hover:text-text-primary">
+          My Bookings
+        </Link>
+      </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
+        <div className="min-w-0">
           <h1 className="text-2xl font-extrabold text-text-primary">Booking Summary</h1>
-          <p className="text-xs font-medium text-text-secondary">
+          <p className="break-words text-xs font-medium text-text-secondary">
             Booking Reference: <span className="font-bold">{booking.bookingReference}</span>
           </p>
         </div>
@@ -293,19 +307,19 @@ export function CheckoutPage() {
 
       <HoldCountdownBanner remainingSeconds={remainingSeconds} expired={isExpired} />
 
-      <div className="grid gap-6 lg:grid-cols-12">
+      <div className="grid min-w-0 gap-5 lg:grid-cols-12">
         {/* Left Column (60%) */}
-        <div className="space-y-5 lg:col-span-7">
-          <Card>
+        <div className="min-w-0 space-y-5 lg:col-span-7">
+          <Card className="min-w-0">
             <h2 className="text-base font-bold text-text-primary">Attendee Contact</h2>
             <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
-              <div>
+              <div className="min-w-0">
                 <dt className="text-xs font-semibold text-text-secondary">Email</dt>
-                <dd className="mt-0.5 font-medium text-text-primary">{attendeeEmail}</dd>
+                <dd className="mt-0.5 break-all font-medium text-text-primary">{attendeeEmail}</dd>
               </div>
-              <div>
+              <div className="min-w-0">
                 <dt className="text-xs font-semibold text-text-secondary">Phone</dt>
-                <dd className="mt-0.5 font-medium text-text-primary">{attendeePhone}</dd>
+                <dd className="mt-0.5 break-words font-medium text-text-primary">{attendeePhone}</dd>
               </div>
             </dl>
           </Card>
@@ -391,19 +405,19 @@ export function CheckoutPage() {
                   required
                   error={whatsappError ?? undefined}
                 >
-                  <div className="flex gap-2">
+                  <div className="flex min-w-0 gap-2">
                     <select
                       aria-label="WhatsApp country code"
                       value={waCountryCode}
                       disabled={savingWhatsapp}
                       onChange={(e) => setWaCountryCode(e.target.value)}
-                      className="rounded-xl border border-border bg-bg-surface px-2.5 py-2 text-sm text-text-primary focus:border-accent-primary focus:outline-none"
+                      className="shrink-0 rounded-xl border border-border bg-bg-surface px-2 py-2 text-sm text-text-primary focus:border-accent-primary focus:outline-none"
                     >
-                      <option value="+91">+91 (IN)</option>
-                      <option value="+1">+1 (US/CA)</option>
-                      <option value="+44">+44 (UK)</option>
-                      <option value="+971">+971 (UAE)</option>
-                      <option value="+65">+65 (SG)</option>
+                      <option value="+91">+91</option>
+                      <option value="+1">+1</option>
+                      <option value="+44">+44</option>
+                      <option value="+971">+971</option>
+                      <option value="+65">+65</option>
                     </select>
                     <Input
                       id="checkout-whatsapp-input"
@@ -413,7 +427,7 @@ export function CheckoutPage() {
                       disabled={savingWhatsapp}
                       onChange={(e) => setWhatsappInput(e.target.value)}
                       placeholder="9876543210"
-                      className="flex-1"
+                      className="min-w-0 flex-1"
                     />
                   </div>
                 </FormField>
@@ -443,8 +457,8 @@ export function CheckoutPage() {
         </div>
 
         {/* Right Column (40%) */}
-        <div className="space-y-5 lg:col-span-5">
-          <Card>
+        <div className="min-w-0 space-y-5 lg:col-span-5">
+          <Card className="min-w-0">
             <div className="flex gap-4">
               <div className="w-20 shrink-0">
                 <PosterImage src={booking.show.posterUrl} title={booking.show.movieTitle} />
@@ -513,16 +527,20 @@ export function CheckoutPage() {
       </div>
 
       {/* Pinned mobile pay bar */}
-      <div className="fixed right-0 bottom-0 left-0 z-30 border-t border-border bg-surface px-4 py-3 shadow-lg md:hidden">
-        <div className="flex items-center justify-between gap-3">
-          <div>
+      <div className="fixed right-0 bottom-0 left-0 z-30 border-t border-border bg-surface/95 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] shadow-lg backdrop-blur-md md:hidden">
+        <div className="flex min-w-0 items-center justify-between gap-3">
+          <div className="min-w-0">
             <p className="text-xs text-text-secondary">Order Total</p>
             <p className="text-base font-extrabold text-text-primary tabular-nums">
               {formatInr(effectiveTotal)}
             </p>
           </div>
-          <Button disabled={isExpired} onClick={handleProceedToPayment}>
-            Proceed to Pay {formatInr(effectiveTotal)}
+          <Button
+            className="shrink-0 whitespace-nowrap"
+            disabled={isExpired}
+            onClick={handleProceedToPayment}
+          >
+            Pay {formatInr(effectiveTotal)}
           </Button>
         </div>
       </div>

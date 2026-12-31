@@ -95,7 +95,7 @@ export function CouponBox({
   }
 
   return (
-    <Card>
+    <Card className="min-w-0 overflow-hidden">
       <div className="flex items-center justify-between gap-3">
         <button
           type="button"
@@ -181,7 +181,7 @@ export function CouponBox({
             ) : !offers || offers.length === 0 ? (
               <p className="text-xs text-text-secondary">No promo offers currently active</p>
             ) : (
-              <div className="flex gap-2 overflow-x-auto pb-1">
+              <div className="no-scrollbar flex max-w-full gap-2 overflow-x-auto pb-1">
                 {offers.map((offer) => (
                   <div
                     key={offer.id}

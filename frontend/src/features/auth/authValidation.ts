@@ -41,7 +41,7 @@ export function normalizeWhatsappE164(countryCode: string, rawNumber: string): s
 export function validateWhatsappNumber(e164: string): string | null {
   if (!e164) return 'WhatsApp number is required for booking confirmations'
   if (!E164_REGEX.test(e164)) {
-    return 'Enter a valid WhatsApp number in E.164 format (e.g. +919876543210)'
+    return 'Enter a valid WhatsApp number with country code (e.g. +919876543210)'
   }
   return null
 }

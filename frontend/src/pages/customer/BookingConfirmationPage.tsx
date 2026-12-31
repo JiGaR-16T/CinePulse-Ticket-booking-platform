@@ -204,7 +204,7 @@ export function BookingConfirmationPage() {
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-xl font-extrabold sm:text-2xl">
-            Booking Confirmed! Demo Payment — No Real Money Charged
+            Booking Confirmed! Stripe test mode, no real money is charged
           </h1>
           <Badge variant="success">CONFIRMED</Badge>
         </div>

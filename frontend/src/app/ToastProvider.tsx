@@ -21,7 +21,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     (input: ToastInput): string => {
       counterRef.current += 1
       const id = `toast-${counterRef.current}`
-      const durationMs = input.durationMs ?? 5000
+      const durationMs = input.durationMs ?? 3000
       const item: ToastItem = {
         ...input,
         id,
@@ -48,7 +48,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div
         aria-live="polite"
-        className="pointer-events-none fixed right-4 bottom-20 z-50 flex w-full max-w-sm flex-col gap-2 md:bottom-4"
+        className="pointer-events-none fixed inset-x-3 bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] z-50 flex flex-col gap-2 md:inset-x-auto md:right-4 md:bottom-4 md:w-full md:max-w-sm"
       >
         {toasts.map((toast) => (
           <div

@@ -27,21 +27,21 @@ const FAQ_ITEMS: readonly FaqItem[] = [
     category: 'Demo Payments',
     question: 'Does CinePulse charge real money or store card/UPI credentials?',
     answer:
-      'No. CinePulse operates strictly in PAYMENT_MODE=MOCK using MockPaymentProvider (MOCK_GATEWAY). No real money is ever charged, and card numbers, CVVs, banking passwords, or UPI PINs are never collected.',
+      'CinePulse uses Stripe test mode — no real money is charged. Card details are sent directly to Stripe and are never stored by CinePulse.',
   },
   {
     id: 'whatsapp-modes',
     category: 'WhatsApp Test Setup',
-    question: 'How do WhatsApp confirmations work in MOCK vs TEST mode?',
+    question: 'How do WhatsApp confirmations work?',
     answer:
-      'In MOCK mode, confirmations render as in-app demo previews without calling Meta. In TEST mode, external messages are dispatched via Meta WhatsApp Cloud API only when WHATSAPP_TEST_ENABLED is active on the server, you have explicitly opted in with an E.164 WhatsApp number on your Profile, and your number is OTP-verified in the developer sandbox.',
+      'You can receive booking confirmations in-app anytime. When WhatsApp alerts are enabled on the server, messages are sent only after you opt in with a valid WhatsApp number (including country code) on your Profile.',
   },
   {
     id: 'cancellation-refunds',
     category: '2h Cancellation & Mock Refunds',
     question: 'When can I cancel a confirmed booking and receive a simulated refund?',
     answer:
-      'Confirmed bookings with an un-scanned ACTIVE ticket at venues allowing cancellation can be cancelled self-service before the configured 2-hour pre-showtime cutoff. Paid bookings receive an atomic full simulated refund (MOCK), while 100%-coupon zero-amount bookings cancel cleanly without creating a positive refund row.',
+      'Confirmed bookings with an un-scanned active ticket at venues allowing cancellation can be cancelled before the 2-hour pre-showtime cutoff. Paid bookings receive a full refund in Stripe test mode, while zero-amount coupon bookings cancel without a refund charge.',
   },
   {
     id: 'm-ticket-entry',

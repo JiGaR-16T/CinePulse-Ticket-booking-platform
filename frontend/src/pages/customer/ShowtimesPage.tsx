@@ -181,12 +181,20 @@ export function ShowtimesPage() {
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <Link
-                to={`/movies/${movie.id}`}
-                className="text-xs font-semibold text-text-inverse/80 hover:text-text-inverse"
-              >
-                ‹ Back to Movie Details
-              </Link>
+              <div className="flex flex-wrap items-center gap-3 text-xs font-semibold">
+                <Link
+                  to={`/movies/${movie.id}`}
+                  className="text-text-inverse/85 hover:text-text-inverse"
+                >
+                  ‹ Back to Movie Details
+                </Link>
+                <Link to="/" className="text-text-inverse/75 hover:text-text-inverse">
+                  Home
+                </Link>
+                <Link to="/bookings" className="text-text-inverse/75 hover:text-text-inverse">
+                  My Bookings
+                </Link>
+              </div>
               <h1 className="mt-1 text-2xl font-extrabold">{movie.title}</h1>
               <p className="mt-1 text-xs text-text-inverse/80">
                 {movie.certification ? `${movie.certification} · ` : ''}

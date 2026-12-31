@@ -129,13 +129,13 @@ function ProfileLoadedView({
     const cleanWa = whatsappNumber.trim()
     if (whatsappOptIn) {
       if (cleanWa && !E164_WHATSAPP_REGEX.test(cleanWa)) {
-        nextErrs.whatsappNumber = 'Invalid E.164 WhatsApp number format (e.g. +919876543210)'
+        nextErrs.whatsappNumber = 'Enter a valid WhatsApp number with country code (e.g. +919876543210)'
       } else if (!cleanWa && !profile.whatsappNumber) {
         nextErrs.whatsappNumber =
-          'Enter a valid E.164 WhatsApp number (e.g. +919876543210) to opt in'
+          'Enter a valid WhatsApp number with country code (e.g. +919876543210) to opt in'
       }
     } else if (cleanWa && !E164_WHATSAPP_REGEX.test(cleanWa)) {
-      nextErrs.whatsappNumber = 'Invalid E.164 WhatsApp number format (e.g. +919876543210)'
+      nextErrs.whatsappNumber = 'Enter a valid WhatsApp number with country code (e.g. +919876543210)'
     }
 
     if (Object.keys(nextErrs).length > 0) {
@@ -359,20 +359,20 @@ function ProfileLoadedView({
 
             {!profile.whatsappNumber && (
               <p className="text-xs text-text-secondary">
-                Add an E.164 mobile number and opt in to test WhatsApp confirmations
+                Add a mobile number with country code to receive WhatsApp confirmations
               </p>
             )}
 
             <FormField
               label="WhatsApp Number (+91...)"
               htmlFor="profile-wa-number"
-              hint="E.164 format required when opt-in is enabled (e.g. +919876543210). Offline MOCK previews work even without opt-in."
+              hint="Include country code when WhatsApp alerts are turned on (e.g. +919876543210)."
               error={profileErrors.whatsappNumber}
             >
               <Input
                 id="profile-wa-number"
                 value={whatsappNumber}
-                placeholder={profile.whatsappNumber ? 'Enter new E.164 number to replace' : '+919876543210'}
+                placeholder={profile.whatsappNumber ? 'Enter new number with country code' : '+919876543210'}
                 invalid={Boolean(profileErrors.whatsappNumber)}
                 onChange={(e) => setWhatsappNumber(e.target.value)}
               />
@@ -390,7 +390,7 @@ function ProfileLoadedView({
               </p>
             )}
             <p className="text-[11px] text-text-muted">
-              In MOCK mode, CinePulse generates in-app WhatsApp previews without calling Meta.
+              Turn this off anytime if you prefer email or in-app ticket previews only.
               In TEST mode, external messages are sent only when opt-in consent is enabled.
             </p>
           </div>

@@ -160,7 +160,7 @@ export function Cinema3DSeatPreview({
   const [webglSupported, setWebglSupported] = useState(true)
   const [hoveredSeat, setHoveredSeat] = useState<SeatLayoutItemDto | null>(null)
   const [isSeatedView, setIsSeatedView] = useState(false)
-  const [houseLightsDim, setHouseLightsDim] = useState(true)
+  const [houseLightsDim, setHouseLightsDim] = useState(false)
   const [isFullscreen, setIsFullscreen] = useState(false)
   const [soundOn, setSoundOn] = useState(false)
   const trailerPlaying = true
@@ -973,7 +973,7 @@ export function Cinema3DSeatPreview({
     addExit(new THREE.Vector3(halfW - 1.3, aud.lastY + 2.7, roomBackZ - 0.03), Math.PI)
 
     /* ------------------------------- Lights ------------------------------- */
-    const hemi = new THREE.HemisphereLight(0xffe2c4, 0x1a0d0a, 0.7)
+    const hemi = new THREE.HemisphereLight(0xfff0df, 0x302128, 1.35)
     scene.add(hemi)
 
     const houseKey = new THREE.DirectionalLight(0xffd7ad, 1.0)
@@ -1227,7 +1227,8 @@ export function Cinema3DSeatPreview({
     }
 
     const onWheel = (e: WheelEvent) => {
-      e.preventDefault()
+      // Let normal page scrolling work unless viewing in fullscreen
+      if (document.fullscreenElement !== sectionRef.current) return
       const delta = -Math.sign(e.deltaY) * 0.9
       moveCameraBy(delta, 0)
     }
@@ -1241,10 +1242,10 @@ export function Cinema3DSeatPreview({
     }
 
     renderer.domElement.style.cursor = 'grab'
-    renderer.domElement.style.touchAction = 'none'
+    renderer.domElement.style.touchAction = 'pan-y'
     renderer.domElement.addEventListener('pointerdown', onPointerDown)
     renderer.domElement.addEventListener('pointermove', onPointerMove)
-    renderer.domElement.addEventListener('wheel', onWheel, { passive: false })
+    renderer.domElement.addEventListener('wheel', onWheel, { passive: true })
     window.addEventListener('pointerup', onPointerUp)
     window.addEventListener('pointercancel', onPointerLeave)
     renderer.domElement.addEventListener('pointerleave', onPointerLeave)
@@ -1595,15 +1596,65 @@ export function Cinema3DSeatPreview({
         isFullscreen ? 'h-screen w-screen rounded-none' : 'rounded-2xl',
       )}
     >
+      {/* Header moved above the 3D canvas so it never obscures the view */}
+      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-white/10 bg-[#0c0f1a] px-4 py-3">
+        <div className="min-w-0 space-y-0.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1 rounded-full bg-crimson/90 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+              3D Cinema Preview
+            </span>
+            <span className="truncate text-xs font-medium text-white/80">
+              {theaterName} · {screenName}
+            </span>
+          </div>
+          <p className="text-sm font-bold text-white">
+            {isSeatedView && activeSeat
+              ? `Seated View: ${activeSeat.label} (${activeSeat.categoryName})`
+              : 'Drag to look, tap a seat'}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {activeMetrics && (
+            <div className="flex items-center gap-2 rounded-xl border border-white/15 bg-black/40 px-2.5 py-1 text-[11px]">
+              <span
+                className={cn(
+                  'font-semibold',
+                  activeMetrics.verdictTone === 'ideal'
+                    ? 'text-emerald-400'
+                    : activeMetrics.verdictTone === 'caution'
+                      ? 'text-amber-300'
+                      : 'text-rose-400',
+                )}
+              >
+                {activeMetrics.verdict}
+              </span>
+              <span className="text-white/50">·</span>
+              <span className="text-white/85">{activeMetrics.distanceMeters.toFixed(1)}m</span>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => void toggleFullscreen()}
+            aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+            title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen Theatre View'}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-crimson"
+          >
+            <span>{isFullscreen ? '✕ Exit Fullscreen' : '⛶ Fullscreen'}</span>
+          </button>
+        </div>
+      </div>
+
       {/* 3D WebGL Canvas Mount + Projected Screen Wrapper */}
-      <div className={cn('relative w-full', isFullscreen ? 'flex-1' : 'h-[420px] sm:h-[500px] lg:h-[560px]')}>
+      <div className={cn('relative w-full', isFullscreen ? 'flex-1' : 'h-[340px] sm:h-[460px] lg:h-[520px]')}>
         <div ref={mountRef} className="h-full w-full">
           {!webglSupported && (
             <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-b from-[#0b0e18] to-[#04050a] p-6 text-center">
               <AppIcon name="film" size={28} className="text-crimson" />
               <p className="text-sm font-bold text-white">3D Cinema Screen — {movieTitle}</p>
               <p className="max-w-md text-xs text-white/70">
-                Select seats on the interactive auditorium map below to preview your viewing angle and confirm your seats.
+                Select seats on the interactive auditorium map above to confirm your seats.
               </p>
             </div>
           )}
@@ -1616,59 +1667,9 @@ export function Cinema3DSeatPreview({
           className="pointer-events-none absolute inset-0 z-10 overflow-hidden select-none"
         />
 
-        {/* Top HUD */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-wrap items-start justify-between gap-2 bg-gradient-to-b from-black/75 via-black/30 to-transparent p-4">
-          <div className="space-y-0.5">
-            <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1 rounded-full bg-crimson/90 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
-                3D Cinema Preview
-              </span>
-              <span className="text-xs font-medium text-white/80">
-                {theaterName} · {screenName}
-              </span>
-            </div>
-            <p className="text-sm font-bold text-white">
-              {isSeatedView && activeSeat
-                ? `Seated View: ${activeSeat.label} (${activeSeat.categoryName})`
-                : 'Auditorium Explore — Scroll / WASD to move, drag to look, click any seat'}
-            </p>
-          </div>
-
-          <div className="pointer-events-auto flex items-center gap-2">
-            {activeMetrics && (
-              <div className="flex items-center gap-2 rounded-xl border border-white/15 bg-black/65 px-3 py-1.5 text-[11px] backdrop-blur-md">
-                <span
-                  className={cn(
-                    'font-semibold',
-                    activeMetrics.verdictTone === 'ideal'
-                      ? 'text-emerald-400'
-                      : activeMetrics.verdictTone === 'caution'
-                        ? 'text-amber-300'
-                        : 'text-rose-400',
-                  )}
-                >
-                  {activeMetrics.verdict}
-                </span>
-                <span className="text-white/50">·</span>
-                <span className="text-white/85">{activeMetrics.distanceMeters.toFixed(1)}m from screen</span>
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={() => void toggleFullscreen()}
-              aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-              title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen Theatre View'}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-black/65 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-md transition-colors hover:bg-crimson"
-            >
-              <span>{isFullscreen ? '✕ Exit Fullscreen' : '⛶ Fullscreen'}</span>
-            </button>
-          </div>
-        </div>
-
         {/* Hover Tooltip Pill */}
         {hoveredSeat && (
-          <div className="pointer-events-none absolute top-16 left-1/2 z-20 -translate-x-1/2 rounded-full border border-white/20 bg-black/85 px-3.5 py-1 text-xs font-semibold text-white shadow-lg backdrop-blur-md">
+          <div className="pointer-events-none absolute top-3 left-1/2 z-20 -translate-x-1/2 rounded-full border border-white/20 bg-black/85 px-3.5 py-1 text-xs font-semibold text-white shadow-lg backdrop-blur-md">
             {hoveredSeat.label} · {hoveredSeat.categoryName}
             {hoveredKind === 'recliner' ? ' (Leather Recliner)' : ''} · {formatInr(hoveredSeat.price)} ·{' '}
             <span
@@ -1681,39 +1682,14 @@ export function Cinema3DSeatPreview({
           </div>
         )}
 
-        {/* Seat type legend */}
-        <div className="pointer-events-none absolute bottom-4 left-4 z-20 flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-black/55 px-3 py-1.5 text-[10px] text-white/80 backdrop-blur-md">
-          {seatKindsPresent.has('recliner') && (
-            <span className="inline-flex items-center gap-1">
-              <span className="h-2.5 w-3.5 rounded-sm bg-[#7c2a24]" /> Leather Recliner
-            </span>
-          )}
-          {seatKindsPresent.has('premium') && (
-            <span className="inline-flex items-center gap-1">
-              <span className="h-2.5 w-2.5 rounded-sm bg-[#5d1022]" /> Premium
-            </span>
-          )}
-          {seatKindsPresent.has('standard') && (
-            <span className="inline-flex items-center gap-1">
-              <span className="h-2.5 w-2.5 rounded-sm bg-[#7a1424]" /> Classic
-            </span>
-          )}
-          <span className="inline-flex items-center gap-1">
-            <span className="h-2.5 w-2.5 rounded-sm bg-[#ff3a64]" /> Yours
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="h-2.5 w-2.5 rounded-sm bg-[#2c2d33]" /> Booked
-          </span>
-        </div>
-
         {/* Floating Explore Pad (Forward / Back / Left / Right) */}
-        <div className="pointer-events-auto absolute right-4 bottom-4 z-20 flex flex-col items-center gap-1 rounded-2xl border border-white/15 bg-black/65 p-1.5 backdrop-blur-md">
+        <div className="pointer-events-auto absolute right-3 bottom-3 z-20 flex flex-col items-center gap-1 rounded-2xl border border-white/15 bg-black/65 p-1.5 backdrop-blur-md">
           <button
             type="button"
             aria-label="Move forward toward screen"
             onClick={() => moveCameraBy(2.0, 0)}
             className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/10 text-xs font-bold text-white hover:bg-crimson"
-            title="Move Forward (W / ↑)"
+            title="Move Forward"
           >
             ▲
           </button>
@@ -1723,7 +1699,7 @@ export function Cinema3DSeatPreview({
               aria-label="Move left"
               onClick={() => moveCameraBy(0, -1.8)}
               className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/10 text-xs font-bold text-white hover:bg-crimson"
-              title="Move Left (A / ←)"
+              title="Move Left"
             >
               ◀
             </button>
@@ -1732,7 +1708,7 @@ export function Cinema3DSeatPreview({
               aria-label="Move backward"
               onClick={() => moveCameraBy(-2.0, 0)}
               className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/10 text-xs font-bold text-white hover:bg-crimson"
-              title="Move Backward (S / ↓)"
+              title="Move Backward"
             >
               ▼
             </button>
@@ -1741,7 +1717,7 @@ export function Cinema3DSeatPreview({
               aria-label="Move right"
               onClick={() => moveCameraBy(0, 1.8)}
               className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/10 text-xs font-bold text-white hover:bg-crimson"
-              title="Move Right (D / →)"
+              title="Move Right"
             >
               ▶
             </button>
@@ -1749,8 +1725,33 @@ export function Cinema3DSeatPreview({
         </div>
       </div>
 
+      {/* Seat legend placed below canvas so arrow buttons never overlap it */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-white/10 bg-[#090c16] px-4 py-2 text-[11px] text-white/80">
+        {seatKindsPresent.has('recliner') && (
+          <span className="inline-flex items-center gap-1">
+            <span className="h-2.5 w-3.5 rounded-sm bg-[#7c2a24]" /> Leather Recliner
+          </span>
+        )}
+        {seatKindsPresent.has('premium') && (
+          <span className="inline-flex items-center gap-1">
+            <span className="h-2.5 w-2.5 rounded-sm bg-[#5d1022]" /> Premium
+          </span>
+        )}
+        {seatKindsPresent.has('standard') && (
+          <span className="inline-flex items-center gap-1">
+            <span className="h-2.5 w-2.5 rounded-sm bg-[#7a1424]" /> Classic
+          </span>
+        )}
+        <span className="inline-flex items-center gap-1">
+          <span className="h-2.5 w-2.5 rounded-sm bg-[#ff3a64]" /> Yours
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <span className="h-2.5 w-2.5 rounded-sm bg-[#2c2d33]" /> Booked
+        </span>
+      </div>
+
       {/* Bottom Dock */}
-      <div className="relative z-20 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 bg-[#0c0f1a]/95 px-4 py-2.5 backdrop-blur-md">
+      <div className="relative z-20 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-[#0c0f1a]/95 px-4 py-2.5 backdrop-blur-md">
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
@@ -1761,7 +1762,7 @@ export function Cinema3DSeatPreview({
           </button>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {youtubeId && (
             <button
               type="button"
@@ -1790,10 +1791,10 @@ export function Cinema3DSeatPreview({
                 : 'border-amber-300/60 bg-amber-300/15 text-amber-100 hover:bg-amber-300/25',
             )}
           >
-            {houseLightsDim ? '🌙 Lights: Dim (Showtime)' : '💡 Lights: Bright (House Lights)'}
+            {houseLightsDim ? '🌙 Lights: Dim' : '💡 Lights: Bright'}
           </button>
-          <span className="hidden text-[11px] text-white/60 sm:inline">
-            Scroll / WASD to walk · Drag to look · Click seat
+          <span className="text-[11px] text-white/60">
+            Drag to look, tap a seat
           </span>
         </div>
       </div>

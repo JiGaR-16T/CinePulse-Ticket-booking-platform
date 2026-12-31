@@ -95,8 +95,8 @@ export function PushNotificationSettingsCard() {
       if (isNative) {
         if (!isNativePushConfigured()) {
           showToast({
-            title: 'Android push not configured',
-            description: 'Add google-services.json and rebuild to enable native push alerts.',
+            title: 'Push notifications unavailable',
+            description: 'Push notifications are not available on this device right now.',
             variant: 'info',
           })
           return
@@ -225,9 +225,7 @@ export function PushNotificationSettingsCard() {
 
       {!webConfigured && (
         <p className="mt-3 rounded-lg border border-border-default bg-bg-subtle px-3 py-2 text-xs text-text-secondary">
-          {isNative
-            ? 'Android push notifications are disabled in this demo build (no Firebase google-services.json bundled).'
-            : 'Web push configuration (VITE_FIREBASE_* and VAPID key) is not set in this environment.'}
+          Push notifications are not available on this device right now.
         </p>
       )}
 
@@ -262,14 +260,16 @@ export function PushNotificationSettingsCard() {
           )
         )}
 
-        <Button
-          size="sm"
-          variant="ghost"
-          disabled={testing || devices.length === 0}
-          onClick={() => void handleSendTest()}
-        >
-          {testing ? 'Sending…' : 'Send Test Notification'}
-        </Button>
+        {supported && webConfigured && devices.length > 0 && (
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={testing}
+            onClick={() => void handleSendTest()}
+          >
+            {testing ? 'Sending…' : 'Send Test Notification'}
+          </Button>
+        )}
       </div>
 
       <div className="mt-5">

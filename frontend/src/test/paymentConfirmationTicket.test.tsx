@@ -132,7 +132,7 @@ describe('Confirmation & Digital Tickets (4.17 - 4.18)', () => {
     expect(
       await screen.findByRole(
         'heading',
-        { name: 'Booking Confirmed! Demo Payment — No Real Money Charged' },
+        { name: 'Booking Confirmed! Stripe test mode, no real money is charged' },
         { timeout: 4000 },
       ),
     ).toBeInTheDocument()

@@ -74,7 +74,7 @@ export function EventsPage() {
       const res = await bookEvent(bookingTarget.id, quantity)
       showToast({
         title: `Event confirmed (${res.bookingRef})`,
-        description: `${res.quantity} ticket(s) reserved in DEMO/MOCK mode.`,
+        description: `${res.quantity} ticket(s) reserved (Stripe test mode, no real money is charged).`,
         variant: 'success',
       })
       setBookingTarget(null)
@@ -98,7 +98,7 @@ export function EventsPage() {
             <DemoBadge />
           </div>
           <p className="text-sm text-text-secondary">
-            Concerts, stand-up comedy, theatre &amp; live screenings. Demonstration inventory with simulated MOCK payment.
+            Concerts, stand-up comedy, theatre &amp; live screenings. Stripe test mode, no real money is charged.
           </p>
         </div>
       </div>

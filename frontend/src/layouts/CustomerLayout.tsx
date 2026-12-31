@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { getMyNotifications } from '../api'
 import { useAuth } from '../app/auth-context'
 import { useCity } from '../app/city-context'
@@ -33,6 +33,10 @@ export function CustomerLayout() {
   const { status, user, logout, hasRole } = useAuth()
   const { selectedCity, openCityModal } = useCity()
   const navigate = useNavigate()
+  const location = useLocation()
+  const hideBottomNavOnBooking = /^\/(movies\/\d+\/showtimes|shows\/\d+\/seats|checkout\/\d+|payment\/\d+|bookings\/\d+\/(confirmation|ticket)|grab-a-bite)/.test(
+    location.pathname,
+  )
 
   const [unreadCount, setUnreadCount] = useState(0)
   const [searchOpen, setSearchOpen] = useState(false)
@@ -281,23 +285,23 @@ export function CustomerLayout() {
             isScrolled ? 'shadow-[var(--shadow-elevated)]' : 'shadow-sm',
           )}
         >
-          <div className="flex h-14 items-center justify-between gap-2 px-3">
+          <div className="flex h-14 min-w-0 items-center justify-between gap-1.5 px-2.5">
             <BrandWordmark compact />
-            <div className="flex items-center gap-1.5">
+            <div className="flex min-w-0 shrink items-center gap-1">
               <button
                 type="button"
                 onClick={openCityModal}
                 aria-label="Choose city"
-                className="inline-flex items-center gap-1 rounded-lg bg-slate-hover px-2.5 py-1.5 text-xs font-medium text-text-inverse"
+                className="inline-flex h-8 max-w-[92px] min-w-0 items-center gap-1 rounded-lg bg-slate-hover px-2 text-[11px] font-medium text-text-inverse"
               >
-                <AppIcon name="mapPin" size={13} className="text-crimson" />
-                <span>{cityLabel}</span>
+                <AppIcon name="mapPin" size={13} className="shrink-0 text-crimson" />
+                <span className="truncate">{selectedCity ? selectedCity.name : 'City'}</span>
               </button>
               <button
                 type="button"
                 onClick={() => setSearchOpen(true)}
                 aria-label="Search movies"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-slate-hover text-text-inverse"
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-hover text-text-inverse"
               >
                 <AppIcon name="search" size={15} />
               </button>
@@ -308,14 +312,14 @@ export function CustomerLayout() {
                   aria-label={
                     effectiveUnread > 0
                       ? `Notifications (${effectiveUnread} unread)`
-                      : 'Notifications'
+                      : 'Alerts'
                   }
-                  className="relative rounded-md bg-slate-hover px-2 py-1 text-xs font-semibold text-text-inverse"
+                  className="relative inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-hover text-text-inverse"
                 >
-                  Alerts
+                  <AppIcon name="bell" size={15} />
                   {effectiveUnread > 0 && (
-                    <span className="ml-1 inline-flex min-w-4 items-center justify-center rounded-full bg-crimson px-1 text-[10px] font-bold">
-                      {effectiveUnread}
+                    <span className="absolute -top-1 -right-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-crimson px-1 text-[9px] font-bold text-text-inverse">
+                      {effectiveUnread > 9 ? '9+' : effectiveUnread}
                     </span>
                   )}
                 </Link>
@@ -323,7 +327,7 @@ export function CustomerLayout() {
               {isAdmin && (
                 <Link
                   to="/admin/dashboard"
-                  className="rounded-md bg-crimson px-2 py-1 text-xs font-semibold text-text-inverse"
+                  className="inline-flex h-8 shrink-0 items-center rounded-lg bg-crimson px-2 text-[11px] font-semibold text-text-inverse"
                 >
                   Admin
                 </Link>
@@ -336,8 +340,12 @@ export function CustomerLayout() {
       <main
         id="main-content"
         className={cn(
-          'mx-auto w-full max-w-7xl flex-1 px-4 py-6',
-          !isDesktop ? 'pb-24' : 'pb-10',
+          'mx-auto w-full max-w-7xl min-w-0 flex-1 px-4 py-6',
+          !isDesktop
+            ? hideBottomNavOnBooking
+              ? 'pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]'
+              : 'pb-[calc(6rem+env(safe-area-inset-bottom,0px))]'
+            : 'pb-10',
         )}
       >
         <NotificationSyncContext.Provider value={notificationSyncValue}>
@@ -348,7 +356,7 @@ export function CustomerLayout() {
       <footer className="no-print border-t border-border bg-surface py-6 text-center text-xs text-text-secondary">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 sm:flex-row">
           <div className="space-y-1 text-center sm:text-left">
-            <p>CinePulse — College Project Demo (All payments &amp; tickets are simulated in MOCK mode)</p>
+            <p>CinePulse — College Project Demo (Stripe test mode, no real money is charged)</p>
             <TmdbAttribution />
           </div>
           <div className="flex items-center gap-4">
@@ -362,10 +370,10 @@ export function CustomerLayout() {
         </div>
       </footer>
 
-      {!isDesktop && (
+      {!isDesktop && !hideBottomNavOnBooking && (
         <nav
           aria-label="Mobile bottom navigation"
-          className="no-print safe-bottom fixed right-3 bottom-3 left-3 z-40 flex items-center gap-1 rounded-2xl border border-white/10 bg-slate-header/95 p-1.5 text-text-inverse shadow-[var(--shadow-floating)] backdrop-blur-md"
+          className="no-print fixed right-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] left-3 z-40 flex items-center gap-1 rounded-2xl border border-white/10 bg-slate-header/95 p-1.5 text-text-inverse shadow-[var(--shadow-floating)] backdrop-blur-md"
         >
           <NavLink to="/" end className={mobileTabClass}>
             <AppIcon name="sparkles" size={16} />
