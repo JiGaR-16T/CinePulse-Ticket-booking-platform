@@ -126,4 +126,23 @@ export default {
       )
     }
   },
+
+  // Keep Render Free backend warm every 10 minutes (zero third-party uptime services needed).
+  async scheduled(_controller: unknown, env: Env, ctx: { waitUntil(promise: Promise<unknown>): void }): Promise<void> {
+    const rawOrigin = (env.BACKEND_ORIGIN ?? '').trim().replace(/\/+$/, '')
+    if (!rawOrigin) return
+    let healthUrl: string
+    try {
+      const parsed = new URL(rawOrigin)
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return
+      healthUrl = new URL('/actuator/health', parsed.origin).toString()
+    } catch {
+      return
+    }
+    ctx.waitUntil(
+      fetch(healthUrl, { method: 'GET', headers: { 'User-Agent': 'CinePulse-KeepAlive/1.0' } })
+        .then(() => undefined)
+        .catch(() => undefined),
+    )
+  },
 }
