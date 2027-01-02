@@ -6,6 +6,11 @@ spring:
 cinepulse:
   show:
     auto-schedule-enabled: ${CINEPULSE_SHOW_AUTO_SCHEDULE_ENABLED:false}
+    rolling-enabled: ${CINEPULSE_SHOW_ROLLING_ENABLED:true}
+    rolling-days: ${CINEPULSE_SHOW_ROLLING_DAYS:4}
+    rolling-cities: ${CINEPULSE_SHOW_ROLLING_CITIES:Mumbai}
+    rolling-shows-per-movie-per-day: ${CINEPULSE_SHOW_ROLLING_SHOWS_PER_DAY:2}
+    rolling-base-price: ${CINEPULSE_SHOW_ROLLING_BASE_PRICE:200.00}
   security:
     cookie-secure: true
 
